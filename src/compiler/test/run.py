@@ -11,7 +11,7 @@ os.chdir(lib.ROOT)
 TEST = Path("src/compiler/test")
 LOG = Path("build/test/results.log")
 
-for exe in ("bin/rat-test", "bin/cc"):
+for exe in ("bin/rat-test", "bin/asm-test", "bin/cc"):
     if not os.access(exe, os.X_OK):
         sys.exit("missing binaries, run make")
 
@@ -47,6 +47,7 @@ if bench:
     lib.bench_header()
 if run_ir:
     ok &= report(["../../bin/rat-test", f"-j{jobs}", "-q"], cwd="src/backend")
+    ok &= report(["bin/asm-test"])
 for name in names:
     runner = TEST / name / "run.py"
     if not runner.is_file():
