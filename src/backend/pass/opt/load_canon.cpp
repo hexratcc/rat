@@ -179,11 +179,10 @@ namespace rat {
 
 	LoadCanonPass::Handoff LoadCanonPass::takeHandoff(Function& fn) {
 		Handoff& h = handoff();
-		if(h.fn == &fn && h.version == fn.getVersion()) {
-			h.fn = nullptr; // taken
-			return std::move(h);
-		}
-		return Handoff(fn);
+		if(h.fn != &fn || h.version != fn.getVersion())
+			return Handoff(fn);
+		h.fn = nullptr; // taken
+		return std::move(h);
 	}
 
 	// a chain that keeps no hoists gets its loads back, else they could load long before their use

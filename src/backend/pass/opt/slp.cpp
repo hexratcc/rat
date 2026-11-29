@@ -28,10 +28,9 @@ namespace rat {
 
 		// Lane types SSE packs for a range of opcodes, see hasRule
 		struct LaneRule {
-			Opcode first;
-			Opcode last;	 // inclusive, in Opcode order
-			U8 laneTypes;	 // 0 for any, compares are i1 so they check inputTypes
-			U8 inputTypes; // of input 0, 0 for any
+			Opcode first, last; // inclusive, in Opcode order
+			U8 laneTypes;				// 0 for any, compares are i1 so they check inputTypes
+			U8 inputTypes;			// of input 0, 0 for any
 		};
 
 		// clang-format off
@@ -161,8 +160,6 @@ namespace rat {
 		return true;
 	}
 
-	// A new load reads the moved state of its lanes. Moving loads of its address back would put them
-	// after that state, a cycle, so the chains of moved lanes keep their moves
 	void SlpPass::keepLaneHoists() {
 		for(U32 i = packStart; i < vectors.size(); ++i) {
 			if(!isa<LoadNode>(vectors[i].node) && !isa<SplatNode>(vectors[i].node))

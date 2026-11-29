@@ -1,7 +1,4 @@
 // expect: 0
-// loadcanon moves the loads of idx and p off the state after c[0], d packs a wide load of the two p
-// loads on that moved state, c packs nothing. If the loads of c went back, the wide load would read
-// the state before c[0] while its address needs the load of idx after it, a cycle
 __attribute__((noinline)) void f(int *restrict p, int *restrict c, int *restrict d, int *restrict idx,
 								 volatile int *v) {
 	c[0] = 1;

@@ -44,7 +44,7 @@ namespace rat {
 		struct Vector {
 			Lanes lanes;
 			Node* node = nullptr;
-			I32 cost = 0; // 0 when borrowed from an earlier vector, or free like a zero pack
+			I32 cost = 0; // 0 when borrowed from an earlier vector
 		};
 	public:
 		void printStats(const Module& module, std::ostream& os) const override;
