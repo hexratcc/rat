@@ -4,6 +4,7 @@
 #include "ir/module.h"
 #include "ir/node.h"
 
+#include <algorithm>
 #include <numeric>
 #include <ostream>
 
@@ -143,13 +144,11 @@ namespace rat {
 			os << "&#160;</td>";
 		}
 
-		void writeNode(std::ostream& os, U32 fnIndex, const Node* n, const List<U32>& useCount) {
+		// one output cell per tuple element, its uses share the edge leaving it
+		void writeNode(std::ostream& os, U32 fnIndex, const Node* n) {
 			U32 in = n->getInputCount();
 			U32 out = outCount(n);
-			U32 total = 0;
-			for(U32 e = 0; e < out; ++e)
-				total += std::max(useCount[e], 1u);
-			U32 cols = std::lcm(in ? in : 1, total);
+			U32 cols = std::lcm(in ? in : 1, out);
 
 			os << "    ";
 			writeId(os, fnIndex, n);
@@ -163,12 +162,8 @@ namespace rat {
 			os << "<tr><td colspan=\"" << cols << "\">&#160;";
 			writeTitle(os, n);
 			os << "&#160;</td></tr><tr>";
-			U32 port = 0;
-			for(U32 e = 0; e < out; ++e) {
-				String name = outName(n, e);
-				for(U32 k = 0, uk = std::max(useCount[e], 1u); k < uk; ++k)
-					writeCell(os, 'o', port++, cols / total, name);
-			}
+			for(U32 e = 0; e < out; ++e)
+				writeCell(os, 'o', e, cols / out, outName(n, e));
 			os << "</tr></table>>];\n";
 		}
 
@@ -180,6 +175,14 @@ namespace rat {
 			return t;
 		}
 
+		const C8* edgeColor(const Type* t) {
+			if(t->isControl())
+				return "#cc0000";
+			if(t->isMemory())
+				return "#0000ff";
+			return "#000000";
+		}
+
 		const C8* edgeStyle(const Type* t) {
 			if(t->isControl())
 				return "color=\"#cc0000\", weight=4"; // control spine
@@ -188,39 +191,92 @@ namespace rat {
 			return "color=\"#000000\"";		// data
 		}
 
+		// longest input path, a node already on the walk counts as 0 so loops end
+		U32 depthOf(const Node* n, Map<const Node*, U32>& depth, Set<const Node*>& walking) {
+			if(auto it = depth.find(n); it != depth.end())
+				return it->second;
+			if(!walking.insert(n).second)
+				return 0;
+			U32 d = 0;
+			for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
+				if(const Node* in = n->getInput(i))
+					d = std::max(d, depthOf(in, depth, walking) + 1);
+			walking.erase(n);
+			depth[n] = d;
+			return d;
+		}
+
+		void writeSplit(std::ostream& os, U32 fnIndex, const Node* n, U32 elem, U32 level) {
+			writeId(os, fnIndex, n);
+			os << "_o" << elem << "_d" << level;
+		}
+
+		void writeUse(std::ostream& os, U32 fnIndex, const Use& use, const C8* style) {
+			writeId(os, fnIndex, use.user);
+			os << ":i" << use.input << ":n [" << style << "];\n";
+		}
+
+		// one edge leaves the cell, it splits at a point just above each depth of its users
+		void writeValue(std::ostream& os, U32 fnIndex, const Node* n, U32 elem, List<Use>& uses) {
+			const Type* type = carriedType(n, uses.front().user);
+			const C8* style = edgeStyle(type);
+			os << "    ";
+			writeId(os, fnIndex, n);
+			os << ":o" << elem << ":s -> ";
+			if(uses.size() == 1) {
+				writeUse(os, fnIndex, uses.front(), style);
+				return;
+			}
+			std::stable_sort(uses.begin(), uses.end());
+			for(U32 k = 0; k < uses.size(); ++k) {
+				U32 level = uses[k].depth;
+				// a lone last user needs no split, the trunk ends in it
+				if(k + 1 == uses.size() && k != 0 && level != uses[k - 1].depth) {
+					os << "    ";
+					writeSplit(os, fnIndex, n, elem, uses[k - 1].depth);
+					os << " -> ";
+					writeUse(os, fnIndex, uses[k], style);
+					return;
+				}
+				if(k == 0 || level != uses[k - 1].depth) {
+					if(k != 0) {
+						os << "    ";
+						writeSplit(os, fnIndex, n, elem, uses[k - 1].depth);
+						os << " -> ";
+					}
+					writeSplit(os, fnIndex, n, elem, level);
+					os << " [" << style << ", arrowhead=none];\n    ";
+					writeSplit(os, fnIndex, n, elem, level);
+					os << " [shape=point, width=0.05, color=\"" << edgeColor(type) << "\"];\n";
+				}
+				os << "    ";
+				writeSplit(os, fnIndex, n, elem, level);
+				os << " -> ";
+				writeUse(os, fnIndex, uses[k], style);
+			}
+		}
+
 		void emitFunction(std::ostream& os, U32 index, const Function& fn) {
-			// uses per output element, next assigns each edge its own port cell
-			Map<const Node*, List<U32>> uses, next;
+			Map<const Node*, List<List<Use>>> uses;
+			Map<const Node*, U32> depth;
+			Set<const Node*> walking;
 			for(const Node* n : fn) {
-				uses[n].assign(outCount(n), 0);
-				next[n].assign(outCount(n), 0);
+				uses[n].resize(outCount(n));
+				depthOf(n, depth, walking);
 			}
 			for(const Node* n : fn)
 				for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
 					if(const Node* in = n->getInput(i))
-						++uses[in][outElem(in, n)];
+						uses[in][outElem(in, n)].push_back({n, i, depth.at(n)});
 
 			os << "  subgraph cluster_" << index << " {\n    penwidth=0;\n";
 			for(const Node* n : fn)
-				writeNode(os, index, n, uses[n]);
+				writeNode(os, index, n);
 			os << "\n";
-			for(const Node* n : fn) {
-				for(U32 i = 0, e = n->getInputCount(); i < e; ++i) {
-					const Node* in = n->getInput(i);
-					if(!in)
-						continue;
-					U32 elem = outElem(in, n);
-					const List<U32>& cnt = uses[in];
-					U32 flat = next[in][elem]++;
-					for(U32 j = 0; j < elem; ++j)
-						flat += std::max(cnt[j], 1u);
-					os << "    ";
-					writeId(os, index, in);
-					os << ":o" << flat << ":s -> ";
-					writeId(os, index, n);
-					os << ":i" << i << ":n [" << edgeStyle(carriedType(in, n)) << "];\n";
-				}
-			}
+			for(const Node* n : fn)
+				for(U32 e = 0; e < outCount(n); ++e)
+					if(!uses[n][e].empty())
+						writeValue(os, index, n, e, uses[n][e]);
 			os << "  }\n";
 		}
 	} // namespace detail
