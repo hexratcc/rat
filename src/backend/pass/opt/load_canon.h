@@ -1,6 +1,7 @@
 // load canonicalization: a load of an inner state of its block's store chain reads the earliest
 // chain state that holds its bytes, but none above a state read in its address cone, so the
-// schedule stays acyclic (C). slp moves it back when the chain packs nothing
+// schedule stays acyclic (C). slp moves the loads of a chain back when it packs nothing and no
+// new load has a lane it moved
 
 #ifndef RAT_PASS_OPT_LOADCANON_H
 #define RAT_PASS_OPT_LOADCANON_H
@@ -38,7 +39,6 @@ namespace rat {
 		};
 
 		// what loadcanon leaves for slp on the same function, its hoists, chains and addresses
-		// to save compile time
 		struct Handoff {
 			Handoff() = default;
 			explicit Handoff(Function& fn); // chains and an empty cache, nothing hoisted
@@ -48,6 +48,7 @@ namespace rat {
 			List<Chain> chains;
 			AddrCache addrs;
 			List<Hoist> hoists;
+			List<U32> movedChains; // node id -> 1 + chain of a moved load, see hoistLoads
 		};
 
 		// stores are numbered from 1 in chain order, 0 is none
@@ -83,7 +84,7 @@ namespace rat {
 		static U32 coneState(LoadNode* l, const List<U32>& stateOf);
 		static Handoff& handoff();
 		static Handoff takeHandoff(Function& fn);
-		static void unhoistLoads(const List<Hoist>& hoists, const List<B32>& packed);
+		static void unhoistLoads(const List<Hoist>& hoists, const List<B32>& keepsHoists);
 	};
 } // namespace rat
 

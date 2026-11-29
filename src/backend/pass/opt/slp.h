@@ -55,6 +55,7 @@ namespace rat {
 		void packStretch(List<StoreAccess>& stretch);
 		static B32 byAddress(const StoreAccess& a, const StoreAccess& b);
 		B32 packWindow(const StoreAccess* window, U32 count);
+		void keepLaneHoists();
 
 		// reductions
 		void packReduction(Node* root);
@@ -102,6 +103,8 @@ namespace rat {
 		U32 budget = 0;					// op tuples left to try
 		U32 packedWindows = 0;	// stats, see printStats
 		U32 packedReductions = 0;
+		List<U32> movedChains; // node id -> 1 + chain of a moved load, from loadcanon
+		List<B32> keepsHoists; // per chain, see runOnFunction
 	};
 } // namespace rat
 

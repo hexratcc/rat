@@ -72,11 +72,15 @@ namespace rat {
 			for(StoreNode* store : chain)
 				storedObjects.insert(addrs.get(store->getPointer()).object);
 		U32 packsBefore = packedWindows + packedReductions;
-		List<B32> packed; // per chain
-		for(const List<StoreNode*>& chain : handoff.chains)
-			packed.push_back(packChain(chain));
-		// Unpacked chains get their loads back, hoisted loads would sit far from their use
-		LoadCanonPass::unhoistLoads(handoff.hoists, packed);
+		movedChains.clear();
+		if(!handoff.hoists.empty())
+			movedChains = std::move(handoff.movedChains);
+		keepsHoists.assign(handoff.chains.size(), false);
+		for(U32 c = 0; c < handoff.chains.size(); ++c)
+			if(packChain(handoff.chains[c]))
+				keepsHoists[c] = true;
+		// Other chains get their loads back, hoisted loads would sit far from their use
+		LoadCanonPass::unhoistLoads(handoff.hoists, keepsHoists);
 		function.eliminateDeadNodes();
 		// Walk a copy, packing adds nodes
 		for(Node* node : List<Node*>(function.begin(), function.end()))
@@ -151,8 +155,22 @@ namespace rat {
 			store->replaceAllUsesWith(store->getMemory());
 			store->clearInputs(); // a store with no control is dead
 		}
+		if(!movedChains.empty())
+			keepLaneHoists();
 		++packedWindows;
 		return true;
+	}
+
+	// A new load reads the moved state of its lanes. Moving loads of its address back would put them
+	// after that state, a cycle, so the chains of moved lanes keep their moves
+	void SlpPass::keepLaneHoists() {
+		for(U32 i = packStart; i < vectors.size(); ++i) {
+			if(!isa<LoadNode>(vectors[i].node) && !isa<SplatNode>(vectors[i].node))
+				continue;
+			for(Node* lane : vectors[i].lanes)
+				if(lane->getId() < movedChains.size() && movedChains[lane->getId()])
+					keepsHoists[movedChains[lane->getId()] - 1] = true;
+		}
 	}
 
 	// Pack the chain that ends at root, then fold the lanes

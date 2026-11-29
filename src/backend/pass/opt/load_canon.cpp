@@ -94,6 +94,7 @@ namespace rat {
 				if(target)
 					state = chain[target - 1];
 				h.hoists.push_back({chainIndex, l, chain[k - 1]});
+				stateOf[l->getId()] = chainIndex + 1; // for slp, see Handoff::movedChains
 				l->setInput(1, state);
 			}
 		}
@@ -185,21 +186,20 @@ namespace rat {
 		return Handoff(fn);
 	}
 
-	// a chain that did not pack gets its loads back, else they could load long before their use
-	void LoadCanonPass::unhoistLoads(const List<Hoist>& hoists, const List<B32>& packed) {
+	// a chain that keeps no hoists gets its loads back, else they could load long before their use
+	void LoadCanonPass::unhoistLoads(const List<Hoist>& hoists, const List<B32>& keepsHoists) {
 		for(const Hoist& hoist : hoists)
-			if(!packed[hoist.chain])
+			if(!keepsHoists[hoist.chain])
 				hoist.load->setInput(1, hoist.state);
 	}
 
 	U32 LoadCanonPass::runOnFunction(Function& fn, const TargetInfo& target) {
 		Handoff& h = handoff();
 		h = Handoff(fn);
-		List<U32> stateOf; // node id -> store number in the walked chain, sized on first use
 		for(U32 c = 0; c < h.chains.size(); ++c)
 			if(hasInnerReader(h.chains[c])) {
-				stateOf.resize(fn.idBound(), 0);
-				hoistLoads(h, target.getPointerSizeInBytes(), c, stateOf);
+				h.movedChains.resize(fn.idBound(), 0); // sized on first use
+				hoistLoads(h, target.getPointerSizeInBytes(), c, h.movedChains);
 			}
 		h.version = fn.getVersion();
 		return (U32)h.hoists.size();
