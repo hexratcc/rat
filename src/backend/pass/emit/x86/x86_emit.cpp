@@ -2,9 +2,11 @@
 #include "pass/emit/x86/x86_lower.h"
 
 #include "codegen/machine_function.h"
-#include "target/x86/x86_asm.h"
+#include "x86/x86_asm.h"
 
 namespace rat {
+	using namespace x86;
+
 	MachineOperand X86LowerPass::vr(VReg v, U32 w) { return MachineOperand::vr(v, w); }
 	MachineOperand X86LowerPass::ph(Reg r) { return MachineOperand::fixed(detail::gpPhys(r)); }
 	MachineOperand X86LowerPass::xm(U32 n, U32 w) {
@@ -65,29 +67,25 @@ namespace rat {
 		put(X86Op::Cmp, {}, {vr(lhs, w), rhs});
 	}
 
-	// one Sse instr, an imm8 >= 0 follows the modrm
-	MachineInstr& X86LowerPass::sse(Enc e, MachineOperand d, Ops uses, I32 imm8) {
-		I64 desc = detail::packEnc(e, imm8 >= 0);
+	// one Sse instr, an imm8 >= 0 is its last operand
+	MachineInstr& X86LowerPass::sse(Mn mn, MachineOperand d, Ops uses, I32 imm8, B32 gp64) {
+		I64 desc = (I64)mn | (imm8 >= 0 ? detail::kSseImm8 : 0) | (gp64 ? detail::kSseGp64 : 0);
 		return put(X86Op::Sse, {d}, std::move(uses), desc, std::max(imm8, 0));
 	}
 
-	Enc X86LowerPass::scalarEnc(U8 opc, U32 w, B32 rexW) {
-		return {Asm::ssePrefixByte(w), 0x0f, opc, rexW};
-	}
-
-	MachineInstr& X86LowerPass::farith(Enc e, VReg d, VReg a, VReg b, U32 w, I32 imm8) {
+	MachineInstr& X86LowerPass::farith(Mn mn, VReg d, VReg a, VReg b, U32 w, I32 imm8) {
 		mov(vr(d, w), vr(a, w));
 		VReg rhs = b == a ? d : b; // x op x reads the copy, so a can die at the copy
-		return sse(e, vr(d, w), {vr(d, w), vr(rhs, w)}, imm8);
+		return sse(mn, vr(d, w), {vr(d, w), vr(rhs, w)}, imm8);
 	}
 
-	MachineInstr& X86LowerPass::varith(Enc e, VReg d, VReg a, VReg b, I32 imm8) {
-		return farith(e, d, a, b, 16, imm8);
+	MachineInstr& X86LowerPass::varith(Mn mn, VReg d, VReg a, VReg b, I32 imm8) {
+		return farith(mn, d, a, b, 16, imm8);
 	}
 
 	// d = d op s in place (insertps, movsd, movlhps)
-	void X86LowerPass::vmerge(Enc e, VReg d, VReg s, I32 imm8) {
-		sse(e, vr(d, 16), {vr(d, 16), vr(s, 16)}, imm8);
+	void X86LowerPass::vmerge(Mn mn, VReg d, VReg s, I32 imm8) {
+		sse(mn, vr(d, 16), {vr(d, 16), vr(s, 16)}, imm8);
 	}
 
 	// copies an x87 slot through st0

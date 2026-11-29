@@ -1,8 +1,10 @@
 #include "target/target.h"
 
-#include "target/x86/x86_asm.h"
+#include "target/x86/x86_abi.h"
 
 namespace rat {
+	using namespace x86;
+
 	namespace detail {
 		RegClass gpRegClass(const X86CallConv& conv) {
 			constexpr Reg kCandidates[] = {RAX, RCX, RDX, RBX, RSI, RDI, R8, R9, R12, R13, R14, R15};

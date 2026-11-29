@@ -11,7 +11,7 @@
 #include "ir/opcode.h"
 #include "ir/type.h"
 #include "target/target.h"
-#include "target/x86/x86_asm.h"
+#include "target/x86/x86_abi.h"
 
 namespace rat {
 	using detail::kFp;

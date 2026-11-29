@@ -5,7 +5,7 @@
 #include "core.h"
 
 #include "ir/debug_info.h"
-#include "target/x86/x86_asm.h"
+#include "target/object_file.h"
 
 namespace rat {
 	struct Function;

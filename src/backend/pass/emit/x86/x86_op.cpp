@@ -1,7 +1,5 @@
 #include "pass/emit/x86/x86_op.h"
 
-#include <cstdio>
-
 namespace rat {
 	namespace detail {
 		// clang-format off
@@ -137,20 +135,6 @@ namespace rat {
 			return text + "]";
 		}
 
-		// pfx, map, opc, w and rex from the low byte up
-		I64 packEnc(Enc e, B32 imm8) {
-			I64 desc = e.pfx | e.map << 8 | e.opc << 16 | (I64)e.w << 24 | (I64)e.rex << 25;
-			return imm8 ? desc | kSseImm8 : desc;
-		}
-
-		Enc unpackEnc(I64 desc) {
-			return {(U8)desc,
-							(U8)(desc >> 8),
-							(U8)(desc >> 16),
-							(B32)(desc >> 24) & 1,
-							(B32)(desc >> 25) & 1};
-		}
-
 		// uses[0] = frame slot, uses[1] = source
 		B32 isAnySlotStore(const MachineInstr& in) {
 			X86Op op = (X86Op)in.op;
@@ -197,16 +181,14 @@ namespace rat {
 			if(!inAddress && !(i == 0 && tied))
 				parts.push_back(detail::operandText(instr.uses[i]));
 		}
-		if(op == X86Op::Sse) { // the packed Enc, see packEnc
-			C8 enc[24];
-			std::snprintf(enc, sizeof enc, "#0x%llx", (unsigned long long)imm[0]);
-			parts.push_back(enc);
+		String text = x86OpInfo(op).mnemonic;
+		if(op == X86Op::Sse || op == X86Op::VShiftImm) {
+			text = x86::mnName(detail::sseMn(instr));
 			imm[0] = 0;
 		}
 		for(I64 v : imm)
 			if(v)
 				parts.push_back("#" + std::to_string(v));
-		String text = x86OpInfo(op).mnemonic;
 		if(!parts.empty())
 			text.resize(std::max((U32)text.size() + 1, detail::kMnemonicColumn), ' ');
 		for(U32 i = 0; i < parts.size(); ++i)

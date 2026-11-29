@@ -5,7 +5,7 @@
 
 #include "codegen/machine_function.h"
 #include "ir/node.h"
-#include "target/x86/x86_asm.h"
+#include "x86/x86_asm.h"
 
 namespace rat {
 	namespace detail {
@@ -13,10 +13,10 @@ namespace rat {
 		constexpr U32 kFp = X86Target::kFpClass;
 		constexpr U32 kX87 = X86Target::kX87Class;
 
-		inline PhysReg gpPhys(Reg r) { return X86Target::kGpBase + (PhysReg)r; }
+		inline PhysReg gpPhys(x86::Reg r) { return X86Target::kGpBase + (PhysReg)r; }
 		inline PhysReg xmmPhys(U32 n) { return X86Target::kXmmBase + n; }
 		inline U64 physBit(PhysReg p) { return (U64)1 << p; }
-		inline U64 scratchBits() { return physBit(gpPhys(R10)) | physBit(gpPhys(R11)); }
+		inline U64 scratchBits() { return physBit(gpPhys(x86::R10)) | physBit(gpPhys(x86::R11)); }
 
 		constexpr I64 kX87MemBits = 80;
 
@@ -29,8 +29,10 @@ namespace rat {
 																	22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
 		static_assert(std::size(kDwarfRegs) == X86Target::kRegEnd, "one per PhysReg");
 
-		// Sse imm bit, set when imm2 holds an imm8 that follows the modrm
-		constexpr I64 kSseImm8 = (I64)1 << 26;
+		// Sse imm bits above the Mn
+		constexpr I64 kSseImm8 = (I64)1 << 16; // imm2 holds an imm8 operand
+		constexpr I64 kSseGp64 = (I64)1 << 17; // gp operands are 64-bit, else 32-bit
+		inline x86::Mn sseMn(const MachineInstr& in) { return (x86::Mn)(U16)in.imm; }
 
 		// imm2 bits of the memory ops, see sibBits
 		constexpr I64 kSibSign = 1;
@@ -95,11 +97,11 @@ namespace rat {
 		FCmp,			 // ucomis use[0],use[1] + setcc, cc in imm, swap in imm2
 		FCmpFlags, // flags-only ucomis use[0],use[1], swap in imm2 (cc consumed by a fused Br)
 		// any sse instr
-		// dst = OP use[1] or OP use[0] when it is the only use, the Enc packed in imm
-		// plus kSseImm8, see there. A use[2] of xmm0 is the implicit blendv mask
+		// dst = OP use[1] or OP use[0] when it is the only use, the Mn in imm plus the kSse bits.
+		// A use[2] of xmm0 is the implicit blendv mask
 		Sse,
 		// SSE packed vector (128-bit)
-		VShiftImm, // dst = dst shifted by an immediate, imm = lane bits, imm2 = (/ext << 8) | count
+		VShiftImm, // dst = dst shifted by an immediate, imm = Mn, imm2 = count
 		VSplat,		 // dst = broadcast use[0] to all lanes, imm = elem bytes, imm2 = int?
 		VExtract,	 // dst = lane imm of use[0], imm2 = (elem bytes << 1) | int?
 		// x87 ops
@@ -141,8 +143,6 @@ namespace rat {
 	const X86OpInfo& x86OpInfo(X86Op op);
 
 	namespace detail {
-		I64 packEnc(Enc e, B32 imm8);
-		Enc unpackEnc(I64 desc);
 		String operandText(const MachineOperand& operand);
 		B32 testsCc(const MachineInstr& in);
 		U32 addressIndexUse(X86Op op);

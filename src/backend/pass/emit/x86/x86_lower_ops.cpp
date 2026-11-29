@@ -7,24 +7,22 @@
 #include "ir/opcode.h"
 #include "ir/type.h"
 #include "target/target.h"
-#include "target/x86/x86_asm.h"
+#include "target/x86/x86_abi.h"
 
 namespace rat {
+	using namespace x86;
+
 	namespace detail {
 		constexpr U8 kIntCc[] = {CC_E, CC_NE, CC_L, CC_LE, CC_B, CC_BE};
 		// FEq..FGe -> condition code and operand swap, the swap keeps lt and le NaN-correct
 		constexpr U8 kFpCc[] = {CC_E, CC_NE, CC_A, CC_AE, CC_A, CC_AE};
 		constexpr U8 kFpSwap[] = {0, 0, 1, 1, 0, 0};
-		// FAdd..FDiv -> sse opcode, scalar and packed
-		constexpr U8 kSseOp[] = {0x58, 0x5c, 0x59, 0x5e};
+		// FAdd..FDiv -> the ps op, see fpMn
+		constexpr Mn kFpArith[] = {Mn::Addps, Mn::Subps, Mn::Mulps, Mn::Divps};
 		// FEq..FGe -> cmpps/cmppd predicate, gt and ge are lt and le with swapped operands
 		constexpr U8 kVecFpPred[] = {0, 4, 1, 2, 1, 2};
-		// the prefix of a float op by packed and double, F3 ss, F2 sd, none ps, 66 pd
-		constexpr U8 kFpPfx[2][2] = {{0xf3, 0xf2}, {0, 0x66}};
-		// Shl, LShr, AShr -> /ext of pslld, psrld, psrad by an imm8
-		constexpr U8 kVecShiftExt[] = {6, 2, 4};
-		// Shl, LShr, AShr -> pslld, psrld, psrad by an xmm count, +1 for qword, -1 for word lanes
-		constexpr U8 kVecShiftOpc[] = {0xf2, 0xd2, 0xe2};
+		// Shl, LShr, AShr -> the word lane shift, see laneShift
+		constexpr Mn kVecShift[] = {Mn::Psllw, Mn::Psrlw, Mn::Psraw};
 	} // namespace detail
 
 	using detail::kFp;
@@ -407,38 +405,39 @@ namespace rat {
 		VReg lhs = sseValue(n->getLHS());
 		VReg rhs = sseValue(n->getRHS());
 		VReg d = vregFor(n);
-		farith(scalarEnc(detail::kSseOp[idx], w), d, lhs, rhs, w);
+		farith(fpMn(detail::kFpArith[idx], false, w), d, lhs, rhs, w);
 	}
 
 	void X86LowerPass::emitVecBinary(BinaryNode* n) {
-		// Add..Xor -> the packed int opcode per log2 of the lane bytes, 0 none, pmulld is 0f38
-		// padd psub pmull(w d) pand por pxor, byte lanes multiply in emitByteMul
-		constexpr U8 kIntOps[4][10] = {{0xfc, 0xf8, 0, 0, 0, 0, 0, 0xdb, 0xeb, 0xef},
-																	 {0xfd, 0xf9, 0xd5, 0, 0, 0, 0, 0xdb, 0xeb, 0xef},
-																	 {0xfe, 0xfa, 0x40, 0, 0, 0, 0, 0xdb, 0xeb, 0xef},
-																	 {0xd4, 0xfb, 0, 0, 0, 0, 0, 0xdb, 0xeb, 0xef}};
+		// by log2 of the lane bytes
+		constexpr Mn kAddSub[2][4] = {{Mn::Paddb, Mn::Paddw, Mn::Paddd, Mn::Paddq},
+																	{Mn::Psubb, Mn::Psubw, Mn::Psubd, Mn::Psubq}};
+		constexpr Mn kBitwise[] = {Mn::Pand, Mn::Por, Mn::Pxor};
 		Type* et = n->getType()->getVecElement();
 		U32 esz = et->byteSize(ptrBytes);
 		Opcode op = n->getOpcode();
+		B32 isInt = et->isInt();
 		if(isShiftOpcode(op))
 			return emitVecShift(n);
-		if(et->isInt() && op == Opcode::Mul && esz == 1)
+		if(isInt && op == Opcode::Mul && esz == 1)
 			return emitByteMul(n);
-		Enc e{0x66, 0x0f, 0};
-		if(et->isInt() && op <= Opcode::Xor) {
-			e.opc = kIntOps[countTrailingZeros64(esz)][(U32)op - (U32)Opcode::Add];
-			if(op == Opcode::Mul && esz == 4)
-				e.map = 0x38;
-		} else if(!et->isInt() && op >= Opcode::FAdd) {
-			e.pfx = esz == 8 ? 0x66 : 0; // addpd... vs addps...
-			e.opc = detail::kSseOp[(U32)op - (U32)Opcode::FAdd];
-		}
-		if(e.opc == 0)
+		Mn mn;
+		if(!isInt && op >= Opcode::FAdd && op <= Opcode::FDiv) {
+			mn = fpMn(detail::kFpArith[(U32)op - (U32)Opcode::FAdd], true, esz);
+		} else if(isInt && (op == Opcode::Add || op == Opcode::Sub)) {
+			mn = kAddSub[(U32)op - (U32)Opcode::Add][countTrailingZeros64(esz)];
+		} else if(isInt && op == Opcode::Mul && esz <= 4) {
+			mn = esz == 2 ? Mn::Pmullw : Mn::Pmulld;
+		} else if(isInt && op >= Opcode::And && op <= Opcode::Xor) {
+			mn = kBitwise[(U32)op - (U32)Opcode::And];
+		} else {
+			assert(false && "no vector lowering for the op");
 			return;
+		}
 		VReg lhs = sseValue(n->getLHS());
 		VReg rhs = sseValue(n->getRHS());
 		VReg d = vregFor(n);
-		varith(e, d, lhs, rhs);
+		varith(mn, d, lhs, rhs);
 	}
 
 	void X86LowerPass::emitVecShift(BinaryNode* n) {
@@ -450,26 +449,20 @@ namespace rat {
 			return emitByteShift(n, cnt);
 		VReg s = sseValue(n->getLHS());
 		VReg d = vregFor(n);
+		Mn mn = laneShift(detail::kVecShift[idx], bits);
 		if(constant) {
 			mov(vr(d, 16), vr(s, 16));
-			vshiftImm(d, bits, idx, cnt);
+			vshiftImm(mn, d, cnt);
 			return;
 		}
-		U8 opc = detail::kVecShiftOpc[idx];
-		if(bits == 64)
-			++opc;
-		if(bits == 16)
-			--opc;
 		VReg c = fresh(kFp);
 		VReg countReg = gpValue(n->getRHS());
-		sse(enc::kMovdToXmm, vr(c, 16), {vr(countReg)});
-		varith({0x66, 0x0f, opc}, d, s, c);
+		sse(Mn::Movd, vr(c, 16), {vr(countReg)});
+		varith(mn, d, s, c);
 	}
 
-	// d shifted in place, idx 0 1 2 for shl lshr ashr
-	void X86LowerPass::vshiftImm(VReg d, U32 laneBits, U32 idx, I64 cnt) {
-		I64 extAndCnt = ((I64)detail::kVecShiftExt[idx] << 8) | (U8)cnt;
-		put(X86Op::VShiftImm, {vr(d, 16)}, {vr(d, 16)}, (I64)laneBits, extAndCnt);
+	void X86LowerPass::vshiftImm(Mn mn, VReg d, I64 cnt) {
+		put(X86Op::VShiftImm, {vr(d, 16)}, {vr(d, 16)}, (I64)mn, (U8)cnt);
 	}
 
 	void X86LowerPass::emitByteShift(BinaryNode* n, I64 cnt) {
@@ -479,15 +472,15 @@ namespace rat {
 		VReg d = vregFor(n);
 		VReg mask = fresh(kFp);
 		mov(vr(d, 16), vr(sseValue(n->getLHS()), 16));
-		vshiftImm(d, 16, left ? 0 : 1, cnt); // psllw, psrlw
+		vshiftImm(left ? Mn::Psllw : Mn::Psrlw, d, cnt);
 		loadVec(mask, List<U8>(16, kept));
-		varith({0x66, 0x0f, 0xdb}, d, d, mask); // pand
+		varith(Mn::Pand, d, d, mask);
 		if(op != Opcode::AShr)
 			return;
 		VReg sign = fresh(kFp);
 		loadVec(sign, List<U8>(16, (U8)(0x80 >> cnt)));
-		varith({0x66, 0x0f, 0xef}, d, d, sign); // pxor
-		varith({0x66, 0x0f, 0xf8}, d, d, sign); // psubb
+		varith(Mn::Pxor, d, d, sign);
+		varith(Mn::Psubb, d, d, sign);
 	}
 
 	void X86LowerPass::emitByteMul(BinaryNode* n) {
@@ -496,16 +489,16 @@ namespace rat {
 		VReg d = vregFor(n);
 		VReg odd = fresh(kFp);
 		VReg rhsOdd = fresh(kFp);
-		varith({0x66, 0x0f, 0xd5}, d, lhs, rhs); // pmullw, the even bytes
-		vshiftImm(d, 16, 0, 8);
-		vshiftImm(d, 16, 1, 8); // clears the odd bytes
+		varith(Mn::Pmullw, d, lhs, rhs); // the even bytes
+		vshiftImm(Mn::Psllw, d, 8);
+		vshiftImm(Mn::Psrlw, d, 8); // clears the odd bytes
 		mov(vr(odd, 16), vr(lhs, 16));
-		vshiftImm(odd, 16, 1, 8);
+		vshiftImm(Mn::Psrlw, odd, 8);
 		mov(vr(rhsOdd, 16), vr(rhs, 16));
-		vshiftImm(rhsOdd, 16, 1, 8);
-		varith({0x66, 0x0f, 0xd5}, odd, odd, rhsOdd); // the odd bytes
-		vshiftImm(odd, 16, 0, 8);
-		varith({0x66, 0x0f, 0xeb}, d, d, odd); // por
+		vshiftImm(Mn::Psrlw, rhsOdd, 8);
+		varith(Mn::Pmullw, odd, odd, rhsOdd); // the odd bytes
+		vshiftImm(Mn::Psllw, odd, 8);
+		varith(Mn::Por, d, d, odd);
 	}
 
 	void X86LowerPass::emitSplat(SplatNode* n) {
@@ -580,8 +573,8 @@ namespace rat {
 		Node* lane = n->getLane(0);
 		if(isInt) {
 			VReg s = gpValue(lane);
-			Enc gpToXmm = esz == 8 ? enc::kMovqToXmm : enc::kMovdToXmm;
-			sse(gpToXmm, vr(d, 16), {vr(s)}); // the upper lanes zero
+			B32 wide = esz == 8;
+			sse(wide ? Mn::Movq : Mn::Movd, vr(d, 16), {vr(s)}, -1, wide); // the upper lanes zero
 			return;
 		}
 		U8 zero = 0; // insertps zero mask
@@ -590,31 +583,32 @@ namespace rat {
 				zero |= (U8)(1 << i);
 		VReg s = sseValue(lane);
 		if(zero && esz == 8) {
-			sse({0xf3, 0x0f, 0x7e}, vr(d, 16), {vr(s, 16)}); // movq
+			sse(Mn::Movq, vr(d, 16), {vr(s, 16)});
 			return;
 		}
 		mov(vr(d, esz), vr(s, esz));
 		if(zero)
-			vmerge({0x66, 0x3a, 0x21}, d, d, zero); // insertps, zeroing the constant lanes
+			vmerge(Mn::Insertps, d, d, zero); // zeroes the constant lanes
 	}
 
 	void X86LowerPass::insertLane(VReg d, Node* lane, U32 i, U32 esz, B32 isInt) {
 		if(isInt) {
 			VReg s = gpValue(lane);
-			sse({0x66, 0x3a, 0x22, esz == 8}, vr(d, 16), {vr(d, 16), vr(s)}, (I32)i); // pinsrd, pinsrq
+			B32 wide = esz == 8;
+			sse(wide ? Mn::Pinsrq : Mn::Pinsrd, vr(d, 16), {vr(d, 16), vr(s)}, (I32)i, wide);
 			return;
 		}
 		VReg s = sseValue(lane);
 		if(esz == 4)
-			vmerge({0x66, 0x3a, 0x21}, d, s, (I32)(i << 4)); // insertps
+			vmerge(Mn::Insertps, d, s, (I32)(i << 4));
 		else if(i == 0)
-			vmerge({0xf2, 0x0f, 0x10}, d, s); // movsd
+			vmerge(Mn::Movsd, d, s);
 		else
-			vmerge({0, 0x0f, 0x16}, d, s); // movlhps
+			vmerge(Mn::Movlhps, d, s);
 	}
 
 	// lanes 2 and 3 of d copy lanes 0 and 1, see repeatsLanes
-	void X86LowerPass::repeatLowHalf(VReg d) { vmerge({0, 0x0f, 0x16}, d, d); } // movlhps
+	void X86LowerPass::repeatLowHalf(VReg d) { vmerge(Mn::Movlhps, d, d); }
 
 	void X86LowerPass::shuffleDwords(const ShuffleNode* n, U8& sel, U8& mask, B32& inPlace) {
 		Type* vt = n->getType();
@@ -644,10 +638,10 @@ namespace rat {
 
 	void X86LowerPass::emitShuffle(ShuffleNode* n) {
 		if(BinaryNode* sub = addSubOf(n)) {
-			U8 pfx = opWidth(n->getType()->getVecElement()) == 8 ? 0x66 : 0xf2; // addsubpd, addsubps
+			Mn addSub = opWidth(n->getType()->getVecElement()) == 8 ? Mn::Addsubpd : Mn::Addsubps;
 			VReg rhs = sseValue(sub->getRHS());
 			VReg lhs = sseValue(sub->getLHS());
-			varith({pfx, 0x0f, 0xd0}, vregFor(n), lhs, rhs);
+			varith(addSub, vregFor(n), lhs, rhs);
 			return;
 		}
 		U8 sel = 0, mask = 0;
@@ -657,21 +651,21 @@ namespace rat {
 		VReg b = sseValue(n->getSecond());
 		VReg d = vregFor(n);
 		if(inPlace && mask != 0 && mask != 15) {
-			varith({0x66, 0x3a, 0x0c}, d, a, b, mask); // blendps
+			varith(Mn::Blendps, d, a, b, mask);
 			return;
 		}
 		if(mask == 15 || mask == 3)
 			std::swap(a, b); // the low half comes from second
 		if(mask == 0 || mask == 15) {
-			sse(enc::kPshufd, vr(d, 16), {vr(a, 16)}, sel);
+			sse(Mn::Pshufd, vr(d, 16), {vr(a, 16)}, sel);
 		} else if(mask == 12 || mask == 3) {
-			varith({0, 0x0f, 0xc6}, d, a, b, sel); // shufps
+			varith(Mn::Shufps, d, a, b, sel);
 		} else {
 			VReg ta = fresh(kFp);
 			VReg tb = fresh(kFp);
-			sse(enc::kPshufd, vr(ta, 16), {vr(a, 16)}, sel);
-			sse(enc::kPshufd, vr(tb, 16), {vr(b, 16)}, sel);
-			varith({0x66, 0x3a, 0x0c}, d, ta, tb, mask);
+			sse(Mn::Pshufd, vr(ta, 16), {vr(a, 16)}, sel);
+			sse(Mn::Pshufd, vr(tb, 16), {vr(b, 16)}, sel);
+			varith(Mn::Blendps, d, ta, tb, mask);
 		}
 	}
 
@@ -769,7 +763,7 @@ namespace rat {
 		if(n->getOpcode() == Opcode::FAbs)
 			put(X86Op::FAbs, {vr(d, w)}, {vr(s, w)}, (I64)lane);
 		else
-			sse({detail::kFpPfx[type->isVec()][lane == 8], 0x0f, 0x51}, vr(d, w), {vr(s, w)});
+			sse(fpMn(Mn::Sqrtps, type->isVec(), lane), vr(d, w), {vr(s, w)});
 	}
 
 	void X86LowerPass::emitUnary(UnaryNode* n) {
@@ -895,32 +889,28 @@ namespace rat {
 		VReg m = fresh(kFp);
 		if(op == Opcode::FGt || op == Opcode::FGe)
 			std::swap(l, r);
-		U8 pfx = esz == 8 ? 0x66 : 0;
 		U8 pred = detail::kVecFpPred[(U32)op - (U32)Opcode::FEq];
-		varith({pfx, 0x0f, 0xc2}, m, l, r, pred); // cmpps, cmppd
+		varith(esz == 8 ? Mn::Cmppd : Mn::Cmpps, m, l, r, pred);
 		return m;
 	}
 
 	VReg X86LowerPass::vecIntMask(Opcode op, VReg l, VReg r, U32 esz) {
 		VReg m = fresh(kFp);
 		if(op == Opcode::Eq || op == Opcode::Ne) {
-			if(esz == 8)
-				varith({0x66, 0x38, 0x29}, m, l, r); // pcmpeqq
-			else
-				varith({0x66, 0x0f, 0x76}, m, l, r); // pcmpeqd
+			varith(esz == 8 ? Mn::Pcmpeqq : Mn::Pcmpeqd, m, l, r);
 			return m;
 		}
 		if(op == Opcode::Slt || op == Opcode::Sle) {
 			if(op == Opcode::Slt)
 				std::swap(l, r);
-			varith({0x66, 0x0f, 0x66}, m, l, r); // pcmpgtd
+			varith(Mn::Pcmpgtd, m, l, r);
 			return m;
 		}
 		if(op == Opcode::Ult)
 			std::swap(l, r);
 		VReg t = fresh(kFp);
-		varith({0x66, 0x38, 0x3b}, t, l, r); // pminud
-		varith({0x66, 0x0f, 0x76}, m, t, l); // pcmpeqd
+		varith(Mn::Pminud, t, l, r);
+		varith(Mn::Pcmpeqd, m, t, l);
 		return m;
 	}
 
@@ -939,14 +929,10 @@ namespace rat {
 		}
 		if(!(isSigned || isUnsigned) || opWidth(n->getType()->getVecElement()) != 4)
 			return false;
-		U8 opc = 0x39; // pminsd, pminud 0x3b, pmaxsd 0x3d, pmaxud 0x3f
-		if(isUnsigned)
-			opc += 2;
-		if(picksRhs)
-			opc += 4;
+		constexpr Mn kMinMax[2][2] = {{Mn::Pminsd, Mn::Pminud}, {Mn::Pmaxsd, Mn::Pmaxud}};
 		VReg rhs = sseValue(c->getRHS());
 		VReg lhs = sseValue(c->getLHS());
-		varith({0x66, 0x38, opc}, vregFor(n), lhs, rhs);
+		varith(kMinMax[picksRhs][isUnsigned], vregFor(n), lhs, rhs);
 		return true;
 	}
 
@@ -954,10 +940,10 @@ namespace rat {
 	void X86LowerPass::emitFMinMax(SelectNode* n, B32 max) {
 		Type* type = n->getType();
 		Type* et = type->isVec() ? type->getVecElement() : type;
-		Enc e{detail::kFpPfx[type->isVec()][opWidth(et) == 8], 0x0f, max ? (U8)0x5f : (U8)0x5d};
+		Mn mn = fpMn(max ? Mn::Maxps : Mn::Minps, type->isVec(), opWidth(et));
 		VReg t = sseValue(n->getTrue());
 		VReg f = sseValue(n->getFalse());
-		farith(e, vregFor(n), t, f, regWidth(type));
+		farith(mn, vregFor(n), t, f, regWidth(type));
 	}
 
 	void X86LowerPass::emitVecSelect(SelectNode* n) {
@@ -970,20 +956,20 @@ namespace rat {
 		B32 intMask = !c->getLHS()->getType()->getVecElement()->isFloat();
 		if(repeatsLanes(n->getType()) && intMask) {
 			VReg repeated = fresh(kFp);
-			sse(enc::kPshufd, vr(repeated, 16), {vr(m, 16)}, 0x44);
+			sse(Mn::Pshufd, vr(repeated, 16), {vr(m, 16)}, 0x44);
 			m = repeated;
 		}
 		Node* t = n->getTrue();
 		Node* f = n->getFalse();
 		if(invert)
 			std::swap(t, f);
-		U8 opc = opWidth(n->getType()->getVecElement()) == 8 ? 0x15 : 0x14; // blendvpd, blendvps
+		Mn blendv = opWidth(n->getType()->getVecElement()) == 8 ? Mn::Blendvpd : Mn::Blendvps;
 		VReg onTrue = sseValue(t);
 		VReg onFalse = sseValue(f);
 		VReg d = vregFor(n);
 		// d takes onTrue in the lanes m sets, blendv reads the mask from xmm0
 		mov(xm(0, 16), vr(m, 16));
-		varith({0x66, 0x38, opc}, d, onFalse, onTrue).uses.push_back(xm(0, 16));
+		varith(blendv, d, onFalse, onTrue).uses.push_back(xm(0, 16));
 	}
 
 	void X86LowerPass::emitCompare(CompareNode* n) {
@@ -1037,7 +1023,7 @@ namespace rat {
 		case Opcode::FPTrunc: { // f64 -> f32 by cvtsd2ss
 			U32 sw = opWidth(src->getType());
 			VReg s = sseValue(src);
-			sse(scalarEnc(0x5a, sw), vr(vregFor(n), opWidth(n->getType())), {vr(s, sw)});
+			sse(scalarMn(Mn::Cvtss2sd, sw), vr(vregFor(n), opWidth(n->getType())), {vr(s, sw)});
 			return;
 		}
 		default:
@@ -1052,35 +1038,35 @@ namespace rat {
 		U32 sw = opWidth(src->getType()->getVecElement());
 		U32 dw = opWidth(n->getType()->getVecElement());
 		Opcode op = n->getOpcode();
-		Enc e{0, 0x0f, 0x5a}; // cvtps2pd
+		Mn mn = Mn::Cvtps2pd;
 		if(op == Opcode::SIToFP && dw == 8) {
-			e = {0xf3, 0x0f, 0xe6}; // cvtdq2pd
+			mn = Mn::Cvtdq2pd;
 		} else if(op == Opcode::SIToFP) {
-			e = {0, 0x0f, 0x5b}; // cvtdq2ps
+			mn = Mn::Cvtdq2ps;
 		} else if(op == Opcode::FPToSI && sw == 8) {
-			e = {0x66, 0x0f, 0xe6}; // cvttpd2dq
+			mn = Mn::Cvttpd2dq;
 		} else if(op == Opcode::FPToSI) {
-			e = {0xf3, 0x0f, 0x5b}; // cvttps2dq
+			mn = Mn::Cvttps2dq;
 		} else if(op == Opcode::FPTrunc) {
-			e = {0x66, 0x0f, 0x5a}; // cvtpd2ps
+			mn = Mn::Cvtpd2ps;
 		} else if(op == Opcode::SExt || op == Opcode::ZExt) {
-			e = {0x66, 0x38, 0x23}; // pmovsxwd
+			mn = Mn::Pmovsxwd;
 			if(sw == 1)
-				e.opc = 0x21; // pmovsxbd
+				mn = Mn::Pmovsxbd;
 			else if(sw == 4)
-				e.opc = 0x25; // pmovsxdq
+				mn = Mn::Pmovsxdq;
 			else if(dw == 8)
-				e.opc = 0x24; // pmovsxwq
+				mn = Mn::Pmovsxwq;
 			if(op == Opcode::ZExt)
-				e.opc += 0x10; // pmovzx
+				mn = pmovzxMn(mn);
 		}
 		VReg s = sseValue(src);
 		if(op == Opcode::SIToFP && repeatsLanes(n->getType())) {
 			VReg repeated = fresh(kFp);
-			sse(enc::kPshufd, vr(repeated, 16), {vr(s, 16)}, 0x44); // the int lanes 0 1 0 1
+			sse(Mn::Pshufd, vr(repeated, 16), {vr(s, 16)}, 0x44); // the int lanes 0 1 0 1
 			s = repeated;
 		}
-		sse(e, vr(vregFor(n), 16), {vr(s, 16)});
+		sse(mn, vr(vregFor(n), 16), {vr(s, 16)});
 		if(op == Opcode::FPTrunc && repeatsLanes(n->getType()) && !readsLowLanes(n))
 			repeatLowHalf(vregFor(n)); // cvtpd2ps zeroes lanes 2 and 3
 	}
@@ -1095,7 +1081,7 @@ namespace rat {
 			picks[i] = (U8)(i / dw * sw + i % dw);
 		VReg mask = fresh(kFp);
 		loadVec(mask, picks);
-		varith({0x66, 0x38, 0x00}, vregFor(n), sseValue(src), mask);
+		varith(Mn::Pshufb, vregFor(n), sseValue(src), mask);
 	}
 
 	void X86LowerPass::emitIntResize(ConvertNode* n) {
@@ -1128,7 +1114,7 @@ namespace rat {
 		if(isUnsigned || (sb > 1 && sb < 32))
 			s = widened(s, sb, !isUnsigned);
 		U32 sw = wide ? 8 : 4;
-		sse(scalarEnc(0x2a, w, wide), vr(vregFor(n), w), {vr(s, sw)});
+		sse(scalarMn(Mn::Cvtsi2ss, w), vr(vregFor(n), w), {vr(s, sw)}, -1, wide);
 	}
 
 	void X86LowerPass::emitFPToInt(ConvertNode* n) {
@@ -1143,7 +1129,7 @@ namespace rat {
 			return emitFPToU64(n, vr(s, w), vr(k, w));
 		}
 		B32 wide = isUnsigned || bits > 32;
-		sse(scalarEnc(0x2c, w, wide), vr(vregFor(n)), {vr(s, w)});
+		sse(scalarMn(Mn::Cvttss2si, w), vr(vregFor(n)), {vr(s, w)}, -1, wide);
 	}
 
 	Pair<VReg, VReg> X86LowerPass::splitHalves(VReg s) {
@@ -1156,20 +1142,19 @@ namespace rat {
 
 	void X86LowerPass::emitU64ToFP(ConvertNode* n, VReg s, U32 w) {
 		auto [hi, lo] = splitHalves(s);
-		Enc toDouble = scalarEnc(0x2a, 8, true); // cvtsi2sd
 		VReg dh = fresh(kFp);
-		sse(toDouble, vr(dh), {vr(hi)});
+		sse(Mn::Cvtsi2sd, vr(dh), {vr(hi)}, -1, true);
 		VReg dl = fresh(kFp);
-		sse(toDouble, vr(dl), {vr(lo)});
+		sse(Mn::Cvtsi2sd, vr(dl), {vr(lo)}, -1, true);
 		VReg scaled = fresh(kFp);
 		VReg k = fresh(kFp);
 		loadFp(k, 0x41f0000000000000ull, 8);
-		farith(scalarEnc(0x59, 8), scaled, dh, k, 8); // * 2^32
+		farith(Mn::Mulsd, scaled, dh, k, 8); // * 2^32
 		// an f32 result narrows the f64 sum
 		VReg sum = w == 8 ? vregFor(n) : fresh(kFp);
-		farith(scalarEnc(0x58, 8), sum, scaled, dl, 8);
+		farith(Mn::Addsd, sum, scaled, dl, 8);
 		if(w != 8)
-			sse(scalarEnc(0x5a, 8), vr(vregFor(n), 4), {vr(sum)}); // cvtsd2ss
+			sse(Mn::Cvtsd2ss, vr(vregFor(n), 4), {vr(sum)});
 	}
 
 	// x in an xmm or an x87 slot, k holds 2^63 alike. below 2^63 x converts as is, else x - 2^63
@@ -1183,8 +1168,7 @@ namespace rat {
 		if(!x87) {
 			toInt = X86Op::Sse;
 			compare = X86Op::FCmp;
-			// cvttss2si, cvttsd2si
-			desc = detail::packEnc(scalarEnc(0x2c, w, true), false);
+			desc = (I64)scalarMn(Mn::Cvttss2si, w) | detail::kSseGp64;
 		}
 		VReg lo = fresh(kGp); // while x < 2^63
 		put(toInt, {vr(lo)}, {x}, desc);
@@ -1194,7 +1178,7 @@ namespace rat {
 			put(X86Op::X87Sub, {biased}, {x, k});
 		} else {
 			biased = vr(fresh(kFp), w);
-			farith(scalarEnc(0x5c, w), biased.vreg, x.vreg, k.vreg, w); // subss, subsd
+			farith(scalarMn(Mn::Subss, w), biased.vreg, x.vreg, k.vreg, w);
 		}
 		VReg hi = fresh(kGp);
 		put(toInt, {vr(hi)}, {biased}, desc);

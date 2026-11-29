@@ -8,6 +8,7 @@
 #include "ir/opcode.h"
 #include "pass/emit/x86/x86_op.h"
 #include "pass/pass.h"
+#include "target/x86/x86_abi.h"
 
 namespace rat {
 	namespace detail {
@@ -63,15 +64,14 @@ namespace rat {
 			U32 prologueEnd = 0;
 		};
 
-		// operands and instr encodings
+		// operands
 		static MachineOperand vr(VReg v, U32 w = 8);
-		static MachineOperand ph(Reg r);
+		static MachineOperand ph(x86::Reg r);
 		static MachineOperand xm(U32 n, U32 w = 8);
 		static MachineOperand im(I64 v, U32 w = 8);
 		static MachineOperand sl(I32 s, U32 w = 8);
 		static MachineOperand addrBase(const AddrParts& a);
 		static I64 sibBits(B32 sign, const AddrParts& a);
-		static Enc scalarEnc(U8 opc, U32 w, B32 rexW = false);
 		// types and node patterns
 		static B32 isX87Ty(const Type* t);
 		static B32 isSseTy(const Type* t);
@@ -139,10 +139,10 @@ namespace rat {
 		void extendBits(VReg d, U32 bits, B32 sign);
 		VReg widened(VReg s, U32 bits, B32 sign);
 		VReg dwordValue(Node* n, B32 sign);
-		MachineInstr& sse(Enc e, MachineOperand d, Ops uses, I32 imm8 = -1);
-		MachineInstr& farith(Enc e, VReg d, VReg a, VReg b, U32 w, I32 imm8 = -1);
-		MachineInstr& varith(Enc e, VReg d, VReg a, VReg b, I32 imm8 = -1);
-		void vmerge(Enc e, VReg d, VReg s, I32 imm8 = -1);
+		MachineInstr& sse(x86::Mn mn, MachineOperand d, Ops uses, I32 imm8 = -1, B32 gp64 = false);
+		MachineInstr& farith(x86::Mn mn, VReg d, VReg a, VReg b, U32 w, I32 imm8 = -1);
+		MachineInstr& varith(x86::Mn mn, VReg d, VReg a, VReg b, I32 imm8 = -1);
+		void vmerge(x86::Mn mn, VReg d, VReg s, I32 imm8 = -1);
 		void fldSlot(I32 d, I32 s);
 
 		// node lowering
@@ -160,7 +160,7 @@ namespace rat {
 		void emitFloatBinary(BinaryNode* n);
 		void emitVecBinary(BinaryNode* n);
 		void emitVecShift(BinaryNode* n);
-		void vshiftImm(VReg d, U32 laneBits, U32 idx, I64 cnt);
+		void vshiftImm(x86::Mn mn, VReg d, I64 cnt);
 		void emitByteShift(BinaryNode* n, I64 cnt);
 		void emitByteMul(BinaryNode* n);
 		void emitSplat(SplatNode* n);

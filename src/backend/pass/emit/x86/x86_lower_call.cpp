@@ -7,9 +7,11 @@
 #include "ir/opcode.h"
 #include "ir/type.h"
 #include "target/target.h"
-#include "target/x86/x86_asm.h"
+#include "target/x86/x86_abi.h"
 
 namespace rat {
+	using namespace x86;
+
 	using detail::kFp;
 	using detail::kGp;
 
@@ -47,7 +49,7 @@ namespace rat {
 		VReg s = sseValue(arg);
 		VReg d = vregFor(vp);
 		if(isSqrt)
-			sse(scalarEnc(0x51, w), vr(d, w), {vr(s, w)});
+			sse(scalarMn(Mn::Sqrtss, w), vr(d, w), {vr(s, w)});
 		else
 			put(X86Op::FAbs, {vr(d, w)}, {vr(s, w)}, (I64)w);
 		return true;

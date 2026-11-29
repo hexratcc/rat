@@ -6,7 +6,7 @@
 #include "pass/emit/x86/x86_op.h"
 #include "pass/pass.h"
 #include "target/dwarf.h"
-#include "target/x86/x86_asm.h"
+#include "target/x86/x86_abi.h"
 
 #include <iosfwd>
 
@@ -61,18 +61,21 @@ namespace rat {
 		static B32 needsFrame(const MachineInstr& in);
 		U32 planFrame();
 		void patchJumps();
-		void encodeFunction(const MachineFunc& f, Asm& asm_);
+		void encodeFunction(const MachineFunc& f, x86::Asm& asm_);
 
-		static Reg toGp(PhysReg p);
-		static Reg gpOf(const MachineOperand& o);
+		static x86::Reg toGp(PhysReg p);
+		static x86::Reg gpOf(const MachineOperand& o);
 		static U32 xmmOf(const MachineOperand& o);
-		static U32 regNum(const MachineOperand& o);
+		static x86::Operand regOperand(const MachineOperand& o, U32 gpWidth);
 		// [rbp + slot] for a frame slot use0, else see X86LowerPass::sibBits
-		static Mem memOf(const MachineInstr& in, U32 indexUse);
+		static x86::Mem memOf(const MachineInstr& in, U32 indexUse);
+		void load(x86::Reg dst, const x86::Mem& mem, U32 width, B32 sign);
+		void store(const x86::Mem& mem, x86::Reg src, U32 width);
+		void loadXmm(U32 x, const x86::Mem& mem, U32 width);
+		void storeXmm(U32 x, const x86::Mem& mem, U32 width);
 		static U8 laneSel(U32 lane, U32 esz);
-		void readGp(const MachineOperand& o, Reg r);
+		void readGp(const MachineOperand& o, x86::Reg r);
 		void copyXmm(U32 d, U32 s);
-		void movImm32(Reg r, U32 v);
 		void emitCopy(const MachineInstr& in);
 		void emitLoadImm(const MachineInstr& in);
 		void emitStackAlloc(const MachineInstr& in);
@@ -80,20 +83,16 @@ namespace rat {
 		void emitLongJmp(const MachineInstr& in);
 		void emitStore(const MachineInstr& in);
 		void emitFLoad(const MachineInstr& in);
-		void emitAlu(const MachineInstr& in, U8 aluOp);
+		void emitAlu(const MachineInstr& in, x86::Mn mn);
 		void emitDiv(const MachineInstr& in, B32 isSigned);
 		void emitExtBits(const MachineInstr& in, B32 sign);
 		void testReg(const MachineOperand& o);
-		void setccExt(U8 cc, Reg d);
+		void setccExt(U8 cc, x86::Reg d);
 		void emitFSign(const MachineInstr& in, B32 abs);
 		void emitFCmpFlags(const MachineInstr& in);
 		void emitVSplat(const MachineInstr& in);
 		void emitVExtract(const MachineInstr& in);
 		void pshufd(U32 d, U32 s, U8 sel);
-		void shiftImm(U8 ext, Reg r, U8 count, B32 w);
-		void sseShift(U32 laneBits, U8 ext, U32 x, U8 count);
-		void x87Mem(U8 esc, U8 ext, const Mem& mem);
-		void twoBytes(U8 b0, U8 b1);
 		void fldSlot(const MachineOperand& o);
 		void fstpSlot(const MachineOperand& o);
 		void emitX87StoreMem(const MachineInstr& in);
@@ -113,6 +112,7 @@ namespace rat {
 		void emitBr(const MachineInstr& in, I32 fallthrough);
 		void emitInst(const MachineInstr& in, I32 fallthrough);
 		void emitSse(const MachineInstr& in);
+		void emitSseInstr(const MachineInstr& in);
 		void emitX87(const MachineInstr& in);
 		void prologue();
 		void markCfi(CfiOp::Kind kind, PhysReg reg, I32 value);
@@ -143,7 +143,7 @@ namespace rat {
 		const X86CallConv* conv = &abi::kSysV;
 		const MachineFunc* fn = nullptr;
 		const X86FrameLayout* fl = nullptr;
-		Asm* a = nullptr;
+		x86::Asm* a = nullptr;
 		List<U32> blockOffset; // block id -> byte offset in code
 		List<JumpFix> fixes;
 		List<PendingTable> tables;
