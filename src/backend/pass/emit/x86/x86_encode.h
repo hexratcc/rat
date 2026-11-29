@@ -83,8 +83,8 @@ namespace rat {
 		void emitLongJmp(const MachineInstr& in);
 		void emitStore(const MachineInstr& in);
 		void emitFLoad(const MachineInstr& in);
-		void emitAlu(const MachineInstr& in, x86::Mn mn);
-		void emitDiv(const MachineInstr& in, B32 isSigned);
+		void emitAlu(const MachineInstr& in, x86::Mn mn, U32 width);
+		void emitDiv(x86::Mn divide, U32 width);
 		void emitExtBits(const MachineInstr& in, B32 sign);
 		void testReg(const MachineOperand& o);
 		void setccExt(U8 cc, x86::Reg d);

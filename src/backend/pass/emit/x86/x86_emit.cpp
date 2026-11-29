@@ -59,8 +59,8 @@ namespace rat {
 		put(op, {}, std::move(uses), a.disp, sibBits(false, a));
 	}
 
-	void X86LowerPass::alu(X86Op op, VReg d, MachineOperand rhs, U32 w) {
-		put(op, {vr(d, w)}, {vr(d, w), rhs});
+	void X86LowerPass::alu(Mn mn, VReg d, MachineOperand rhs, U32 w) {
+		put(X86Op::Alu, {vr(d, w)}, {vr(d, w), rhs}, detail::mnDesc(mn, w == 8));
 	}
 
 	void X86LowerPass::cmp(VReg lhs, MachineOperand rhs, U32 w) {
@@ -69,7 +69,7 @@ namespace rat {
 
 	// one Sse instr, an imm8 >= 0 is its last operand
 	MachineInstr& X86LowerPass::sse(Mn mn, MachineOperand d, Ops uses, I32 imm8, B32 gp64) {
-		I64 desc = (I64)mn | (imm8 >= 0 ? detail::kSseImm8 : 0) | (gp64 ? detail::kSseGp64 : 0);
+		I64 desc = detail::mnDesc(mn, gp64) | (imm8 >= 0 ? detail::kSseImm8 : 0);
 		return put(X86Op::Sse, {d}, std::move(uses), desc, std::max(imm8, 0));
 	}
 

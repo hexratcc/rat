@@ -309,30 +309,29 @@ namespace rat {
 
 	void X86LowerPass::emitBinary(BinaryNode* n) {
 		// clang-format off
-		constexpr X86Op kOps[] = {X86Op::Add, X86Op::Sub, X86Op::Mul, X86Op::SDiv, X86Op::UDiv,
-			X86Op::SRem, X86Op::URem, X86Op::And, X86Op::Or, X86Op::Xor, X86Op::Shl, X86Op::LShr,
-			X86Op::AShr, X86Op::Rotl, X86Op::Rotr};
+		constexpr Mn kMns[] = {Mn::Add, Mn::Sub, Mn::Imul, Mn::Idiv, Mn::Div, Mn::Idiv, Mn::Div, Mn::And,
+			Mn::Or, Mn::Xor, Mn::Shl, Mn::Shr, Mn::Sar, Mn::Rol, Mn::Ror};
 		// clang-format on
-		static_assert((U32)Opcode::Rotr - (U32)Opcode::Add + 1 == 15, "kOps must cover Add..Rotr");
+		static_assert((U32)Opcode::Rotr - (U32)Opcode::Add + 1 == 15, "kMns must cover Add..Rotr");
 		Opcode op = n->getOpcode();
 		if(n->getType() && n->getType()->isVec())
 			return emitVecBinary(n);
 		if(op >= Opcode::FAdd && op <= Opcode::FDiv)
 			return emitFloatBinary(n);
-		X86Op mop = kOps[(U32)op - (U32)Opcode::Add];
+		Mn mn = kMns[(U32)op - (U32)Opcode::Add];
 		if(op >= Opcode::SDiv && op <= Opcode::URem)
-			emitDiv(n, mop);
+			emitDiv(n, mn);
 		else if(op >= Opcode::Shl)
-			emitShift(n, mop);
+			emitShift(n, mn);
 		else
-			emitAlu(n, mop);
+			emitAlu(n, mn);
 	}
 
-	void X86LowerPass::emitAlu(BinaryNode* n, X86Op op) {
+	void X86LowerPass::emitAlu(BinaryNode* n, Mn mn) {
 		Node* ln = n->getLHS();
 		Node* rn = n->getRHS();
 		I64 iv;
-		if(op != X86Op::Sub && !immOf(rn, iv) && immOf(ln, iv))
+		if(mn != Mn::Sub && !immOf(rn, iv) && immOf(ln, iv))
 			std::swap(ln, rn); // commutative ops put a lone constant on the RHS
 		VReg d = vregFor(n);
 		VReg lhs = gpValue(ln);
@@ -340,55 +339,57 @@ namespace rat {
 		if(!immOf(rn, iv)) {
 			VReg rhs = gpValue(rn);
 			mov(vr(d), vr(lhs));
-			alu(op, d, vr(rhs));
-		} else if(op != X86Op::Mul) {
+			alu(mn, d, vr(rhs));
+		} else if(mn != Mn::Imul) {
 			mov(vr(d), vr(lhs));
-			alu(op, d, im(iv));
+			alu(mn, d, im(iv));
 		} else if(U32 sc = log2Scale(iv - 1)) {
 			lea(d, AddrParts{lhs, 0, lhs, sc}); // x*3, x*5, x*9
 		} else {
 			put(X86Op::Mul, {vr(d)}, {vr(lhs), im(iv)}); // three-operand imul, no tied copy
 		}
-		if(intBits(n->getType()) == 1 && op != X86Op::And && op != X86Op::Or && op != X86Op::Xor)
+		if(intBits(n->getType()) == 1 && mn != Mn::And && mn != Mn::Or && mn != Mn::Xor)
 			maskBits(d, 1); // b-- would wrap a bool to -1
 	}
 
-	void X86LowerPass::emitDiv(BinaryNode* n, X86Op op) {
-		B32 sign = op == X86Op::SDiv || op == X86Op::SRem;
+	void X86LowerPass::emitDiv(BinaryNode* n, Mn mn) {
+		B32 sign = mn == Mn::Idiv;
 		VReg lhs = dwordValue(n->getLHS(), sign);
 		VReg rhs = dwordValue(n->getRHS(), sign);
 		VReg d = vregFor(n);
 		mov(ph(R11), vr(rhs));
 		mov(ph(RAX), vr(lhs));
 		mov(ph(RCX), ph(R11));
-		put(op, {ph(RAX), ph(RDX)}, {ph(RAX), ph(RCX)}, (I64)intBits(n->getType()));
-		B32 wantRem = op == X86Op::SRem || op == X86Op::URem;
+		I64 desc = detail::mnDesc(mn, intBits(n->getType()) > 32);
+		put(X86Op::Div, {ph(RAX), ph(RDX)}, {ph(RAX), ph(RCX)}, desc);
+		Opcode op = n->getOpcode();
+		B32 wantRem = op == Opcode::SRem || op == Opcode::URem;
 		mov(vr(d), ph(wantRem ? RDX : RAX));
 	}
 
 	// shifts and rotates, rotates come only with a constant count from the fold rule
-	void X86LowerPass::emitShift(BinaryNode* n, X86Op op) {
-		B32 rotate = op == X86Op::Rotl || op == X86Op::Rotr;
+	void X86LowerPass::emitShift(BinaryNode* n, Mn mn) {
+		B32 rotate = mn == Mn::Rol || mn == Mn::Ror;
 		VReg lhs = gpValue(n->getLHS());
 		VReg d = vregFor(n);
 		U32 bits = intBits(n->getType());
 		U32 w = gpWidth(n->getType());
 		mov(vr(d), vr(lhs));
 		// a narrow right shift pulls in the bits above the width
-		if(bits < 32 && (op == X86Op::LShr || op == X86Op::AShr))
-			extendBits(d, bits, op == X86Op::AShr);
+		if(bits < 32 && (mn == Mn::Shr || mn == Mn::Sar))
+			extendBits(d, bits, mn == Mn::Sar);
 		I64 count = 0;
 		B32 immCount = immOf(n->getRHS(), count);
 		if(rotate && !immCount)
 			return; // degenerate, should not happen
 		if(rotate) {
-			put(op, {vr(d)}, {vr(d), im(count & (bits - 1))}, (I64)bits);
+			put(X86Op::Alu, {vr(d)}, {vr(d), im(count & (bits - 1))}, detail::mnDesc(mn, bits == 64));
 		} else if(immCount) {
-			alu(op, d, im(count & (w * 8 - 1)), w);
+			alu(mn, d, im(count & (w * 8 - 1)), w);
 		} else {
 			VReg rhs = gpValue(n->getRHS());
 			mov(ph(RCX), vr(rhs));
-			alu(op, d, ph(RCX), w);
+			alu(mn, d, ph(RCX), w);
 		}
 	}
 
@@ -682,7 +683,7 @@ namespace rat {
 		X86Op scan = reverse ? X86Op::BitScanR : X86Op::BitScanF;
 		put(scan, {vr(d)}, {vr(s)}, (I64)w);
 		if(reverse)
-			alu(X86Op::Xor, d, im((I64)bits - 1));
+			alu(Mn::Xor, d, im((I64)bits - 1));
 	}
 
 	void X86LowerPass::emitPopcnt(UnaryNode* n) {
@@ -698,24 +699,24 @@ namespace rat {
 		maskBits(d, bits);
 		// d -= (d >> 1) & k55
 		mov(vr(t), vr(d));
-		alu(X86Op::LShr, t, im(1));
-		alu(X86Op::And, t, vr(gpConst(k55)));
-		alu(X86Op::Sub, d, vr(t));
+		alu(Mn::Shr, t, im(1));
+		alu(Mn::And, t, vr(gpConst(k55)));
+		alu(Mn::Sub, d, vr(t));
 		// d = (d & k33) + ((d >> 2) & k33)
 		VReg m33 = gpConst(k33);
 		mov(vr(t), vr(d));
-		alu(X86Op::LShr, t, im(2));
-		alu(X86Op::And, t, vr(m33));
-		alu(X86Op::And, d, vr(m33));
-		alu(X86Op::Add, d, vr(t));
+		alu(Mn::Shr, t, im(2));
+		alu(Mn::And, t, vr(m33));
+		alu(Mn::And, d, vr(m33));
+		alu(Mn::Add, d, vr(t));
 		// d = (d + (d >> 4)) & k0f
 		mov(vr(t), vr(d));
-		alu(X86Op::LShr, t, im(4));
-		alu(X86Op::Add, d, vr(t));
-		alu(X86Op::And, d, vr(gpConst(k0f)));
+		alu(Mn::Shr, t, im(4));
+		alu(Mn::Add, d, vr(t));
+		alu(Mn::And, d, vr(gpConst(k0f)));
 		// every byte now holds its own count
-		alu(X86Op::Mul, d, vr(gpConst(k01)));
-		alu(X86Op::LShr, d, im(56));
+		alu(Mn::Imul, d, vr(gpConst(k01)));
+		alu(Mn::Shr, d, im(56));
 	}
 
 	void X86LowerPass::emitFNeg(UnaryNode* n) {
@@ -743,12 +744,12 @@ namespace rat {
 		VReg d = fresh(kGp);
 		vregOf[n->getId()] = d;
 		mov(vr(d), vr(vregFor(n->getOperand())));
-		X86Op op = abs ? X86Op::And : X86Op::Xor;
+		Mn mn = abs ? Mn::And : Mn::Xor;
 		I64 mask = (I64)(abs ? sign - 1 : sign);
 		if(w == 4)
-			alu(op, d, im(mask)); // as imm32, the store keeps the low 32 bits
+			alu(mn, d, im(mask)); // as imm32, the store keeps the low 32 bits
 		else
-			alu(op, d, vr(gpConst(mask)));
+			alu(mn, d, vr(gpConst(mask)));
 	}
 
 	// sqrtps or sqrtpd for a vector, fabs shifts the sign bit out of each lane
@@ -782,13 +783,13 @@ namespace rat {
 		VReg d = vregFor(n);
 		mov(vr(d), vr(s));
 		if(uop == Opcode::Bswap) {
-			put(X86Op::Bswap, {vr(d)}, {vr(d)}, (I64)w * 8);
+			put(X86Op::Alu, {vr(d)}, {vr(d)}, detail::mnDesc(Mn::Bswap, w == 8));
 		} else if(uop == Opcode::Neg) {
-			put(X86Op::Neg, {vr(d, w)}, {vr(d, w)});
+			put(X86Op::Alu, {vr(d, w)}, {vr(d, w)}, detail::mnDesc(Mn::Neg, w == 8));
 			if(bits == 1)
 				maskBits(d, 1);
 		} else {
-			put(X86Op::Not, {vr(d)}, {vr(d)});
+			put(X86Op::Alu, {vr(d)}, {vr(d)}, detail::mnDesc(Mn::Not, true));
 		}
 	}
 
@@ -874,7 +875,7 @@ namespace rat {
 			VReg cv = gpValue(cond);
 			cmp(cv, im(0));
 		}
-		put(X86Op::CMov, {vr(d)}, {vr(d), vr(t)}, (I64)cc);
+		alu(cmovcc(cc), d, vr(t));
 	}
 
 	VReg X86LowerPass::vecMask(CompareNode* c, B32& invert) {
@@ -996,7 +997,7 @@ namespace rat {
 		if(op != Opcode::FEq && op != Opcode::FNe)
 			return;
 		U8 parityCc = op == Opcode::FEq ? CC_NP : CC_P;
-		X86Op combine = op == Opcode::FEq ? X86Op::And : X86Op::Or;
+		Mn combine = op == Opcode::FEq ? Mn::And : Mn::Or;
 		VReg t = fresh(kGp);
 		put(X86Op::SetCC, {vr(t)}, {}, parityCc);
 		alu(combine, d, vr(t));
@@ -1135,7 +1136,7 @@ namespace rat {
 	Pair<VReg, VReg> X86LowerPass::splitHalves(VReg s) {
 		VReg hi = fresh(kGp);
 		mov(vr(hi), vr(s));
-		alu(X86Op::LShr, hi, im(32));
+		alu(Mn::Shr, hi, im(32));
 		VReg lo = widened(s, 32, false);
 		return {hi, lo};
 	}
@@ -1168,7 +1169,7 @@ namespace rat {
 		if(!x87) {
 			toInt = X86Op::Sse;
 			compare = X86Op::FCmp;
-			desc = (I64)scalarMn(Mn::Cvttss2si, w) | detail::kSseGp64;
+			desc = detail::mnDesc(scalarMn(Mn::Cvttss2si, w), true);
 		}
 		VReg lo = fresh(kGp); // while x < 2^63
 		put(toInt, {vr(lo)}, {x}, desc);
@@ -1182,16 +1183,16 @@ namespace rat {
 		}
 		VReg hi = fresh(kGp);
 		put(toInt, {vr(hi)}, {biased}, desc);
-		alu(X86Op::Xor, hi, vr(gpConst((I64)0x8000000000000000ull))); // undo the bias
+		alu(Mn::Xor, hi, vr(gpConst((I64)0x8000000000000000ull))); // undo the bias
 		// m = -(x >= 2^63)
 		VReg m = fresh(kGp);
 		put(compare, {vr(m)}, {x, k}, CC_AE);
-		put(X86Op::Neg, {vr(m)}, {vr(m)});
+		put(X86Op::Alu, {vr(m)}, {vr(m)}, detail::mnDesc(Mn::Neg, true));
 		VReg d = vregFor(n); // d = lo ^ ((lo ^ hi) & m)
 		mov(vr(d), vr(hi));
-		alu(X86Op::Xor, d, vr(lo));
-		alu(X86Op::And, d, vr(m));
-		alu(X86Op::Xor, d, vr(lo));
+		alu(Mn::Xor, d, vr(lo));
+		alu(Mn::And, d, vr(m));
+		alu(Mn::Xor, d, vr(lo));
 	}
 
 	void X86LowerPass::emitU64ToX87(ConvertNode* n, VReg s) {

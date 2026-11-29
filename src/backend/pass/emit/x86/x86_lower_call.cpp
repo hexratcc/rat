@@ -284,7 +284,7 @@ namespace rat {
 			return base;
 		VReg addr = fresh(kGp);
 		mov(vr(addr), vr(base));
-		alu(X86Op::Add, addr, im(16 * (I64)index));
+		alu(Mn::Add, addr, im(16 * (I64)index));
 		return addr;
 	}
 

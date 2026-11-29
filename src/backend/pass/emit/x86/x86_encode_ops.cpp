@@ -78,25 +78,28 @@ namespace rat {
 		loadXmm(xmmOf(d), memOf(in, 1), d.width);
 	}
 
-	void X86EncodePass::emitAlu(const MachineInstr& in, Mn mn) {
+	void X86EncodePass::emitAlu(const MachineInstr& in, Mn mn, U32 width) {
 		assert((in.defs.empty() ||
 						(in.defs[0].phys == in.uses[0].phys && in.defs[0].width == in.uses[0].width)) &&
 					 "alu def is tied to use 0");
-		Reg d = gpOf(in.uses[0]);
-		U32 width = in.uses[0].width == 8 ? 8 : 4;
-		if(in.uses[1].isImm())
-			return a->emit(mn, gp(d, width), imm((I32)in.uses[1].imm));
-		a->emit(mn, gp(d, width), gp(gpOf(in.uses[1]), width));
+		Operand dst = gp(gpOf(in.uses[0]), width);
+		if(in.uses.size() == 1)
+			return a->emit(mn, dst);
+		const MachineOperand& src = in.uses[1];
+		if(src.isImm())
+			return a->emit(mn, dst, imm((I32)src.imm));
+		static_assert(mnDistance(Mn::Shl, Mn::Sar) == 2, "shl, shr, sar");
+		if(mn >= Mn::Shl && mn <= Mn::Sar)
+			return a->emit(mn, dst, r8(gpOf(src))); // the count sits in cl
+		a->emit(mn, dst, gp(gpOf(src), width));
 	}
 
-	void X86EncodePass::emitDiv(const MachineInstr& in, B32 isSigned) {
-		B32 wide = (U32)in.imm > 32;
-		if(isSigned)
-			a->emit(wide ? Mn::Cqo : Mn::Cdq);
+	void X86EncodePass::emitDiv(Mn divide, U32 width) {
+		if(divide == Mn::Idiv)
+			a->emit(width == 8 ? Mn::Cqo : Mn::Cdq);
 		else
 			a->emit(Mn::Xor, r64(RDX), r64(RDX));
-		Mn divide = isSigned ? Mn::Idiv : Mn::Div;
-		a->emit(divide, gp(RCX, wide ? 8 : 4));
+		a->emit(divide, gp(RCX, width));
 	}
 
 	void X86EncodePass::emitExtBits(const MachineInstr& in, B32 sign) {

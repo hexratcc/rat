@@ -18,31 +18,15 @@ namespace rat {
 		{"longjmp",      false},
 		{"load",         true},
 		{"store",        true},
-		{"add",          true},
-		{"sub",          true},
+		{"alu",          true},
 		{"mul",          true},
-		{"and",          true},
-		{"or",           true},
-		{"xor",          true},
-		{"neg",          true},
-		{"not",          true},
-		{"shl",          true},
-		{"ashr",         true},
-		{"lshr",         true},
-		{"rotl",         true},
-		{"rotr",         true},
-		{"sdiv",         false},
-		{"srem",         false},
-		{"udiv",         false},
-		{"urem",         false},
+		{"div",          false},
 		{"bsf",          true},
 		{"bsr",          true},
 		{"cmp",          true},
 		{"setcc",        true},
-		{"cmov",         true},
 		{"maskbits",     true},
 		{"signextbits",  true},
-		{"bswap",        true},
 		{"fload",        true},
 		{"fstore",       true},
 		{"fneg",         true},
@@ -109,8 +93,7 @@ namespace rat {
 		B32 testsCc(const MachineInstr& in) {
 			X86Op op = (X86Op)in.op;
 			B32 fusedBr = op == X86Op::Br && in.imm2;
-			return op == X86Op::SetCC || op == X86Op::CMov || op == X86Op::FCmp || op == X86Op::X87Cmp ||
-						 fusedBr;
+			return op == X86Op::SetCC || op == X86Op::FCmp || op == X86Op::X87Cmp || fusedBr;
 		}
 
 		// the use holding the index of a memory op, 0 for other ops, see sibBits
@@ -182,8 +165,10 @@ namespace rat {
 				parts.push_back(detail::operandText(instr.uses[i]));
 		}
 		String text = x86OpInfo(op).mnemonic;
-		if(op == X86Op::Sse || op == X86Op::VShiftImm) {
-			text = x86::mnName(detail::sseMn(instr));
+		B32 mnInImm =
+				op == X86Op::Alu || op == X86Op::Div || op == X86Op::Sse || op == X86Op::VShiftImm;
+		if(mnInImm) {
+			text = x86::mnName(detail::opMn(instr));
 			imm[0] = 0;
 		}
 		for(I64 v : imm)

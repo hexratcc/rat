@@ -133,7 +133,7 @@ namespace rat {
 		void lea(VReg d, const AddrParts& a);
 		void load(X86Op op, VReg d, U32 w, const AddrParts& a, B32 sign = false);
 		void store(X86Op op, const AddrParts& a, MachineOperand src);
-		void alu(X86Op op, VReg d, MachineOperand rhs, U32 w = 8);
+		void alu(x86::Mn mn, VReg d, MachineOperand rhs, U32 w = 8);
 		void cmp(VReg lhs, MachineOperand rhs, U32 w = 8);
 		void maskBits(VReg d, U32 bits);
 		void extendBits(VReg d, U32 bits, B32 sign);
@@ -154,9 +154,9 @@ namespace rat {
 		void emitStore(StoreNode* s);
 		void emitLoad(LoadNode* l);
 		void emitBinary(BinaryNode* n);
-		void emitAlu(BinaryNode* n, X86Op op);
-		void emitDiv(BinaryNode* n, X86Op op);
-		void emitShift(BinaryNode* n, X86Op op);
+		void emitAlu(BinaryNode* n, x86::Mn mn);
+		void emitDiv(BinaryNode* n, x86::Mn mn);
+		void emitShift(BinaryNode* n, x86::Mn mn);
 		void emitFloatBinary(BinaryNode* n);
 		void emitVecBinary(BinaryNode* n);
 		void emitVecShift(BinaryNode* n);

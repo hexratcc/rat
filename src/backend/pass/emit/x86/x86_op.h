@@ -29,10 +29,12 @@ namespace rat {
 																	22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
 		static_assert(std::size(kDwarfRegs) == X86Target::kRegEnd, "one per PhysReg");
 
-		// Sse imm bits above the Mn
+		// imm bits above the Mn of Alu, Div and Sse
 		constexpr I64 kSseImm8 = (I64)1 << 16; // imm2 holds an imm8 operand
-		constexpr I64 kSseGp64 = (I64)1 << 17; // gp operands are 64-bit, else 32-bit
-		inline x86::Mn sseMn(const MachineInstr& in) { return (x86::Mn)(U16)in.imm; }
+		constexpr I64 kGp64 = (I64)1 << 17;		 // gp operands are 64-bit, else 32-bit
+		constexpr I64 mnDesc(x86::Mn mn, B32 gp64) { return (I64)mn | (gp64 ? kGp64 : 0); }
+		inline x86::Mn opMn(const MachineInstr& in) { return (x86::Mn)(U16)in.imm; }
+		inline U32 opGpWidth(const MachineInstr& in) { return in.imm & kGp64 ? 8 : 4; }
 
 		// imm2 bits of the memory ops, see sibBits
 		constexpr I64 kSibSign = 1;
@@ -59,36 +61,20 @@ namespace rat {
 		// imm2 = (scaleLog2 << 2) | (indexed << 1) | sign, see sibBits
 		Load,	 // dst = [addr + index*scale + disp], index in use[1], sign or zero extended
 		Store, // [addr + index*scale + disp] = use[1], index in use[2], width of use[1]
-		// integer ALU (two-address on the def reg, def and use[0] are coalesced)
-		Add,
-		Sub,
-		Mul,
-		And,
-		Or,
-		Xor,
-		Neg,
-		Not,
-		// shift count in use[1], an imm or RCX
-		Shl,
-		AShr,
-		LShr,
-		// rotate, constant count in use[1], operand width in imm
-		Rotl,
-		Rotr,
+		// two-address gp instr, the def is tied to use[0], imm = Mn | kGp64
+		// an optional use[1] is a reg or an imm, a shift count is an imm or RCX
+		Alu,
+		Mul, // dst = use[0] * use[1], the three-operand imul with an imm
+		// rax, rdx = quotient, remainder of the rdx rax pair / rcx, imm = Idiv or Div | kGp64
 		// RAX/RDX/RCX fixed by lowering via Phys operands
-		SDiv,
-		SRem,
-		UDiv,
-		URem,
+		Div,
 		// bit ops, flags and extensions
 		BitScanF,		 // dst = bsf use[0], operand width in imm (undefined when use[0] is 0)
 		BitScanR,		 // dst = bsr use[0], operand width in imm (undefined when use[0] is 0)
 		Cmp,				 // flag-setting compare of use[0],use[1]
 		SetCC,			 // dst = (cc), condition code in imm
-		CMov,				 // dst = (cc) ? use[1] : dst
 		MaskBits,		 // dst &= ((1<<imm)-1)
 		SignExtBits, // dst = sign-extend dst from imm bits to 64
-		Bswap,			 // dst = byte-reverse dst, operand width in imm (32 or 64)
 		// SSE scalar float
 		FLoad,
 		FStore,		 // [addr+disp] <-> xmm
@@ -97,7 +83,7 @@ namespace rat {
 		FCmp,			 // ucomis use[0],use[1] + setcc, cc in imm, swap in imm2
 		FCmpFlags, // flags-only ucomis use[0],use[1], swap in imm2 (cc consumed by a fused Br)
 		// any sse instr
-		// dst = OP use[1] or OP use[0] when it is the only use, the Mn in imm plus the kSse bits.
+		// dst = OP use[1] or OP use[0] when it is the only use, the Mn in imm plus kSseImm8 and kGp64.
 		// A use[2] of xmm0 is the implicit blendv mask
 		Sse,
 		// SSE packed vector (128-bit)
