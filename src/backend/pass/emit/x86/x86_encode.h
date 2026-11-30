@@ -98,7 +98,7 @@ namespace rat {
 		void emitX87StoreMem(const MachineInstr& in);
 		void emitX87ToInt(const MachineInstr& in);
 		void emitX87FromSse(const MachineInstr& in);
-		void emitX87Binary(const MachineInstr& in, U32 idx);
+		void emitX87Arith(const MachineInstr& in);
 		void emitX87Cmp(const MachineInstr& in);
 		void emitVaStart(const MachineInstr& in);
 		void copyByval(const MachineOperand& src, U32 bytes, I32 off);

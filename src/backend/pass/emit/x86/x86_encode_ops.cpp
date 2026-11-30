@@ -237,11 +237,13 @@ namespace rat {
 		fstpSlot(in.defs[0]);
 	}
 
-	void X86EncodePass::emitX87Binary(const MachineInstr& in, U32 idx) {
-		static constexpr Mn kArith[] = {Mn::Faddp, Mn::Fsubp, Mn::Fmulp, Mn::Fdivp};
-		fldSlot(in.uses[0]);
-		fldSlot(in.uses[1]);
-		a->emit(kArith[idx]);
+	void X86EncodePass::emitX87Arith(const MachineInstr& in) {
+		static constexpr Mn kArith[] = {Mn::Faddp, Mn::Fsubp, Mn::Fmulp, Mn::Fdivp, Mn::Fchs};
+		static_assert((U32)X86Op::X87Neg - (U32)X86Op::X87Add + 1 == std::size(kArith),
+									"X87Add..X87Neg");
+		for(const MachineOperand& slot : in.uses)
+			fldSlot(slot);
+		a->emit(kArith[(U32)in.op - (U32)X86Op::X87Add]);
 		fstpSlot(in.defs[0]);
 	}
 

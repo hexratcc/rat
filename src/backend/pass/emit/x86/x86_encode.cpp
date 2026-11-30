@@ -377,11 +377,8 @@ namespace rat {
 		case X86Op::X87Sub:
 		case X86Op::X87Mul:
 		case X86Op::X87Div:
-			return emitX87Binary(in, (U32)op - (U32)X86Op::X87Add);
 		case X86Op::X87Neg:
-			fldSlot(in.uses[0]);
-			a->emit(Mn::Fchs);
-			return fstpSlot(in.defs[0]);
+			return emitX87Arith(in);
 		case X86Op::X87Cmp:
 			return emitX87Cmp(in);
 		default:
