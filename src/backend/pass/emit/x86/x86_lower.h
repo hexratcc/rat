@@ -139,7 +139,7 @@ namespace rat {
 		void extendBits(VReg d, U32 bits, B32 sign);
 		VReg widened(VReg s, U32 bits, B32 sign);
 		VReg dwordValue(Node* n, B32 sign);
-		MachineInstr& sse(x86::Mn mn, MachineOperand d, Ops uses, I32 imm8 = -1, B32 gp64 = false);
+		MachineInstr& instr(x86::Mn mn, MachineOperand d, Ops uses, I32 imm8 = -1, B32 gp64 = false);
 		MachineInstr& farith(x86::Mn mn, VReg d, VReg a, VReg b, U32 w, I32 imm8 = -1);
 		MachineInstr& varith(x86::Mn mn, VReg d, VReg a, VReg b, I32 imm8 = -1);
 		void vmerge(x86::Mn mn, VReg d, VReg s, I32 imm8 = -1);

@@ -112,7 +112,7 @@ namespace rat {
 		void emitBr(const MachineInstr& in, I32 fallthrough);
 		void emitInst(const MachineInstr& in, I32 fallthrough);
 		void emitSse(const MachineInstr& in);
-		void emitSseInstr(const MachineInstr& in);
+		void emitMnInstr(const MachineInstr& in);
 		void emitX87(const MachineInstr& in);
 		void prologue();
 		void markCfi(CfiOp::Kind kind, PhysReg reg, I32 value);

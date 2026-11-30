@@ -49,7 +49,7 @@ namespace rat {
 		VReg s = sseValue(arg);
 		VReg d = vregFor(vp);
 		if(isSqrt)
-			sse(scalarMn(Mn::Sqrtss, w), vr(d, w), {vr(s, w)});
+			instr(scalarMn(Mn::Sqrtss, w), vr(d, w), {vr(s, w)});
 		else
 			put(X86Op::FAbs, {vr(d, w)}, {vr(s, w)}, (I64)w);
 		return true;

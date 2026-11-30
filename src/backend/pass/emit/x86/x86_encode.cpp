@@ -239,7 +239,6 @@ namespace rat {
 	void X86EncodePass::emitInst(const MachineInstr& in, I32 fallthrough) {
 		X86Op op = (X86Op)in.op;
 		Reg dGp = in.defs.empty() ? RAX : gpOf(in.defs[0]);
-		U32 immWidth = in.imm == 64 ? 8 : 4;
 		switch(op) {
 		case X86Op::Copy:
 			return emitCopy(in);
@@ -275,11 +274,8 @@ namespace rat {
 			return a->emit(Mn::Imul, r64(dGp), r64(gpOf(in.uses[0])), imm((I32)in.uses[1].imm));
 		case X86Op::Div:
 			return emitDiv(detail::opMn(in), detail::opGpWidth(in));
-		case X86Op::BitScanF:
-		case X86Op::BitScanR: {
-			Mn scan = op == X86Op::BitScanR ? Mn::Bsr : Mn::Bsf;
-			return a->emit(scan, gp(dGp, immWidth), gp(gpOf(in.uses[0]), immWidth));
-		}
+		case X86Op::Instr:
+			return emitMnInstr(in);
 		case X86Op::Cmp:
 			if(in.uses[1].isImm() && in.uses[1].imm == 0)
 				return testReg(in.uses[0]); // shorter, same flags for eq/ne/sign
@@ -327,8 +323,6 @@ namespace rat {
 			return setccExt((U8)in.imm, gpOf(in.defs[0]));
 		case X86Op::FCmpFlags:
 			return emitFCmpFlags(in);
-		case X86Op::Sse:
-			return emitSseInstr(in);
 		case X86Op::VShiftImm:
 			return a->emit(detail::opMn(in), xmm(xmmOf(in.defs[0])), imm(in.imm2));
 		case X86Op::VSplat:
@@ -340,14 +334,14 @@ namespace rat {
 		}
 	}
 
-	void X86EncodePass::emitSseInstr(const MachineInstr& in) {
+	void X86EncodePass::emitMnInstr(const MachineInstr& in) {
 		U32 gpWidth = detail::opGpWidth(in);
 		Operand dst = regOperand(in.defs[0], gpWidth);
 		Operand src = regOperand(in.uses[in.uses.size() >= 2 ? 1 : 0], gpWidth);
 		Operand last;
 		if(in.uses.size() > 2)
 			last = xmm(xmmOf(in.uses[2]));
-		else if(in.imm & detail::kSseImm8)
+		else if(in.imm & detail::kImm8)
 			last = imm(in.imm2);
 		a->emit(detail::opMn(in), dst, src, last);
 	}

@@ -21,8 +21,6 @@ namespace rat {
 		{"alu",          true},
 		{"mul",          true},
 		{"div",          false},
-		{"bsf",          true},
-		{"bsr",          true},
 		{"cmp",          true},
 		{"setcc",        true},
 		{"maskbits",     true},
@@ -33,7 +31,7 @@ namespace rat {
 		{"fabs",         true},
 		{"fcmp",         true},
 		{"fcmpflags",    true},
-		{"sse",          true},
+		{"instr",        true},
 		{"vshiftimm",    false},
 		{"vsplat",       false},
 		{"vextract",     false},
@@ -166,7 +164,7 @@ namespace rat {
 		}
 		String text = x86OpInfo(op).mnemonic;
 		B32 mnInImm =
-				op == X86Op::Alu || op == X86Op::Div || op == X86Op::Sse || op == X86Op::VShiftImm;
+				op == X86Op::Alu || op == X86Op::Div || op == X86Op::Instr || op == X86Op::VShiftImm;
 		if(mnInImm) {
 			text = x86::mnName(detail::opMn(instr));
 			imm[0] = 0;

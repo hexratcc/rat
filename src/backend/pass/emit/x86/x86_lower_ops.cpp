@@ -458,7 +458,7 @@ namespace rat {
 		}
 		VReg c = fresh(kFp);
 		VReg countReg = gpValue(n->getRHS());
-		sse(Mn::Movd, vr(c, 16), {vr(countReg)});
+		instr(Mn::Movd, vr(c, 16), {vr(countReg)});
 		varith(mn, d, s, c);
 	}
 
@@ -575,7 +575,7 @@ namespace rat {
 		if(isInt) {
 			VReg s = gpValue(lane);
 			B32 wide = esz == 8;
-			sse(wide ? Mn::Movq : Mn::Movd, vr(d, 16), {vr(s)}, -1, wide); // the upper lanes zero
+			instr(wide ? Mn::Movq : Mn::Movd, vr(d, 16), {vr(s)}, -1, wide); // the upper lanes zero
 			return;
 		}
 		U8 zero = 0; // insertps zero mask
@@ -584,7 +584,7 @@ namespace rat {
 				zero |= (U8)(1 << i);
 		VReg s = sseValue(lane);
 		if(zero && esz == 8) {
-			sse(Mn::Movq, vr(d, 16), {vr(s, 16)});
+			instr(Mn::Movq, vr(d, 16), {vr(s, 16)});
 			return;
 		}
 		mov(vr(d, esz), vr(s, esz));
@@ -596,7 +596,7 @@ namespace rat {
 		if(isInt) {
 			VReg s = gpValue(lane);
 			B32 wide = esz == 8;
-			sse(wide ? Mn::Pinsrq : Mn::Pinsrd, vr(d, 16), {vr(d, 16), vr(s)}, (I32)i, wide);
+			instr(wide ? Mn::Pinsrq : Mn::Pinsrd, vr(d, 16), {vr(d, 16), vr(s)}, (I32)i, wide);
 			return;
 		}
 		VReg s = sseValue(lane);
@@ -658,14 +658,14 @@ namespace rat {
 		if(mask == 15 || mask == 3)
 			std::swap(a, b); // the low half comes from second
 		if(mask == 0 || mask == 15) {
-			sse(Mn::Pshufd, vr(d, 16), {vr(a, 16)}, sel);
+			instr(Mn::Pshufd, vr(d, 16), {vr(a, 16)}, sel);
 		} else if(mask == 12 || mask == 3) {
 			varith(Mn::Shufps, d, a, b, sel);
 		} else {
 			VReg ta = fresh(kFp);
 			VReg tb = fresh(kFp);
-			sse(Mn::Pshufd, vr(ta, 16), {vr(a, 16)}, sel);
-			sse(Mn::Pshufd, vr(tb, 16), {vr(b, 16)}, sel);
+			instr(Mn::Pshufd, vr(ta, 16), {vr(a, 16)}, sel);
+			instr(Mn::Pshufd, vr(tb, 16), {vr(b, 16)}, sel);
 			varith(Mn::Blendps, d, ta, tb, mask);
 		}
 	}
@@ -680,8 +680,7 @@ namespace rat {
 			maskBits(d, bits);
 			s = d;
 		}
-		X86Op scan = reverse ? X86Op::BitScanR : X86Op::BitScanF;
-		put(scan, {vr(d)}, {vr(s)}, (I64)w);
+		instr(reverse ? Mn::Bsr : Mn::Bsf, vr(d), {vr(s)}, -1, w == 64);
 		if(reverse)
 			alu(Mn::Xor, d, im((I64)bits - 1));
 	}
@@ -764,7 +763,7 @@ namespace rat {
 		if(n->getOpcode() == Opcode::FAbs)
 			put(X86Op::FAbs, {vr(d, w)}, {vr(s, w)}, (I64)lane);
 		else
-			sse(fpMn(Mn::Sqrtps, type->isVec(), lane), vr(d, w), {vr(s, w)});
+			instr(fpMn(Mn::Sqrtps, type->isVec(), lane), vr(d, w), {vr(s, w)});
 	}
 
 	void X86LowerPass::emitUnary(UnaryNode* n) {
@@ -957,7 +956,7 @@ namespace rat {
 		B32 intMask = !c->getLHS()->getType()->getVecElement()->isFloat();
 		if(repeatsLanes(n->getType()) && intMask) {
 			VReg repeated = fresh(kFp);
-			sse(Mn::Pshufd, vr(repeated, 16), {vr(m, 16)}, 0x44);
+			instr(Mn::Pshufd, vr(repeated, 16), {vr(m, 16)}, 0x44);
 			m = repeated;
 		}
 		Node* t = n->getTrue();
@@ -1024,7 +1023,7 @@ namespace rat {
 		case Opcode::FPTrunc: { // f64 -> f32 by cvtsd2ss
 			U32 sw = opWidth(src->getType());
 			VReg s = sseValue(src);
-			sse(scalarMn(Mn::Cvtss2sd, sw), vr(vregFor(n), opWidth(n->getType())), {vr(s, sw)});
+			instr(scalarMn(Mn::Cvtss2sd, sw), vr(vregFor(n), opWidth(n->getType())), {vr(s, sw)});
 			return;
 		}
 		default:
@@ -1064,10 +1063,10 @@ namespace rat {
 		VReg s = sseValue(src);
 		if(op == Opcode::SIToFP && repeatsLanes(n->getType())) {
 			VReg repeated = fresh(kFp);
-			sse(Mn::Pshufd, vr(repeated, 16), {vr(s, 16)}, 0x44); // the int lanes 0 1 0 1
+			instr(Mn::Pshufd, vr(repeated, 16), {vr(s, 16)}, 0x44); // the int lanes 0 1 0 1
 			s = repeated;
 		}
-		sse(mn, vr(vregFor(n), 16), {vr(s, 16)});
+		instr(mn, vr(vregFor(n), 16), {vr(s, 16)});
 		if(op == Opcode::FPTrunc && repeatsLanes(n->getType()) && !readsLowLanes(n))
 			repeatLowHalf(vregFor(n)); // cvtpd2ps zeroes lanes 2 and 3
 	}
@@ -1115,7 +1114,7 @@ namespace rat {
 		if(isUnsigned || (sb > 1 && sb < 32))
 			s = widened(s, sb, !isUnsigned);
 		U32 sw = wide ? 8 : 4;
-		sse(scalarMn(Mn::Cvtsi2ss, w), vr(vregFor(n), w), {vr(s, sw)}, -1, wide);
+		instr(scalarMn(Mn::Cvtsi2ss, w), vr(vregFor(n), w), {vr(s, sw)}, -1, wide);
 	}
 
 	void X86LowerPass::emitFPToInt(ConvertNode* n) {
@@ -1130,7 +1129,7 @@ namespace rat {
 			return emitFPToU64(n, vr(s, w), vr(k, w));
 		}
 		B32 wide = isUnsigned || bits > 32;
-		sse(scalarMn(Mn::Cvttss2si, w), vr(vregFor(n)), {vr(s, w)}, -1, wide);
+		instr(scalarMn(Mn::Cvttss2si, w), vr(vregFor(n)), {vr(s, w)}, -1, wide);
 	}
 
 	Pair<VReg, VReg> X86LowerPass::splitHalves(VReg s) {
@@ -1144,9 +1143,9 @@ namespace rat {
 	void X86LowerPass::emitU64ToFP(ConvertNode* n, VReg s, U32 w) {
 		auto [hi, lo] = splitHalves(s);
 		VReg dh = fresh(kFp);
-		sse(Mn::Cvtsi2sd, vr(dh), {vr(hi)}, -1, true);
+		instr(Mn::Cvtsi2sd, vr(dh), {vr(hi)}, -1, true);
 		VReg dl = fresh(kFp);
-		sse(Mn::Cvtsi2sd, vr(dl), {vr(lo)}, -1, true);
+		instr(Mn::Cvtsi2sd, vr(dl), {vr(lo)}, -1, true);
 		VReg scaled = fresh(kFp);
 		VReg k = fresh(kFp);
 		loadFp(k, 0x41f0000000000000ull, 8);
@@ -1155,7 +1154,7 @@ namespace rat {
 		VReg sum = w == 8 ? vregFor(n) : fresh(kFp);
 		farith(Mn::Addsd, sum, scaled, dl, 8);
 		if(w != 8)
-			sse(Mn::Cvtsd2ss, vr(vregFor(n), 4), {vr(sum)});
+			instr(Mn::Cvtsd2ss, vr(vregFor(n), 4), {vr(sum)});
 	}
 
 	// x in an xmm or an x87 slot, k holds 2^63 alike. below 2^63 x converts as is, else x - 2^63
@@ -1167,7 +1166,7 @@ namespace rat {
 		X86Op compare = X86Op::X87Cmp;
 		I64 desc = 0;
 		if(!x87) {
-			toInt = X86Op::Sse;
+			toInt = X86Op::Instr;
 			compare = X86Op::FCmp;
 			desc = detail::mnDesc(scalarMn(Mn::Cvttss2si, w), true);
 		}

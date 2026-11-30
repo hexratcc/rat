@@ -29,9 +29,9 @@ namespace rat {
 																	22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
 		static_assert(std::size(kDwarfRegs) == X86Target::kRegEnd, "one per PhysReg");
 
-		// imm bits above the Mn of Alu, Div and Sse
-		constexpr I64 kSseImm8 = (I64)1 << 16; // imm2 holds an imm8 operand
-		constexpr I64 kGp64 = (I64)1 << 17;		 // gp operands are 64-bit, else 32-bit
+		// imm bits above the Mn of Alu, Div and Instr
+		constexpr I64 kImm8 = (I64)1 << 16; // imm2 holds an imm8 operand
+		constexpr I64 kGp64 = (I64)1 << 17; // gp operands are 64-bit, else 32-bit
 		constexpr I64 mnDesc(x86::Mn mn, B32 gp64) { return (I64)mn | (gp64 ? kGp64 : 0); }
 		inline x86::Mn opMn(const MachineInstr& in) { return (x86::Mn)(U16)in.imm; }
 		inline U32 opGpWidth(const MachineInstr& in) { return in.imm & kGp64 ? 8 : 4; }
@@ -68,9 +68,7 @@ namespace rat {
 		// rax, rdx = quotient, remainder of the rdx rax pair / rcx, imm = Idiv or Div | kGp64
 		// RAX/RDX/RCX fixed by lowering via Phys operands
 		Div,
-		// bit ops, flags and extensions
-		BitScanF,		 // dst = bsf use[0], operand width in imm (undefined when use[0] is 0)
-		BitScanR,		 // dst = bsr use[0], operand width in imm (undefined when use[0] is 0)
+		// flags and extensions
 		Cmp,				 // flag-setting compare of use[0],use[1]
 		SetCC,			 // dst = (cc), condition code in imm
 		MaskBits,		 // dst &= ((1<<imm)-1)
@@ -82,10 +80,9 @@ namespace rat {
 		FAbs,			 // dst = |use[0]| via lane shifts, width in imm
 		FCmp,			 // ucomis use[0],use[1] + setcc, cc in imm, swap in imm2
 		FCmpFlags, // flags-only ucomis use[0],use[1], swap in imm2 (cc consumed by a fused Br)
-		// any sse instr
-		// dst = OP use[1] or OP use[0] when it is the only use, the Mn in imm plus kSseImm8 and kGp64.
-		// A use[2] of xmm0 is the implicit blendv mask
-		Sse,
+		// one instr, dst = OP use[1] or OP use[0] when it is the only use, imm = Mn plus the
+		// kImm8 and kGp64 bits. A use[2] of xmm0 is the implicit blendv mask
+		Instr,
 		// SSE packed vector (128-bit)
 		VShiftImm, // dst = dst shifted by an immediate, imm = Mn, imm2 = count
 		VSplat,		 // dst = broadcast use[0] to all lanes, imm = elem bytes, imm2 = int?
