@@ -346,7 +346,8 @@ namespace rat {
 		} else if(U32 sc = log2Scale(iv - 1)) {
 			lea(d, AddrParts{lhs, 0, lhs, sc}); // x*3, x*5, x*9
 		} else {
-			put(X86Op::Mul, {vr(d)}, {vr(lhs), im(iv)}); // three-operand imul, no tied copy
+			I64 desc = detail::mnDesc(Mn::Imul, true) | detail::kImm;
+			put(X86Op::Instr, {vr(d)}, {vr(lhs)}, desc, iv); // three-operand imul, no tied copy
 		}
 		if(intBits(n->getType()) == 1 && mn != Mn::And && mn != Mn::Or && mn != Mn::Xor)
 			maskBits(d, 1); // b-- would wrap a bool to -1

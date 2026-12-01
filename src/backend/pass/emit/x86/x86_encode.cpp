@@ -270,8 +270,6 @@ namespace rat {
 			return emitStore(in);
 		case X86Op::Alu:
 			return emitAlu(in, detail::opMn(in), detail::opGpWidth(in));
-		case X86Op::Mul:
-			return a->emit(Mn::Imul, r64(dGp), r64(gpOf(in.uses[0])), imm((I32)in.uses[1].imm));
 		case X86Op::Div:
 			return emitDiv(detail::opMn(in), detail::opGpWidth(in));
 		case X86Op::Instr:
@@ -341,7 +339,7 @@ namespace rat {
 		Operand last;
 		if(in.uses.size() > 2)
 			last = xmm(xmmOf(in.uses[2]));
-		else if(in.imm & detail::kImm8)
+		else if(in.imm & detail::kImm)
 			last = imm(in.imm2);
 		a->emit(detail::opMn(in), dst, src, last);
 	}

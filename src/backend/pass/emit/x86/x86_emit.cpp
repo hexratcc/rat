@@ -69,7 +69,7 @@ namespace rat {
 
 	// one Instr, an imm8 >= 0 is its last operand
 	MachineInstr& X86LowerPass::instr(Mn mn, MachineOperand d, Ops uses, I32 imm8, B32 gp64) {
-		I64 desc = detail::mnDesc(mn, gp64) | (imm8 >= 0 ? detail::kImm8 : 0);
+		I64 desc = detail::mnDesc(mn, gp64) | (imm8 >= 0 ? detail::kImm : 0);
 		return put(X86Op::Instr, {d}, std::move(uses), desc, std::max(imm8, 0));
 	}
 

@@ -19,7 +19,6 @@ namespace rat {
 		{"load",         true},
 		{"store",        true},
 		{"alu",          true},
-		{"mul",          true},
 		{"div",          false},
 		{"cmp",          true},
 		{"setcc",        true},

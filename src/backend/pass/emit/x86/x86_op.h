@@ -30,7 +30,7 @@ namespace rat {
 		static_assert(std::size(kDwarfRegs) == X86Target::kRegEnd, "one per PhysReg");
 
 		// imm bits above the Mn of Alu, Div and Instr
-		constexpr I64 kImm8 = (I64)1 << 16; // imm2 holds an imm8 operand
+		constexpr I64 kImm = (I64)1 << 16;	// imm2 holds an imm operand
 		constexpr I64 kGp64 = (I64)1 << 17; // gp operands are 64-bit, else 32-bit
 		constexpr I64 mnDesc(x86::Mn mn, B32 gp64) { return (I64)mn | (gp64 ? kGp64 : 0); }
 		inline x86::Mn opMn(const MachineInstr& in) { return (x86::Mn)(U16)in.imm; }
@@ -64,7 +64,6 @@ namespace rat {
 		// two-address gp instr, the def is tied to use[0], imm = Mn | kGp64
 		// an optional use[1] is a reg or an imm, a shift count is an imm or RCX
 		Alu,
-		Mul, // dst = use[0] * use[1], the three-operand imul with an imm
 		// rax, rdx = quotient, remainder of the rdx rax pair / rcx, imm = Idiv or Div | kGp64
 		// RAX/RDX/RCX fixed by lowering via Phys operands
 		Div,
@@ -81,7 +80,7 @@ namespace rat {
 		FCmp,			 // ucomis use[0],use[1] + setcc, cc in imm, swap in imm2
 		FCmpFlags, // flags-only ucomis use[0],use[1], swap in imm2 (cc consumed by a fused Br)
 		// one instr, dst = OP use[1] or OP use[0] when it is the only use, imm = Mn plus the
-		// kImm8 and kGp64 bits. A use[2] of xmm0 is the implicit blendv mask
+		// kImm and kGp64 bits. A use[2] of xmm0 is the implicit blendv mask
 		Instr,
 		// SSE packed vector (128-bit)
 		VShiftImm, // dst = dst shifted by an immediate, imm = Mn, imm2 = count
