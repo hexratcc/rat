@@ -103,7 +103,7 @@ namespace rat::cc {
 		} else {
 			Node* delta;
 			if(isPointer(type))
-				delta = constSize(fn, byteSize(pointee(type)));
+				delta = elemStride(fn, type);
 			else
 				delta = fn.constInt(irType(type), 1);
 			updated = fn.binary(isInc ? Opcode::Add : Opcode::Sub, old, delta);
