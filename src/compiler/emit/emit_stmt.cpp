@@ -326,24 +326,27 @@ namespace rat::cc {
 			mark = fn.stackSave();
 			func.sp = mark;
 		}
-		for(const Stmt* child : s->body) {
-			B32 unreachable = fn.blockFinished() && !detail::isLabeledStmt(child);
-			B32 inSwitch = !func.switches.empty();
-			if(unreachable && !containsLabel(child) && !(inSwitch && containsSwitchCase(child))) {
-				if(child->kind == StmtKind::Decl && !emitDecls(fn, child, false))
-					return false;
-				continue;
-			}
-			if(unreachable)
-				fn.enterBlock(fn.createBlock("dead"));
-			if(!emitStmt(fn, child))
+		for(const Stmt* child : s->body)
+			if(!emitBlockItem(fn, child))
 				return false;
-		}
 		restoreStack(fn, mark);
 		func.sp = mark ? mark : outerSp;
 		func.scopes.pop();
 		dbg.scope = outerScope;
 		return true;
+	}
+
+	B32 Emitter::emitBlockItem(Function& fn, const Stmt* item) {
+		B32 unreachable = fn.blockFinished() && !detail::isLabeledStmt(item);
+		B32 inSwitch = !func.switches.empty();
+		if(unreachable && !containsLabel(item) && !(inSwitch && containsSwitchCase(item))) {
+			if(item->kind == StmtKind::Decl)
+				return emitDecls(fn, item, false);
+			return true;
+		}
+		if(unreachable)
+			fn.enterBlock(fn.createBlock("dead"));
+		return emitStmt(fn, item);
 	}
 
 	B32 Emitter::emitCaseLabel(Function& fn, const Stmt* s) {
@@ -448,6 +451,12 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::emitLabel(Function& fn, const Stmt* s) {
+		if(!enterLabel(fn, s))
+			return false;
+		return emitStmt(fn, s->thenBody);
+	}
+
+	B32 Emitter::enterLabel(Function& fn, const Stmt* s) {
 		auto it = func.labels.find(*s->label);
 		if(it == func.labels.end())
 			return diag.fail("internal: missing block for label '" + *s->label + "'");
@@ -456,7 +465,7 @@ namespace rat::cc {
 			fn.jmp(lbl);
 		fn.setInsertBlock(lbl);
 		it->second.sp = func.sp;
-		return emitStmt(fn, s->thenBody);
+		return true;
 	}
 
 	B32 Emitter::emitGoto(Function& fn, const Stmt* s) {

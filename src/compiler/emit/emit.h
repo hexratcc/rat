@@ -233,6 +233,7 @@ namespace rat::cc {
 		// statements
 		B32 emitStmt(Function& fn, const Stmt* stmt);
 		B32 emitCompound(Function& fn, const Stmt* stmt);
+		B32 emitBlockItem(Function& fn, const Stmt* item);
 		B32 emitCaseLabel(Function& fn, const Stmt* stmt);
 		B32 emitIf(Function& fn, const Stmt* stmt);
 		B32 emitWhile(Function& fn, const Stmt* stmt);
@@ -245,6 +246,7 @@ namespace rat::cc {
 		void emitCaseTree(Function& fn, const CaseSet& cs, U32 lo, U32 hi);
 		B32 emitReturn(Function& fn, const Expr* value);
 		B32 emitLabel(Function& fn, const Stmt* stmt);
+		B32 enterLabel(Function& fn, const Stmt* stmt);
 		B32 emitGoto(Function& fn, const Stmt* stmt);
 		B32 emitAsm(Function& fn, const Stmt* stmt);
 		B32 asmFitsRegister(CType t) const;
@@ -284,6 +286,7 @@ namespace rat::cc {
 		Value symbolValue(Function& fn, const String& name, const Symbol& sym);
 		Value emitSizeof(Function& fn, const Expr* expr);
 		Value emitStmtExpr(Function& fn, const Expr* expr);
+		B32 emitStmtExprLast(Function& fn, const Stmt* item, Value& result);
 		Value emitTernary(Function& fn, const Expr* expr);
 		Value emitCompoundLit(Function& fn, const Expr* expr);
 		Value emitAssign(Function& fn, const Expr* expr);

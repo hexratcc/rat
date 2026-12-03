@@ -139,31 +139,36 @@ namespace rat::cc {
 	}
 
 	Emitter::Value Emitter::emitStmtExpr(Function& fn, const Expr* e) {
-		const Stmt* body = e->stmtExpr.body;
-		const List<Stmt*>& stmts = body->body;
+		const List<Stmt*>& stmts = e->stmtExpr.body->body;
 		func.scopes.push();
-		Value result{};
-		for(U32 i = 0; i < stmts.size(); ++i) {
-			const Stmt* child = stmts[i];
-			B32 last = (i + 1 == stmts.size());
-			if(last && child->kind == StmtKind::Expr && !fn.blockFinished()) {
-				result = emitExpr(fn, child->expr);
-				if(!result.node)
-					return {};
-				break;
-			}
-			if(fn.blockFinished() && !detail::isLabeledStmt(child) && !containsLabel(child)) {
-				if(child->kind == StmtKind::Decl && !emitDecls(fn, child, false))
-					return {};
-				continue;
-			}
-			if(!emitStmt(fn, child))
+		for(U32 i = 0; i + 1 < stmts.size(); ++i)
+			if(!emitBlockItem(fn, stmts[i]))
 				return {};
-		}
+		Value result{};
+		if(!stmts.empty() && !emitStmtExprLast(fn, stmts.back(), result))
+			return {};
 		func.scopes.pop();
+		// a return or goto inside leaves the caller no open block
+		if(fn.blockFinished())
+			fn.enterBlock(fn.createBlock("dead"));
 		if(!result.node)
 			return voidValue(fn);
 		return result;
+	}
+
+	// a last expression item gives the value, labels on it included
+	B32 Emitter::emitStmtExprLast(Function& fn, const Stmt* item, Value& result) {
+		const Stmt* valueStmt = item;
+		while(valueStmt->kind == StmtKind::Label)
+			valueStmt = valueStmt->thenBody;
+		B32 reachable = !fn.blockFinished() || item->kind == StmtKind::Label;
+		if(valueStmt->kind != StmtKind::Expr || !reachable)
+			return emitBlockItem(fn, item);
+		for(; item != valueStmt; item = item->thenBody)
+			if(!enterLabel(fn, item))
+				return false;
+		result = emitExpr(fn, valueStmt->expr);
+		return result.node != nullptr;
 	}
 
 	Emitter::Value Emitter::emitExpr(Function& fn, const Expr* e) {
