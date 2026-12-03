@@ -60,8 +60,11 @@ namespace rat::cc {
 		U32 falign = std::max(typeAlignBytes(f.type), memberAlign);
 		U32 unitBits = unitBytes * 8;
 		U32 unitStart = 0;
+		// an unnamed bitfield sizes a union only by its own bits and never aligns (SysV)
+		B32 named = f.name != nullptr;
 		if(isUnion) {
-			l.offset = std::max<U64>(l.offset, unitBytes);
+			U64 bytes = named ? unitBytes : ((U64)w + 7) / 8;
+			l.offset = std::max<U64>(l.offset, bytes);
 		} else {
 			if(w == 0 || l.bitPos % unitBits + (U32)w > unitBits)
 				l.bitPos = alignUp(l.bitPos, unitBits);
@@ -81,7 +84,8 @@ namespace rat::cc {
 			l.bitPos += (U32)w;
 			l.offset = (l.bitPos + 7) / 8;
 		}
-		l.align = std::max(l.align, falign);
+		if(named)
+			l.align = std::max(l.align, falign);
 		return true;
 	}
 
