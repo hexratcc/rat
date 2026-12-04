@@ -177,10 +177,7 @@ namespace rat::cc {
 
 	struct Field {
 		enum Mods : U8 {
-			Bitfield = 1u << 1,		// bitWidth/bitOffset are meaningful
-			AnonMember = 1u << 2, // lifted out of an anonymous struct/union
-			AnonFirst = 1u << 3,	// first field of its anonymous group
-			AnonUnion = 1u << 4,	// the anonymous group is a union
+			Bitfield = 1u << 1, // bitWidth/bitOffset are meaningful
 		};
 
 		const String* name = nullptr;
@@ -189,15 +186,13 @@ namespace rat::cc {
 		U32 bitWidth = 0;
 		U32 bitOffset = 0;
 		U8 mods = 0;
+		const StructType* anonGroup = nullptr; // on the first field lifted out of an unnamed member
 
 		constexpr B32 has(Mods m) const { return (mods & (U8)m) != 0; }
 		constexpr void set(Mods m, B32 on = true) {
 			mods = on ? (U8)(mods | (U8)m) : (U8)(mods & ~(U8)m);
 		}
 		constexpr B32 isBitfield() const { return has(Bitfield); }
-		constexpr B32 anonMember() const { return has(AnonMember); }
-		constexpr B32 anonFirst() const { return has(AnonFirst); }
-		constexpr B32 anonUnion() const { return has(AnonUnion); }
 	};
 
 	struct StructType {
@@ -345,6 +340,7 @@ namespace rat::cc {
 		B32 isSet = false;
 		B32 isIndex = false;
 		I64 index = 0;
+		I64 rangeEnd = -1; // last index of a GNU range [index ... rangeEnd]
 		const String* field = nullptr;
 		const Designator* next = nullptr;
 	};

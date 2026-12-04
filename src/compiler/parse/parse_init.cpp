@@ -2,8 +2,7 @@
 
 namespace rat::cc {
 	// . name | '[' const-expr [ '...' const-expr ] ']'
-	// a '...' range is allowed on the first designator only
-	B32 Parser::parseDesignator(Designator& cur, B32 first, I64& rangeEnd) {
+	B32 Parser::parseDesignator(Designator& cur) {
 		if(accept(TokKind::Dot)) {
 			if(!check(TokKind::Identifier))
 				return fail(peek(), "expected a field name after '.'");
@@ -19,21 +18,21 @@ namespace rat::cc {
 			return fail(peek(), "array designator must be a non-negative integer constant");
 		cur.isIndex = true;
 		cur.index = v;
-		if(first && accept(TokKind::Ellipsis)) {
+		if(accept(TokKind::Ellipsis)) {
 			Expr* hi = parseAssignment();
 			I64 hv = 0;
 			if(!hi || !evalIntConst(hi, hv) || hv < v)
 				return fail(peek(), "invalid range designator");
-			rangeEnd = hv;
+			cur.rangeEnd = hv;
 		}
 		return expect(TokKind::RBracket);
 	}
 
 	// designator... =
-	B32 Parser::parseDesignation(Designator& des, I64& rangeEnd) {
+	B32 Parser::parseDesignation(Designator& des) {
 		Designator* cur = &des;
-		for(B32 first = true;; first = false) {
-			if(!parseDesignator(*cur, first, rangeEnd))
+		for(;;) {
+			if(!parseDesignator(*cur))
 				return false;
 			if(!check(TokKind::Dot) && !check(TokKind::LBracket))
 				break;
@@ -51,21 +50,13 @@ namespace rat::cc {
 	// [designation] initializer
 	B32 Parser::parseInitElement(Expr* list) {
 		Designator des;
-		I64 rangeEnd = -1; // GNU range designator [a ... b]
-		if((check(TokKind::Dot) || check(TokKind::LBracket)) && !parseDesignation(des, rangeEnd))
+		if((check(TokKind::Dot) || check(TokKind::LBracket)) && !parseDesignation(des))
 			return false;
 		Expr* el = parseInitializer();
 		if(!el)
 			return false;
-		if(rangeEnd < des.index) {
-			list->args.push_back(el);
-			list->designators.push_back(des);
-			return true;
-		}
-		for(I64 k = des.index; k <= rangeEnd; ++k) {
-			list->args.push_back(el);
-			list->designators.push_back({true, true, k});
-		}
+		list->args.push_back(el);
+		list->designators.push_back(des);
 		return true;
 	}
 

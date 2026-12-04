@@ -1,81 +1,6 @@
 #include "emit/emit.h"
 
 namespace rat::cc {
-	B32 Emitter::initFlatObject(InitSink& sink, U32 base, CType ty, const FlatList& src) {
-		if(src.pos >= src.els.size())
-			return true;
-		const Expr* e = src.els[src.pos];
-		if(isStruct(ty)) {
-			const Expr* peeled = peelAggregateCompound(e);
-			if(peeled != e || e->kind == ExprKind::InitList) {
-				++src.pos;
-				return initStructInit(sink, base, ty.strukt, peeled);
-			}
-			CType et = valueType(e->type);
-			if(isStruct(et) && et.strukt == ty.strukt) {
-				++src.pos;
-				return sink.structCopy(base, ty, e);
-			}
-			return initFlatStruct(sink, base, ty.strukt, src);
-		}
-		if(isArrayType(ty))
-			return initFlatArrayObject(sink, base, arrayElem(ty), ty.array->count, src);
-		++src.pos;
-		return sink.scalar(base, ty, e);
-	}
-
-	B32 Emitter::initFlatStruct(InitSink& sink, U32 base, const StructType* st, const FlatList& src) {
-		for(U32 fi = 0; fi < st->fields.size() && src.pos < src.els.size(); ++fi) {
-			if(fi != 0 && src.des && (*src.des)[src.pos].isSet)
-				break;
-			const Field& f = st->fields[fi];
-			if(f.anonMember() && !f.anonFirst())
-				continue;
-			if(f.isBitfield()) {
-				if(!sink.bitfield(base + f.offset, f.type, f.bitWidth, f.bitOffset, src.els[src.pos]))
-					return false;
-				++src.pos;
-			} else if(!initFlatObject(sink, base + f.offset, f.type, src)) {
-				return false;
-			}
-			if(st->isUnion)
-				break;
-		}
-		return true;
-	}
-
-	B32 Emitter::initFlatArrayObject(
-			InitSink& sink, U32 base, CType elem, U32 count, const FlatList& src) {
-		const Expr* e = src.els[src.pos];
-		if(e->kind == ExprKind::InitList) {
-			++src.pos;
-			return initArrayInit(sink, base, elem, count, e);
-		}
-		if(isCharType(elem) && e->kind == ExprKind::StrLit) {
-			++src.pos;
-			return sink.charArray(base, elem, count, e);
-		}
-		return initFlatArray(sink, base, elem, count, src);
-	}
-
-	B32 Emitter::initFlatArray(
-			InitSink& sink, U32 base, CType elem, U32 count, const FlatList& src, U32* extent) {
-		U32 esz = byteSize(elem);
-		for(U32 i = 0; i < count && src.pos < src.els.size(); ++i) {
-			if(i != 0 && src.des && (*src.des)[src.pos].isSet)
-				break;
-			if(extent && i >= *extent)
-				*extent = i + 1;
-			U32 first = src.pos;
-			if(!initFlatObject(sink, base + i * esz, elem, src))
-				return false;
-			// a zero size element takes nothing
-			if(src.pos == first)
-				break;
-		}
-		return true;
-	}
-
 	// a string fills an integer array whose element is one string unit wide
 	B32 Emitter::checkStringElem(CType elem, U32 charSize) {
 		if(!isInteger(elem) || elem.bits != charSize * 8)
@@ -102,11 +27,17 @@ namespace rat::cc {
 			return false;
 		if(skip)
 			return true;
-		Value v = emit.emitExpr(fn, e);
-		if(!v.node)
+		Value v;
+		if(!evaluate(e, v))
 			return false;
-		Node* val = emit.convert(fn, v.node, v.type, lv.type);
+		if(isStruct(v.type))
+			return emit.failStructToScalar();
 		lv.addr = emit.offsetPtr(fn, slot, off);
+		if(isComplexType(lv.type)) {
+			emit.storeComplex(fn, lv.addr, lv.type, v);
+			return true;
+		}
+		Node* val = emit.convert(fn, v.node, v.type, lv.type);
 		emit.storeLValue(fn, lv, val);
 		return true;
 	}
@@ -122,11 +53,18 @@ namespace rat::cc {
 		return true;
 	}
 	B32 Emitter::StoreSink::structCopy(U32 off, CType ty, const Expr* e) {
-		Value v = emit.emitExpr(fn, e);
-		if(!v.node)
+		Value v;
+		if(!evaluate(e, v))
 			return false;
 		emit.emitMemCopy(fn, emit.offsetPtr(fn, slot, off), v.node, ty.strukt->size);
 		return true;
+	}
+	B32 Emitter::StoreSink::evaluate(const Expr* e, Value& v) {
+		auto it = evaluated.find(e);
+		if(it == evaluated.end())
+			it = evaluated.emplace(e, emit.emitExpr(fn, e)).first;
+		v = it->second;
+		return v.node != nullptr;
 	}
 
 	void Emitter::encodeFloatBytes(CType dt, F80 v, List<U8>& out) {
@@ -186,6 +124,11 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::ImageSink::bitfield(U32 off, CType dt, U32 width, U32 bitOff, const Expr* e) {
+		B32 skip = false;
+		if(!emit.unwrapScalarInit(e, skip))
+			return false;
+		if(skip)
+			return true;
 		I64 v = 0;
 		if(!emit.folder.evalAs(e, dt, v))
 			return emit.failNonConstInit();
@@ -195,7 +138,7 @@ namespace rat::cc {
 		U64 unit = 0;
 		for(U32 b = 0; b < sz; ++b)
 			unit |= (U64)img[off + b] << (8 * b);
-		unit |= placed;
+		unit = (unit & ~(maskBits << bitOff)) | placed;
 		detail::writeLittleEndian(img, off, unit, sz);
 		return true;
 	}
@@ -217,25 +160,6 @@ namespace rat::cc {
 	B32 Emitter::InitSink::bitfield(U32, CType, U32, U32, const Expr*) { return true; }
 	B32 Emitter::InitSink::charArray(U32, CType, U32, const Expr*) { return true; }
 	B32 Emitter::InitSink::structCopy(U32, CType, const Expr*) { return true; }
-
-	const StructType* Emitter::anonGroupType(const StructType* st, U32 firstIdx) {
-		StructType* g = arena.make<StructType>();
-		g->isUnion = st->fields[firstIdx].anonUnion();
-		U32 baseOff = st->fields[firstIdx].offset;
-		for(U32 i = firstIdx; i < st->fields.size(); ++i) {
-			const Field& f = st->fields[i];
-			if(i != firstIdx && !(f.anonMember() && !f.anonFirst()))
-				break;
-			Field nf = f;
-			nf.offset = f.offset - baseOff;
-			nf.set(Field::AnonMember, false);
-			nf.set(Field::AnonFirst, false);
-			g->fields.push_back(nf);
-		}
-		g->size = 0;
-		g->align = 1;
-		return g;
-	}
 
 	// flexible array member length, from a dry run of the real walk
 	U32 Emitter::flexElemCount(const StructType* st, const Expr* init) {

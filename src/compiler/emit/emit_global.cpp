@@ -111,12 +111,8 @@ namespace rat::cc {
 		if(d.init) {
 			img.assign(total, 0);
 			ImageSink sink(*this, img);
-			U32 pos = 0;
 			if(isString) {
 				if(!sink.charArray(0, elem, (U32)count, d.init))
-					return false;
-			} else if(isStruct(elem) && initListIsFlat(d.init)) {
-				if(!initFlatArray(sink, 0, elem, (U32)count, {d.init->args, pos}))
 					return false;
 			} else if(!initArrayInit(sink, 0, elem, (U32)count, d.init))
 				return false;

@@ -147,8 +147,8 @@ namespace rat::cc {
 		Expr* parseExpression();
 		Expr* parseInitializer();
 		B32 parseInitElement(Expr* list);
-		B32 parseDesignation(Designator& des, I64& rangeEnd);
-		B32 parseDesignator(Designator& cur, B32 first, I64& rangeEnd);
+		B32 parseDesignation(Designator& des);
+		B32 parseDesignator(Designator& cur);
 		Expr* parseAssignment();
 		Expr* parseConditional();
 		Expr* parseBinary(I32 minPrec);

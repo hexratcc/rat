@@ -8,8 +8,9 @@
 namespace rat::cc {
 	namespace detail {
 		U32 alignedChunkWidth(U32 offset, U32 size);
-		B32 arrayParts(CType t, CType& elem, U32& count);
 		void writeLittleEndian(List<U8>& out, U32 off, U64 value, U32 size);
+		U32 memberSpan(const Field& f);
+		B32 takesWholeString(CType elem);
 		AbiClass mergeAbiClass(AbiClass a, AbiClass b);
 		void classifyBits(AbiClass (&cls)[2], U64 bitOffset, U64 bits, AbiClass c);
 		Pair<String, DebugType::Kind> debugBaseName(CType t);
@@ -157,14 +158,25 @@ namespace rat::cc {
 			B32 charArray(U32 base, CType elem, U32 count, const Expr* e) override;
 			B32 structCopy(U32 off, CType ty, const Expr* e) override;
 			B32 store(U32 off, LValue lv, const Expr* e);
+			B32 evaluate(const Expr* e, Value& v);
 			Emitter& emit;
 			Function& fn;
 			Node* slot;
+			// a GNU range walks its value again for each index, every expression runs once
+			Map<const Expr*, Value> evaluated;
 		};
-		struct FlatList {
-			const List<Expr*>& els;
-			U32& pos;
-			const List<Designator>* des = nullptr;
+		// place in one brace list, a brace elided walk shares the cursor of the list it sits in
+		struct InitCursor {
+			explicit InitCursor(const Expr* init);
+			B32 done() const;
+			const Expr* value() const;
+			void next();
+			void seek(U32 at);
+			const Expr* list;
+			U32 pos = 0;
+			// the walk stops here, a GNU range limits it to one value
+			U32 end = 0;
+			const Designator* des = nullptr; // rest of the designator at pos, null once used up
 		};
 
 		// functions
@@ -398,11 +410,9 @@ namespace rat::cc {
 
 		// initializers
 		static const Expr* peelAggregateCompound(const Expr* el);
-		Expr* wrapNested(const Designator* sub, const Expr* val);
-		I64 fieldIndex(const StructType* st, const Designator& des);
-		const StructType* anonGroupType(const StructType* st, U32 firstIdx);
+		I64 memberIndex(const StructType* st, const Designator& des);
+		B32 designatedRange(const Designator& des, U32 count, U32& first, U32& last);
 		B32 unwrapScalarInit(const Expr*& e, B32& skip);
-		B32 initListIsFlat(const Expr* init);
 		U32 initArrayCount(CType elem, const Expr* init);
 		// flexCount bounds a flexible array member, flexExtent takes the length it reaches
 		B32 initStructInit(InitSink& sink,
@@ -411,19 +421,29 @@ namespace rat::cc {
 											 const Expr* init,
 											 U32 flexCount = 0,
 											 U32* flexExtent = nullptr);
-		B32 initUnionInit(InitSink& sink, U32 base, const StructType* st, const Expr* init);
 		B32 initArrayInit(
 				InitSink& sink, U32 base, CType elem, U32 count, const Expr* init, U32* extent = nullptr);
-		B32 initArrayRow(InitSink& sink, U32 off, CType elem, const Expr* init, U32& i);
-		B32 initFlatObject(InitSink& sink, U32 base, CType ty, const FlatList& src);
-		B32 initFlatStruct(InitSink& sink, U32 base, const StructType* st, const FlatList& src);
-		B32 initFlatArray(InitSink& sink,
-											U32 base,
-											CType elem,
-											U32 count,
-											const FlatList& src,
-											U32* extent = nullptr);
-		B32 initFlatArrayObject(InitSink& sink, U32 base, CType elem, U32 count, const FlatList& src);
+		// owner walks its own brace list, a brace elided walk returns at a designator for the owner
+		B32 initStruct(InitSink& sink,
+									 U32 base,
+									 const StructType* st,
+									 InitCursor& src,
+									 B32 owner,
+									 U32 flexCount = 0,
+									 U32* flexExtent = nullptr);
+		B32 selectMember(const StructType* st, InitCursor& src, U32& cur);
+		B32 initMember(InitSink& sink,
+									 U32 base,
+									 const StructType* st,
+									 U32 cur,
+									 InitCursor& src,
+									 U32 flexCount,
+									 U32* flexExtent);
+		B32 initArray(
+				InitSink& sink, U32 base, CType elem, U32 count, InitCursor& src, B32 owner, U32* extent);
+		B32 initObject(InitSink& sink, U32 base, CType ty, InitCursor& src);
+		B32 initArrayObject(
+				InitSink& sink, U32 base, CType elem, U32 count, InitCursor& src, U32* extent = nullptr);
 		B32 checkStringElem(CType elem, U32 charSize);
 		U32 flexElemCount(const StructType* st, const Expr* init);
 		void encodeFloatBytes(CType dt, F80 v, List<U8>& out);

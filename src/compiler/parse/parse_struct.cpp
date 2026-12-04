@@ -25,9 +25,8 @@ namespace rat::cc {
 		for(const Field& sub : inner->fields) {
 			Field f = sub;
 			f.offset = mbase + sub.offset;
-			f.set(Field::AnonMember);
-			f.set(Field::AnonFirst, first);
-			f.set(Field::AnonUnion, inner->isUnion);
+			if(first)
+				f.anonGroup = inner; // deeper groups keep their own pointer on inner->fields
 			first = false;
 			st->fields.push_back(f);
 		}
