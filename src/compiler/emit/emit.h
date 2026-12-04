@@ -229,6 +229,9 @@ namespace rat::cc {
 		Failed failNonConstInit() {
 			return diag.fail("initializer element is not a constant expression");
 		}
+		Failed failStructToScalar() {
+			return diag.fail("a struct or union value cannot initialize a scalar");
+		}
 
 		// statements
 		B32 emitStmt(Function& fn, const Stmt* stmt);

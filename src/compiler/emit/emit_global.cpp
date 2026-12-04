@@ -161,9 +161,11 @@ namespace rat::cc {
 		if(d.type.isVoid() && !isPointer(d.type))
 			return diag.fail("variable '" + *d.name + "' has incomplete type 'void'");
 		const Expr* dinit = d.init;
-		B32 singleBraced = dinit && dinit->kind == ExprKind::InitList && dinit->args.size() == 1;
-		if(singleBraced && dinit->args[0]->kind != ExprKind::InitList)
-			dinit = dinit->args[0];
+		B32 zeroInit = false;
+		if(dinit && !unwrapScalarInit(dinit, zeroInit))
+			return false;
+		if(zeroInit)
+			dinit = nullptr;
 		List<U8> init(byteSize(d.type), 0);
 		B32 isIntScalar = !isPointer(d.type) && !isAggregate(d.type) && !isVoidType(d.type);
 		B32 addrFits = isPointer(d.type) || (isIntScalar && byteSize(d.type) >= 8);

@@ -61,7 +61,9 @@ namespace rat::cc {
 		CType ct = d.type;
 		Node* slot = declSlot(fn, d, byteArrayType(ct.strukt->size), ct.strukt->size);
 		if(live && d.init) {
-			if(d.init->kind == ExprKind::InitList) {
+			// one braced value is the whole complex value, two are its parts
+			B32 pair = d.init->kind == ExprKind::InitList && d.init->args.size() != 1;
+			if(pair) {
 				CType re = complexElem(ct);
 				zeroSlot(fn, slot, ct.strukt->size);
 				const List<Expr*>& els = d.init->args;
@@ -72,7 +74,11 @@ namespace rat::cc {
 					fn.store(offsetPtr(fn, slot, i * byteSize(re)), convert(fn, v.node, v.type, re));
 				}
 			} else {
-				Value v = emitExpr(fn, d.init);
+				const Expr* value = d.init;
+				B32 zeroInit = false;
+				if(!unwrapScalarInit(value, zeroInit))
+					return false;
+				Value v = emitExpr(fn, value);
 				if(!v.node)
 					return false;
 				storeComplex(fn, slot, ct, v);
@@ -187,21 +193,32 @@ namespace rat::cc {
 			func.scopes.set(*d.name, Local::mem(slot, d.type));
 			return true;
 		}
-		if(d.init && exprRefersTo(d.init, *d.name)) {
+		// a scalar may sit in one brace level
+		const Expr* initExpr = d.init;
+		B32 zeroInit = false;
+		if(initExpr && !unwrapScalarInit(initExpr, zeroInit))
+			return false;
+		if(zeroInit)
+			initExpr = nullptr;
+		if(initExpr && exprRefersTo(initExpr, *d.name)) {
 			Node* slot = declSlot(fn, d, irType(d.type), byteSize(d.type));
 			func.scopes.set(*d.name, Local::mem(slot, d.type));
-			Value v = emitExpr(fn, d.init);
+			Value v = emitExpr(fn, initExpr);
 			if(!v.node)
 				return false;
+			if(isStruct(v.type))
+				return failStructToScalar();
 			Node* val = convert(fn, v.node, v.type, d.type);
 			fn.store(slot, val, isTopVolatile(d.type));
 			return true;
 		}
 		Node* init;
-		if(d.init) {
-			Value v = emitExpr(fn, d.init);
+		if(initExpr) {
+			Value v = emitExpr(fn, initExpr);
 			if(!v.node)
 				return false;
+			if(isStruct(v.type))
+				return failStructToScalar();
 			init = convert(fn, v.node, v.type, d.type);
 		} else {
 			init = fn.constInt(irType(d.type), 0);
