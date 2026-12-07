@@ -20,8 +20,8 @@ namespace rat {
 		struct GVNKey {
 			U32 op = 0;
 			U32 type = 0;
-			I64 payload = 0;						 // constant value
-			const String* sym = nullptr; // global symbol (interned in the node)
+			I64 payload = 0;						 // the node imm
+			const String* sym = nullptr; // global symbol, owned by the node text
 			U32 in0 = ~0u, in1 = ~0u;
 
 			B32 operator==(const GVNKey& o) const {

@@ -47,12 +47,7 @@ namespace rat {
 		*os << " = " << node->getMnemonic() << " : ";
 		node->getType()->print(*os);
 
-		switch(node->getOpcode()) {
-		case Opcode::Constant:
-			*os << Green << "  " << cast<ConstantNode>(node)->getValue() << Reset;
-			break;
-		case Opcode::Proj: {
-			const auto* proj = cast<ProjNode>(node);
+		if(const ProjNode* proj = dyn_cast<ProjNode>(node)) {
 			*os << Green << "  #" << proj->getIndex() << Reset;
 			if(*proj->getLabel())
 				*os << Green << " \"" << proj->getLabel() << "\"" << Reset;
@@ -60,46 +55,28 @@ namespace rat {
 			ref(proj->getProducer());
 			return;
 		}
-		case Opcode::Call:
-			*os << Green << "  \"" << cast<CallNode>(node)->getCallee() << "\"" << Reset;
-			break;
-		case Opcode::Asm: {
-			const String& text = cast<AsmNode>(node)->getText();
-			List<U8> bytes(text.begin(), text.end());
-			*os << Green << "  " << quoteBytes(bytes) << Reset;
-			break;
-		}
-		case Opcode::Global:
-			*os << Green << "  \"" << cast<GlobalNode>(node)->getSymbol() << "\"" << Reset;
-			break;
-		case Opcode::Alloc:
-			*os << Green << "  ";
-			cast<AllocNode>(node)->getAllocType()->print(*os);
-			*os << Reset;
-			break;
-		case Opcode::Region:
-			if(cast<RegionNode>(node)->isLoopHeader())
-				*os << Green << "  loop" << Reset;
-			break;
-		case Opcode::Load:
-			if(cast<LoadNode>(node)->isVolatile())
-				*os << Green << "  volatile" << Reset;
-			break;
-		case Opcode::Store:
-			if(cast<StoreNode>(node)->isVolatile())
-				*os << Green << "  volatile" << Reset;
-			break;
-		case Opcode::Extract:
-			*os << Green << "  #" << cast<ExtractNode>(node)->getLane() << Reset;
-			break;
-		case Opcode::Shuffle:
-			*os << Green << "  #" << (U32)cast<ShuffleNode>(node)->getSelector() << Reset;
-			break;
-		default:
-			if(const BinaryNode* b = dyn_cast<BinaryNode>(node); b && b->isNsw())
-				*os << Green << "  nsw" << Reset;
-			break;
-		}
+		Opcode op = node->getOpcode();
+		String payload;
+		if(op == Opcode::Constant)
+			payload = std::to_string(node->getImm());
+		else if(op == Opcode::Extract || op == Opcode::Shuffle)
+			payload = "#" + std::to_string(node->getImm());
+		else if(const CallNode* call = dyn_cast<CallNode>(node))
+			payload = "\"" + call->getCallee() + "\"";
+		else if(const GlobalNode* global = dyn_cast<GlobalNode>(node))
+			payload = "\"" + global->getSymbol() + "\"";
+		else if(const AsmNode* inlineAsm = dyn_cast<AsmNode>(node))
+			payload = quoteBytes(List<U8>(inlineAsm->getText().begin(), inlineAsm->getText().end()));
+		else if(const AllocNode* alloc = dyn_cast<AllocNode>(node))
+			payload = alloc->getAllocType()->str();
+		else if(node->hasFlag(NodeFlag::LoopHeader))
+			payload = "loop";
+		else if(node->hasFlag(NodeFlag::Volatile))
+			payload = "volatile";
+		else if(node->hasFlag(NodeFlag::Nsw))
+			payload = "nsw";
+		if(!payload.empty())
+			*os << Green << "  " << payload << Reset;
 
 		emitOperands(node);
 	}

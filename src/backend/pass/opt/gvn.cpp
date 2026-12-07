@@ -9,22 +9,9 @@ namespace rat {
 		B32 makeKey(Node* n, GVNKey& k) {
 			k.op = (U32)n->getOpcode();
 			k.type = n->getType()->getUid();
-			switch(n->getOpcode()) {
-			case Opcode::Constant:
-				k.payload = cast<ConstantNode>(n)->getValue();
-				return true;
-			case Opcode::Global:
-				k.sym = &cast<GlobalNode>(n)->getSymbol();
-				return true;
-			case Opcode::Extract:
-				k.payload = cast<ExtractNode>(n)->getLane();
-				break;
-			case Opcode::Shuffle:
-				k.payload = cast<ShuffleNode>(n)->getSelector();
-				break;
-			default:
-				break;
-			}
+			k.payload = n->getImm(); // 0 unless Constant, Extract or Shuffle
+			if(GlobalNode* g = dyn_cast<GlobalNode>(n))
+				k.sym = &g->getSymbol();
 			U32 e = n->getInputCount();
 			if(e > 2)
 				return false;

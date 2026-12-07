@@ -81,34 +81,25 @@ namespace rat {
 
 		void writeTitle(std::ostream& os, const Node* n) {
 			os << "v" << n->getId() << " " << n->getMnemonic();
-			switch(n->getOpcode()) {
-			case Opcode::Constant:
-				os << " " << cast<ConstantNode>(n)->getValue();
-				break;
-			case Opcode::Proj: {
-				const auto* p = cast<ProjNode>(n);
+			if(n->getOpcode() == Opcode::Constant)
+				os << " " << n->getImm();
+			if(const ProjNode* p = dyn_cast<ProjNode>(n)) {
 				os << " #" << p->getIndex();
 				if(*p->getLabel()) {
 					os << " ";
 					writeHtml(os, p->getLabel());
 				}
-				break;
 			}
-			case Opcode::Call:
+			if(const CallNode* call = dyn_cast<CallNode>(n)) {
 				os << " ";
-				writeHtml(os, cast<CallNode>(n)->getCallee());
-				break;
-			case Opcode::Asm:
-				os << " ";
-				writeHtml(os, cast<AsmNode>(n)->getText());
-				break;
-			case Opcode::Region:
-				if(cast<RegionNode>(n)->isLoopHeader())
-					os << " (loop)";
-				break;
-			default:
-				break;
+				writeHtml(os, call->getCallee());
 			}
+			if(const AsmNode* inlineAsm = dyn_cast<AsmNode>(n)) {
+				os << " ";
+				writeHtml(os, inlineAsm->getText());
+			}
+			if(n->hasFlag(NodeFlag::LoopHeader))
+				os << " (loop)";
 		}
 
 		U32 outCount(const Node* n) {
