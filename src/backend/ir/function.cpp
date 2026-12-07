@@ -39,8 +39,8 @@ namespace rat {
 		List<Type*> startElems{ctrlTy(), memTy()};
 		startElems.insert(startElems.end(), paramTypes.begin(), paramTypes.end());
 
-		start = create<StartNode>(mod->getTuple(startElems));
-		stop = create<StopNode>(ctrlTy());
+		start = cast<StartNode>(make(Opcode::Start, mod->getTuple(startElems), {}));
+		stop = cast<StopNode>(make(Opcode::Stop, ctrlTy(), {}));
 		paramCache.resize(paramTypes.size());
 
 		memVar = newVar("mem", memTy());
@@ -63,7 +63,19 @@ namespace rat {
 		return p;
 	}
 
-	Node* Function::constInt(Type* type, I64 value) { return create<ConstantNode>(type, value); }
+	Node* Function::make(Opcode op, Type* type, NodeSpan inputs, I64 imm) {
+		Node* node = arena.make<Node>(*this, op, type, inputs, imm);
+		nodes.push_back(node);
+		return node;
+	}
+
+	Node* Function::make(Opcode op, Type* type, std::initializer_list<Node*> inputs, I64 imm) {
+		return make(op, type, NodeSpan(inputs.begin(), (U32)inputs.size()), imm);
+	}
+
+	Node* Function::constInt(Type* type, I64 value) {
+		return make(Opcode::Constant, type, {}, value);
+	}
 	Node* Function::constBool(B32 value) { return constInt(boolTy(), value ? 1 : 0); }
 	Node* Function::constFloat(Type* type, F64 value) {
 		if(type->getFloatWidth() == 32) {
@@ -78,7 +90,7 @@ namespace rat {
 	}
 
 	Node* Function::binary(Opcode op, Node* lhs, Node* rhs) {
-		return create<BinaryNode>(op, lhs->getType(), lhs, rhs);
+		return make(op, lhs->getType(), {lhs, rhs});
 	}
 	Node* Function::add(Node* lhs, Node* rhs) { return binary(Opcode::Add, lhs, rhs); }
 	Node* Function::sub(Node* lhs, Node* rhs) { return binary(Opcode::Sub, lhs, rhs); }
@@ -90,50 +102,58 @@ namespace rat {
 	Node* Function::lshr(Node* lhs, Node* rhs) { return binary(Opcode::LShr, lhs, rhs); }
 	Node* Function::ashr(Node* lhs, Node* rhs) { return binary(Opcode::AShr, lhs, rhs); }
 
-	Node* Function::unary(Opcode op, Node* in) { return create<UnaryNode>(op, in->getType(), in); }
+	Node* Function::unary(Opcode op, Node* in) { return make(op, in->getType(), {in}); }
 	Node* Function::neg(Node* in) { return unary(Opcode::Neg, in); }
 	Node* Function::bitNot(Node* in) { return unary(Opcode::Not, in); }
 	Node* Function::ctz(Node* in) { return unary(Opcode::Ctz, in); }
 	Node* Function::bswap(Node* in) { return unary(Opcode::Bswap, in); }
 
 	Node* Function::compare(Opcode op, Node* lhs, Node* rhs) {
-		return create<CompareNode>(op, boolTy(), lhs, rhs);
+		return make(op, boolTy(), {lhs, rhs});
 	}
 	Node* Function::eq(Node* lhs, Node* rhs) { return compare(Opcode::Eq, lhs, rhs); }
 	Node* Function::ne(Node* lhs, Node* rhs) { return compare(Opcode::Ne, lhs, rhs); }
 
-	Node* Function::convert(Opcode op, Node* in, Type* to) { return create<ConvertNode>(op, to, in); }
+	Node* Function::convert(Opcode op, Node* in, Type* to) { return make(op, to, {in}); }
 	Node* Function::trunc(Node* in, Type* to) { return convert(Opcode::Trunc, in, to); }
 	Node* Function::zext(Node* in, Type* to) { return convert(Opcode::ZExt, in, to); }
 
 	Node* Function::load(Type* ty, Node* ptr, B32 isVolatile) {
-		LoadNode* l = create<LoadNode>(ty, control(), mem(), ptr);
+		Node* l = make(Opcode::Load, ty, {control(), mem(), ptr});
 		if(isVolatile) {
-			l->setVolatile(true);
+			l->setFlag(NodeFlag::Volatile, true);
 			inlineAsm(String(), {}, {l});
 		}
 		return l;
 	}
 
 	void Function::store(Node* pointer, Node* value, B32 isVolatile) {
-		StoreNode* s = create<StoreNode>(memTy(), control(), mem(), pointer, value);
-		s->setVolatile(isVolatile);
+		Node* s = make(Opcode::Store, memTy(), {control(), mem(), pointer, value});
+		s->setFlag(NodeFlag::Volatile, isVolatile);
 		set(memVar, s);
 		lastEffect = s;
 	}
 
-	Node* Function::global(const String& name) { return create<GlobalNode>(ptrTy(), name); }
-
-	Node* Function::alloc(Type* type, U32 align) { return create<AllocNode>(ptrTy(), type, align); }
-
-	Node* Function::stackAlloc(Node* byteCount) {
-		return create<StackAllocNode>(ptrTy(), control(), mem(), byteCount);
+	Node* Function::global(const String& name) {
+		Node* g = make(Opcode::Global, ptrTy(), {});
+		g->setText(name);
+		return g;
 	}
 
-	Node* Function::stackSave() { return create<StackSaveNode>(ptrTy(), control(), mem()); }
+	Node* Function::alloc(Type* type, U32 align) {
+		Node* a = make(Opcode::Alloc, ptrTy(), {}, align);
+		a->setAllocType(type);
+		return a;
+	}
+
+	Node* Function::stackAlloc(Node* byteCount) {
+		return make(Opcode::StackAlloc, ptrTy(), {control(), mem(), byteCount});
+	}
+
+	Node* Function::stackSave() { return make(Opcode::StackSave, ptrTy(), {control(), mem()}); }
 
 	void Function::stackRestore(Node* saved) {
-		set(memVar, create<StackRestoreNode>(memTy(), control(), mem(), saved));
+		set(memVar, make(Opcode::StackRestore, memTy(), {control(), mem(), saved}));
 	}
 
 	void Function::bindEffects(Node* n) {
@@ -154,7 +174,9 @@ namespace rat {
 		List<Type*> elems{ctrlTy(), memTy()};
 		if(ret)
 			elems.push_back(ret);
-		CallNode* c = create<CallNode>(mod->getTuple(elems), sym, ins, target != nullptr);
+		CallNode* c = cast<CallNode>(make(Opcode::Call, mod->getTuple(elems), ins));
+		c->setText(sym);
+		c->setFlag(NodeFlag::Indirect, target != nullptr);
 		c->setVarArgs(va);
 		c->setAbi(abi);
 		bindEffects(c);
@@ -179,7 +201,8 @@ namespace rat {
 		List<Node*> ins{control(), mem()};
 		ins.insert(ins.end(), args.begin(), args.end());
 
-		AsmNode* a = create<AsmNode>(mod->getTuple(elems), text, outs.size(), ins);
+		Node* a = make(Opcode::Asm, mod->getTuple(elems), ins, outs.size());
+		a->setText(text);
 		bindEffects(a);
 		List<Node*> results;
 		for(U32 i = 0; i < outs.size(); ++i)
@@ -188,19 +211,22 @@ namespace rat {
 	}
 
 	ProjNode* Function::proj(Node* tuple, U32 index, Type* type, const C8* label) {
-		return create<ProjNode>(type, tuple, index, label);
+		ProjNode* p = cast<ProjNode>(make(Opcode::Proj, type, {tuple}, index));
+		p->setLabel(label);
+		return p;
 	}
 	PhiNode* Function::phi(Type* type, RegionNode* region, const Nodes& values) {
 		List<Node*> ins{region};
 		ins.insert(ins.end(), values.begin(), values.end());
-		return create<PhiNode>(type, ins);
+		return cast<PhiNode>(make(Opcode::Phi, type, ins));
 	}
 
 	Function::Block* Function::createBlock(String) { return arena.make<Block>(); }
 
 	Function::Block* Function::createLoopHeader(String) {
 		Block* b = createBlock();
-		b->region = create<RegionNode>(ctrlTy(), List<Node*>{}, true);
+		b->region = cast<RegionNode>(make(Opcode::Region, ctrlTy(), {}));
+		b->region->setFlag(NodeFlag::LoopHeader, true);
 		b->ctrl = b->region;
 		return b;
 	}
@@ -216,7 +242,7 @@ namespace rat {
 		if(block->ctrl)
 			return; // loop headers and the entry are already active
 		if(block->preds.size() >= 2) {
-			block->region = create<RegionNode>(ctrlTy(), block->preds);
+			block->region = cast<RegionNode>(make(Opcode::Region, ctrlTy(), block->preds));
 			block->ctrl = block->region;
 		} else if(block->preds.size() == 1) {
 			block->ctrl = block->preds[0]; // single predecessor needs no region
@@ -249,7 +275,7 @@ namespace rat {
 	void Function::switchJump(Node* selector, const List<Block*>& targets) {
 		if(cur->ctrl) {
 			List<Type*> elems(targets.size(), ctrlTy());
-			SwitchNode* sw = create<SwitchNode>(mod->getTuple(elems), control(), selector);
+			Node* sw = make(Opcode::Switch, mod->getTuple(elems), {control(), selector});
 			for(U32 i = 0; i < (U32)targets.size(); ++i)
 				addEdge(proj(sw, i, ctrlTy(), "case"), targets[i]);
 		}
@@ -259,7 +285,7 @@ namespace rat {
 	void Function::jumpif(Node* cond, Block* target) {
 		Node* elseP = nullptr;
 		if(cur->ctrl) {
-			IfNode* branch = create<IfNode>(mod->getTuple({ctrlTy(), ctrlTy()}), control(), cond);
+			Node* branch = make(Opcode::If, mod->getTuple({ctrlTy(), ctrlTy()}), {control(), cond});
 			Node* thenP = proj(branch, IfNode::thenProjIndex(), ctrlTy(), "then");
 			elseP = proj(branch, IfNode::elseProjIndex(), ctrlTy(), "else");
 			addEdge(thenP, target);
@@ -403,7 +429,7 @@ namespace rat {
 		List<Node*> ins{control(), mem()};
 		if(value)
 			ins.push_back(value);
-		stop->addInput(create<ReturnNode>(ctrlTy(), ins));
+		stop->addInput(make(Opcode::Return, ctrlTy(), ins));
 	}
 
 	void Function::retVoid() { ret(nullptr); }

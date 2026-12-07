@@ -54,14 +54,14 @@ namespace rat {
 		}
 
 		Node* mkBin(Function& fn, Opcode op, Type* ty, Node* x, I64 c, B32 nsw) {
-			BinaryNode* b = fn.create<BinaryNode>(op, ty, x, constant(fn, ty, c));
+			BinaryNode* b = cast<BinaryNode>(fn.make(op, ty, {x, constant(fn, ty, c)}));
 			b->setNsw(nsw);
 			return b;
 		}
 	} // namespace detail
 
 	Node* constant(Function& fn, Type* type, I64 value) {
-		return fn.create<ConstantNode>(type, detail::normalizeConst(value, type->getIntWidth()));
+		return fn.constInt(type, detail::normalizeConst(value, type->getIntWidth()));
 	}
 
 	B32 evalBinaryConst(Opcode op, U32 w, I64 a, I64 b, I64& out) {
@@ -261,7 +261,7 @@ namespace rat {
 			ConstantNode* mc = dyn_cast<ConstantNode>(rhs);
 			if(!mc || (U64)mc->getValue() != ((1ULL << srcTy->getIntWidth()) - 1))
 				return nullptr;
-			return fn.create<ConvertNode>(Opcode::ZExt, ty, cv->getOperand());
+			return fn.make(Opcode::ZExt, ty, {cv->getOperand()});
 		}
 
 		// (x<<c)|(x>>(w-c)) == rotate (32/64-bit only, one rol/ror)
@@ -394,7 +394,7 @@ namespace rat {
 		Node* buildUDivByConst(Function& fn, Type* ty, Node* x, U32 d) {
 			Type* i64 = fn.types().getInt(64);
 			MagicU32 mg = magicU32(d);
-			Node* x64 = fn.create<ConvertNode>(Opcode::ZExt, i64, x);
+			Node* x64 = fn.make(Opcode::ZExt, i64, {x});
 			Node* prod = mkBin(fn, Opcode::Mul, i64, x64, (I64)(U64)mg.m);
 			Node* q64;
 			if(!mg.a) {
@@ -406,7 +406,7 @@ namespace rat {
 				Node* shift = constant(fn, i64, (I64)mg.s - 1);
 				q64 = fn.lshr(fn.add(half, t), shift);
 			}
-			return fn.create<ConvertNode>(Opcode::Trunc, ty, q64);
+			return fn.make(Opcode::Trunc, ty, {q64});
 		}
 
 		// x sdiv d as a multiply-shift over a 64-bit widening (w == 32, |d| >= 2,
@@ -414,7 +414,7 @@ namespace rat {
 		Node* buildSDivByConst(Function& fn, Type* ty, Node* x, I32 d) {
 			Type* i64 = fn.types().getInt(64);
 			MagicS32 mg = magicS32(d);
-			Node* x64 = fn.create<ConvertNode>(Opcode::SExt, i64, x);
+			Node* x64 = fn.make(Opcode::SExt, i64, {x});
 			Node* hi = constant(fn, i64, 32);
 			Node* prod = mkBin(fn, Opcode::Mul, i64, x64, mg.m);
 			Node* q0 = fn.ashr(prod, hi);
@@ -425,7 +425,7 @@ namespace rat {
 			Node* q = mkBin(fn, Opcode::AShr, i64, q0, (I64)mg.s);
 			Node* sign = mkBin(fn, Opcode::LShr, i64, q, 63);
 			q = fn.add(q, sign); // add 1 if the quotient is negative
-			return fn.create<ConvertNode>(Opcode::Trunc, ty, q);
+			return fn.make(Opcode::Trunc, ty, {q});
 		}
 
 		// x sdiv 2^k via bias-and-shift, any width, k in [1, w-2]

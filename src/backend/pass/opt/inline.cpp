@@ -91,12 +91,12 @@ namespace rat {
 			return {nullptr, nullptr, nullptr};
 		if(ctrls.size() == 1)
 			return {ctrls[0], mems[0], vals.empty() ? nullptr : vals[0]};
-		RegionNode* reg = caller.create<RegionNode>(caller.ctrlTy(), ctrls);
+		Node* reg = caller.make(Opcode::Region, caller.ctrlTy(), ctrls);
 		mems.insert(mems.begin(), reg);
-		Merged m{reg, caller.create<PhiNode>(caller.memTy(), mems), nullptr};
+		Merged m{reg, caller.make(Opcode::Phi, caller.memTy(), mems), nullptr};
 		if(callee.returnsValue() && vals.size() == ctrls.size()) {
 			vals.insert(vals.begin(), reg);
-			m.val = caller.create<PhiNode>(callee.getReturnType(), vals);
+			m.val = caller.make(Opcode::Phi, callee.getReturnType(), vals);
 		}
 		return m;
 	}

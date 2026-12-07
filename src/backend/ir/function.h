@@ -1,5 +1,5 @@
 // a function owns its nodes and exposes two layers of API:
-// - graph layer:    create<T>() for raw node construction, iteration over all nodes, and
+// - graph layer:    make() for raw node construction, iteration over all nodes, and
 //                   maintenance helpers (ie. for passes)
 // - builder layer:  blocks, jumps, and named variables, so a frontend can emit straight-line code
 //                   statement by statement and get a valid graph with phis already placed
@@ -59,11 +59,9 @@ namespace rat {
 		StartNode* getStart() const;
 		StopNode* getStop() const;
 
-		template <typename T, typename... Args> T* create(Args&&... args) {
-			T* node = arena.make<T>(*this, std::forward<Args>(args)...);
-			nodes.push_back(node);
-			return node;
-		}
+		// a node of op, see the node views for what imm holds
+		Node* make(Opcode op, Type* type, NodeSpan inputs, I64 imm = 0);
+		Node* make(Opcode op, Type* type, std::initializer_list<Node*> inputs, I64 imm = 0);
 
 		using Var = U32;
 		using Nodes = List<Node*>;
@@ -191,7 +189,6 @@ namespace rat {
 		void removeNode(Node* n);
 
 		friend struct Node;
-		friend struct ProjNode;
 	private:
 		U32 allocateId();
 		Node** allocEdges(U32 count) { return arena.makeArray<Node*>(count); }

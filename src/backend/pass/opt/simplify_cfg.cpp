@@ -221,7 +221,8 @@ namespace rat {
 			Node* merged = phi->getValue(0);
 			Node* elseValue = phi->getValue(1 - thenSlot);
 			if(merged != phi->getValue(1))
-				merged = fn.create<SelectNode>(phi->getType(), pred, phi->getValue(thenSlot), elseValue);
+				merged =
+						fn.make(Opcode::Select, phi->getType(), {pred, phi->getValue(thenSlot), elseValue});
 			phi->replaceAllUsesWith(merged);
 		}
 		// splice the merge out of the control chain, then drop the diamond

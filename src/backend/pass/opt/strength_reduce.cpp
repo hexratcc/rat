@@ -91,7 +91,7 @@ namespace rat {
 			Type* i64 = q->getType();
 			if(u == cmp) {
 				Node* rhs = constant(fn, i64, bound);
-				cmp->replaceAllUsesWith(fn.create<CompareNode>(cmp->getOpcode(), cmp->getType(), q, rhs));
+				cmp->replaceAllUsesWith(fn.make(cmp->getOpcode(), cmp->getType(), {q, rhs}));
 			} else if(ConstantNode* c = offsetOf(u, p)) {
 				Node* k = constant(fn, i64, signExtend(c->getValue(), 32));
 				Node* sum = fn.add(q, k);
@@ -124,7 +124,7 @@ namespace rat {
 
 		Type* i64 = fn.types().getInt(64);
 		Node* init64 = constant(fn, i64, lo);
-		PhiNode* q = fn.create<PhiNode>(i64, List<Node*>{p->getRegion(), init64, init64});
+		PhiNode* q = cast<PhiNode>(fn.make(Opcode::Phi, i64, {p->getRegion(), init64, init64}));
 		q->setInput(1 + recIdx, fn.add(q, constant(fn, i64, step)));
 		List<Node*> users(p->getUsers().begin(), p->getUsers().end());
 		for(Node* u : users)
@@ -169,7 +169,7 @@ namespace rat {
 				if(!evalBinaryConst(op, w, step, k, scaledStep))
 					continue;
 				Node* scaledInit = fn.binary(op, init, constant(fn, ty, k));
-				PhiNode* q = fn.create<PhiNode>(ty, List<Node*>{region, scaledInit, scaledInit});
+				Node* q = fn.make(Opcode::Phi, ty, {region, scaledInit, scaledInit});
 				Node* stepNode = fn.add(q, constant(fn, ty, scaledStep));
 				q->setInput(1 + recIdx, stepNode);
 				mul->replaceAllUsesWith(q);

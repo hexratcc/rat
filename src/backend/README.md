@@ -27,7 +27,7 @@ Types are interned in a `TypeContext` (the `Module` is one): `ctrl`, `mem`, `iN`
 
 ## building functions
 A `Function` owns its nodes and exposes two layers of API ([`IR/Function.h`](./ir/function.h)):
-- **graph layer:** `create<T>()` for raw node construction, iteration over all nodes, maintenance helpers for passes.
+- **graph layer:** `make()` for raw node construction, iteration over all nodes, maintenance helpers for passes.
 - **builder layer:** blocks, jumps, and named variables (`declareLocal` / `get` / `set`), so a frontend can emit straight-line code statement by statement and get a valid graph with phis already placed.
 
 Emission happens into the current insertion block (`setInsertBlock`). A block collects its predecessor control edges as other blocks jump to it, and must be `seal()`ed once no further predecessors can appear. Sealing completes any pending phis. The memory state is threaded through the same variable mechanism, so loads and stores get the right memory edge for free.

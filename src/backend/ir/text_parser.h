@@ -11,6 +11,7 @@ namespace rat {
 	struct Type;
 	struct Function;
 	struct Node;
+	enum class NodeFlag : U8;
 
 	namespace detail {
 		B32 allDigits(const String& s);
@@ -26,13 +27,10 @@ namespace rat {
 			U32 id = 0;
 			Opcode op = Opcode::Start;
 			Type* ty = nullptr;
-			I64 cval = 0;							 // Constant
-			U32 projIndex = 0;				 // Proj, lane selector of Extract and Shuffle
+			I64 imm = 0;							 // see the node views
 			String name;							 // Proj label, Call callee, Asm template, Global symbol
 			Type* allocType = nullptr; // Alloc
-			B32 loopHeader = false;		 // Region
-			B32 isVolatile = false;		 // Load, Store
-			B32 nsw = false;					 // Add, Sub, Mul, Shl
+			NodeFlag flag{};					 // loop, volatile or nsw keyword
 			List<U32> operands;
 		};
 
@@ -64,7 +62,6 @@ namespace rat {
 			B32 ready(const ParsedNode& pn) const;
 			B32 materialize(Function* fn, const List<ParsedNode>& nodes);
 			Node* makeNode(Function* fn, const ParsedNode& pn);
-			Node* makeWithInputs(Function* fn, const ParsedNode& pn, const List<Node*>& in);
 			B32 wireDeferredInputs(const List<ParsedNode>& nodes);
 
 			Node* operand(const ParsedNode& pn, U32 index);

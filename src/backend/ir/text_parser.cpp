@@ -329,7 +329,7 @@ namespace rat {
 					return fail("constant is missing its value: " + line);
 				errno = 0;
 				C8* cend = nullptr;
-				pn.cval = (I64)std::strtoll(remainder.c_str(), &cend, 10);
+				pn.imm = (I64)std::strtoll(remainder.c_str(), &cend, 10);
 				if(cend == remainder.c_str() || errno == ERANGE)
 					return fail("bad constant value '" + remainder + "'");
 				return true;
@@ -354,6 +354,7 @@ namespace rat {
 				if(!decodeBytes(text, bytes))
 					return fail("malformed asm template: " + line);
 				pn.name.assign(bytes.begin(), bytes.end());
+				pn.imm = pn.ty->isTuple() ? pn.ty->getTupleElementCount() - 2 : 0;
 				pn.operands = parseVRefs(rest);
 				return true;
 			}
@@ -363,17 +364,17 @@ namespace rat {
 				pn.allocType = parseType(remainder);
 				return pn.allocType != nullptr;
 			case Opcode::Region:
-				pn.loopHeader = hasKeyword(remainder, "loop");
+				pn.flag = hasKeyword(remainder, "loop") ? NodeFlag::LoopHeader : NodeFlag{};
 				break;
 			case Opcode::Load:
 			case Opcode::Store:
-				pn.isVolatile = hasKeyword(remainder, "volatile");
+				pn.flag = hasKeyword(remainder, "volatile") ? NodeFlag::Volatile : NodeFlag{};
 				break;
 			case Opcode::Add:
 			case Opcode::Sub:
 			case Opcode::Mul:
 			case Opcode::Shl:
-				pn.nsw = hasKeyword(remainder, "nsw");
+				pn.flag = hasKeyword(remainder, "nsw") ? NodeFlag::Nsw : NodeFlag{};
 				break;
 			case Opcode::Extract:
 			case Opcode::Shuffle:
@@ -405,8 +406,10 @@ namespace rat {
 			String index;
 			String label;
 			ss >> index >> label;
-			if(index.size() < 2 || index[0] != '#' || !parseIndex(index.substr(1), pn.projIndex))
+			U32 at = 0;
+			if(index.size() < 2 || index[0] != '#' || !parseIndex(index.substr(1), at))
 				return fail("malformed proj (expected #index): " + line);
+			pn.imm = at;
 			if(label.size() >= 2 && label.front() == '"' && label.back() == '"')
 				pn.name = label.substr(1, label.size() - 2);
 			return singleRef(remainder, "proj must reference exactly one producer: " + line, pn);
@@ -414,11 +417,13 @@ namespace rat {
 
 		B32 Parser::parseLaneOp(const String& remainder, const String& line, ParsedNode& pn) {
 			String laneTok = remainder.substr(0, remainder.find(' '));
-			if(laneTok.size() < 2 || laneTok[0] != '#' || !parseIndex(laneTok.substr(1), pn.projIndex))
+			U32 lane = 0;
+			if(laneTok.size() < 2 || laneTok[0] != '#' || !parseIndex(laneTok.substr(1), lane))
 				return fail("malformed lane selector (expected #index): " + line);
+			pn.imm = lane;
 			if(pn.op == Opcode::Shuffle) {
 				pn.operands = parseVRefs(remainder);
-				B32 ok = pn.operands.size() == 2 && pn.projIndex <= UINT16_MAX;
+				B32 ok = pn.operands.size() == 2 && lane <= UINT16_MAX;
 				return ok || fail("shuffle takes a 16-bit selector and two vectors: " + line);
 			}
 			return singleRef(remainder, "lane op must reference exactly one vector: " + line, pn);
@@ -440,25 +445,16 @@ namespace rat {
 			return it->second;
 		}
 
-		// Region and Phi start without inputs, wireDeferredInputs wires them
+		// Region and Phi start without inputs, wireDeferredInputs wires them, fixed-arity ops take the
+		// table count (extra refs are ignored), variadic ones all refs
 		Node* Parser::makeNode(Function* fn, const ParsedNode& pn) {
 			Opcode op = pn.op;
-			if(op == Opcode::Region)
-				return fn->create<RegionNode>(pn.ty, List<Node*>{}, pn.loopHeader);
-			if(op == Opcode::Phi)
-				return fn->create<PhiNode>(pn.ty, List<Node*>{});
-			if(op == Opcode::Constant)
-				return fn->create<ConstantNode>(pn.ty, pn.cval);
-			if(op == Opcode::Global)
-				return fn->create<GlobalNode>(pn.ty, pn.name);
-			if(op == Opcode::Alloc)
-				return fn->create<AllocNode>(pn.ty, pn.allocType);
-
-			// fixed-arity ops take the table count (extra refs are ignored), variadic ones all refs
 			I8 maxInputs = getOpcodeInfo(op).maxInputs;
 			U32 count = (U32)maxInputs;
 			if(maxInputs < 0 || op == Opcode::Return)
 				count = (U32)pn.operands.size();
+			if(op == Opcode::Region || op == Opcode::Phi)
+				count = 0;
 			List<Node*> in;
 			for(U32 i = 0; i < count; ++i) {
 				Node* input = operand(pn, i);
@@ -466,60 +462,17 @@ namespace rat {
 					return nullptr;
 				in.push_back(input);
 			}
-			return makeWithInputs(fn, pn, in);
-		}
-
-		Node* Parser::makeWithInputs(Function* fn, const ParsedNode& pn, const List<Node*>& in) {
-			Opcode op = pn.op;
-			switch(op) {
-			case Opcode::If:
-				return fn->create<IfNode>(pn.ty, in[0], in[1]);
-			case Opcode::Switch:
-				return fn->create<SwitchNode>(pn.ty, in[0], in[1]);
-			case Opcode::Proj:
-				if(in[0] == fn->getStart() && pn.projIndex < StartNode::paramProjIndex(0))
-					return fn->getStart()->projection(pn.projIndex); // the Function constructor made it
-				return fn->create<ProjNode>(pn.ty, in[0], pn.projIndex, pn.name.c_str());
-			case Opcode::Load: {
-				LoadNode* l = fn->create<LoadNode>(pn.ty, in[0], in[1], in[2]);
-				l->setVolatile(pn.isVolatile);
-				return l;
-			}
-			case Opcode::Store: {
-				StoreNode* s = fn->create<StoreNode>(pn.ty, in[0], in[1], in[2], in[3]);
-				s->setVolatile(pn.isVolatile);
-				return s;
-			}
-			case Opcode::Return:
-				return fn->create<ReturnNode>(pn.ty, in);
-			case Opcode::Call:
-				return fn->create<CallNode>(pn.ty, pn.name, in);
-			case Opcode::Asm: {
-				U32 outs = pn.ty->isTuple() ? pn.ty->getTupleElementCount() - 2 : 0;
-				return fn->create<AsmNode>(pn.ty, pn.name, outs, in);
-			}
-			case Opcode::StackSave:
-				return fn->create<StackSaveNode>(pn.ty, in[0], in[1]);
-			case Opcode::StackAlloc:
-				return fn->create<StackAllocNode>(pn.ty, in[0], in[1], in[2]);
-			case Opcode::StackRestore:
-				return fn->create<StackRestoreNode>(pn.ty, in[0], in[1], in[2]);
-			case Opcode::Splat:
-				return fn->create<SplatNode>(pn.ty, in[0]);
-			case Opcode::Extract:
-				return fn->create<ExtractNode>(pn.ty, in[0], pn.projIndex);
-			case Opcode::Shuffle:
-				return fn->create<ShuffleNode>(pn.ty, in[0], in[1], (U16)pn.projIndex);
-			case Opcode::Pack:
-				return fn->create<PackNode>(pn.ty, in);
-			default:
-				break;
-			}
-			Node* n = createArith(*fn, op, pn.ty, in.data());
-			if(!n)
-				return failNull(String("cannot construct opcode '") + getOpcodeMnemonic(op) + "'");
-			if(BinaryNode* b = dyn_cast<BinaryNode>(n))
-				b->setNsw(pn.nsw);
+			B32 startProj = op == Opcode::Proj && in[0] == fn->getStart();
+			if(startProj && pn.imm < StartNode::paramProjIndex(0))
+				return fn->getStart()->projection((U32)pn.imm); // the Function constructor made it
+			Node* n = fn->make(op, pn.ty, in, pn.imm);
+			n->setFlag(pn.flag, true);
+			if(op == Opcode::Proj)
+				n->setLabel(pn.name.c_str());
+			else if(op == Opcode::Alloc)
+				n->setAllocType(pn.allocType);
+			else if(op == Opcode::Call || op == Opcode::Global || op == Opcode::Asm)
+				n->setText(pn.name);
 			return n;
 		}
 

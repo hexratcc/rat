@@ -260,10 +260,10 @@ namespace rat {
 			U16 sel = 0; // nibble i is the source of lane i
 			for(U32 i = 0; i < laneCount; ++i)
 				sel |= (U16)((i ^ half) << (ShuffleNode::kSourceBits * i));
-			Node* shuffle = fn->create<ShuffleNode>(folded->getType(), folded, folded, sel);
+			Node* shuffle = fn->make(Opcode::Shuffle, folded->getType(), {folded, folded}, sel);
 			folded = combine(root, folded, shuffle);
 		}
-		Node* result = fn->create<ExtractNode>(root->getType(), folded, 0);
+		Node* result = fn->make(Opcode::Extract, root->getType(), {folded}, 0);
 		for(U32 i = (U32)termVectors.size() * laneCount; i < terms.size(); ++i)
 			result = combine(root, result, terms[i]);
 		return result;
@@ -282,7 +282,7 @@ namespace rat {
 		if(!picksCompareLhs(root))
 			std::swap(inputs[0], inputs[1]);
 		Node* mask = createArith(*fn, compare->getOpcode(), maskType, inputs);
-		return fn->create<SelectNode>(type, mask, a, b);
+		return fn->make(Opcode::Select, type, {mask, a, b});
 	}
 
 	// Selects the smaller or larger operand of a compare only it uses
@@ -409,8 +409,9 @@ namespace rat {
 		// A new load, so the scheduler can put it next to its use
 		if(low.empty()) {
 			Node* state = lane0->getMemory();
-			Node* one = fn->create<LoadNode>(scalarType, lane0->getControl(), state, lane0->getPointer());
-			return addVector(lanes, fn->create<SplatNode>(type, one), 1);
+			Node* one =
+					fn->make(Opcode::Load, scalarType, {lane0->getControl(), state, lane0->getPointer()});
+			return addVector(lanes, fn->make(Opcode::Splat, type, {one}), 1);
 		}
 		if(forwardStalls(cast<LoadNode>(low[0]), size * (low.size() + high.size())))
 			return nullptr;
@@ -418,7 +419,7 @@ namespace rat {
 		if(inOrder)
 			return lowLoad;
 		Node* highLoad = high.empty() ? lowLoad : windowLoad(high, type);
-		return addVector(lanes, fn->create<ShuffleNode>(type, lowLoad, highLoad, sel), 1);
+		return addVector(lanes, fn->make(Opcode::Shuffle, type, {lowLoad, highLoad}, sel), 1);
 	}
 
 	// Wide load of a window, one per address, type, state and control in vectors
@@ -432,7 +433,8 @@ namespace rat {
 			if(sameState && load->getPointer() == first->getPointer() && load->getType() == type)
 				return addVector(window, load, 0); // so its lanes count as dead
 		}
-		return addVector(window, fn->create<LoadNode>(type, control, state, first->getPointer()), 1);
+		return addVector(
+				window, fn->make(Opcode::Load, type, {control, state, first->getPointer()}), 1);
 	}
 
 	// Find the load windows that hold the lanes, sel shuffles them into lane order
@@ -698,7 +700,7 @@ namespace rat {
 	// x86 has no packed neg or not, so 0 - x and x ^ -1
 	Node* SlpPass::negOrNot(Opcode op, Type* type, Node* operand) {
 		Node* constant = fn->constInt(type->getVecElement(), op == Opcode::Not ? -1 : 0);
-		Node* pack = fn->create<PackNode>(type, List<Node*>(type->getVecLanes(), constant));
+		Node* pack = fn->make(Opcode::Pack, type, List<Node*>(type->getVecLanes(), constant));
 		if(op == Opcode::Neg)
 			return fn->binary(Opcode::Sub, pack, operand);
 		return fn->binary(Opcode::Xor, operand, pack);
@@ -712,7 +714,7 @@ namespace rat {
 			U32 source = fromOther ? lanes.size() + i : i;
 			sel |= (U16)(source << (ShuffleNode::kSourceBits * i));
 		}
-		Node* shuffle = fn->create<ShuffleNode>(node->getType(), node, other, sel);
+		Node* shuffle = fn->make(Opcode::Shuffle, node->getType(), {node, other}, sel);
 		// addsubps, else two ops and a blend
 		return addVector(lanes, shuffle, addSubOrder(lanes) ? 1 : 3);
 	}
@@ -743,7 +745,7 @@ namespace rat {
 			U32 source = (U32)(std::find(subsEven.begin(), subsEven.end(), lanes[i]) - subsEven.begin());
 			sel |= (U16)(source << (ShuffleNode::kSourceBits * i));
 		}
-		return addVector(lanes, fn->create<ShuffleNode>(inner->getType(), inner, inner, sel), 1);
+		return addVector(lanes, fn->make(Opcode::Shuffle, inner->getType(), {inner, inner}, sel), 1);
 	}
 
 	// sub, add, sub, add, like addsubps
@@ -799,8 +801,8 @@ namespace rat {
 		Type* type = fn->types().getVec(lane0->getType(), lanes.size());
 		// The same variable in every lane
 		if(variables && (U32)std::count(lanes.begin(), lanes.end(), lane0) == lanes.size())
-			return addVector(lanes, fn->create<SplatNode>(type, lane0), 1);
-		Node* pack = fn->create<PackNode>(type, List<Node*>(lanes.begin(), lanes.end()));
+			return addVector(lanes, fn->make(Opcode::Splat, type, {lane0}), 1);
+		Node* pack = fn->make(Opcode::Pack, type, List<Node*>(lanes.begin(), lanes.end()));
 		return addVector(lanes, pack, variables + poolLoad);
 	}
 
