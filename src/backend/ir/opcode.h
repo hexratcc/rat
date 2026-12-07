@@ -128,6 +128,7 @@ namespace rat {
 		I8 minInputs;
 		I8 maxInputs; // -1 => variadic
 		OpClass opClass;
+		const C8* inputNames; // space separated, the rest are numbered from 0
 	};
 
 	const OpcodeInfo& getOpcodeInfo(Opcode op);

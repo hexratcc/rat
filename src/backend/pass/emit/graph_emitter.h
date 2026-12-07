@@ -23,7 +23,6 @@ namespace rat {
 
 		void writeId(std::ostream& os, U32 fnIndex, const Node* n);
 		void writeHtml(std::ostream& os, const String& s);
-		String memOperandName(const Node* n, U32 k);
 		String portName(const Node* n, U32 i);
 		void writeTitle(std::ostream& os, const Node* n);
 		U32 outCount(const Node* n);

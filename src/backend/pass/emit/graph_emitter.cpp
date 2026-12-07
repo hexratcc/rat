@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <numeric>
 #include <ostream>
+#include <sstream>
 
 namespace rat {
 	namespace detail {
@@ -27,56 +28,18 @@ namespace rat {
 			}
 		}
 
-		// inputs after ctrl and mem
-		String memOperandName(const Node* n, U32 k) {
-			switch(n->getOpcode()) {
-			case Opcode::Load:
-				return "addr";
-			case Opcode::Store:
-				return k == 0 ? "addr" : "val";
-			case Opcode::Call:
-				if(cast<CallNode>(n)->isIndirect())
-					return k == 0 ? "tgt" : std::to_string(k - 1);
-				return std::to_string(k);
-			case Opcode::StackAlloc:
-				return "size";
-			case Opcode::StackRestore:
-				return "saved";
-			default:
-				return std::to_string(k);
-			}
-		}
-
 		String portName(const Node* n, U32 i) {
-			switch(n->getOpcode()) {
-			case Opcode::If:
-				return i == 0 ? "ctrl" : "cond";
-			case Opcode::Switch:
-				return i == 0 ? "ctrl" : "sel";
-			case Opcode::Load:
-			case Opcode::Store:
-			case Opcode::Return:
-			case Opcode::Asm:
-			case Opcode::Call:
-			case Opcode::StackAlloc:
-			case Opcode::StackSave:
-			case Opcode::StackRestore:
-				if(i < 2)
-					return i == 0 ? "ctrl" : "mem";
-				return memOperandName(n, i - 2);
-			case Opcode::Phi:
-				return i == 0 ? "region" : std::to_string(i - 1);
-			case Opcode::Proj:
-				return "src";
-			case Opcode::Stop:
+			if(n->getOpcode() == Opcode::Stop)
 				return "ret";
-			case Opcode::Splat:
-				return "val";
-			case Opcode::Extract:
-				return "vec";
-			default:
-				return std::to_string(i);
-			}
+			std::istringstream names(getOpcodeInfo(n->getOpcode()).inputNames);
+			U32 named = 0;
+			for(String name; names >> name; ++named)
+				if(named == i)
+					return name;
+			U32 rest = i - named;
+			if(const CallNode* call = dyn_cast<CallNode>(n); call && call->isIndirect())
+				return rest == 0 ? "tgt" : std::to_string(rest - 1);
+			return std::to_string(rest);
 		}
 
 		void writeTitle(std::ostream& os, const Node* n) {
