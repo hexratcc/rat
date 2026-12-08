@@ -1,0 +1,48 @@
+@name inline: a call cloned from the callee keeps its fixed args
+@passes inline
+
+@input
+func callee() -> void {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v7
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = call : (ctrl, mem) "ext" fixed v2, v3
+	v5 = proj : ctrl  #0 "ctrl" of v4
+	v6 = proj : mem  #1 "mem" of v4
+	v7 = return : ctrl v5, v6
+}
+
+func caller() -> void {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v7
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = call : (ctrl, mem) "callee" v2, v3
+	v5 = proj : ctrl  #0 "ctrl" of v4
+	v6 = proj : mem  #1 "mem" of v4
+	v7 = return : ctrl v5, v6
+}
+
+@expect
+func callee() -> void {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v7
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = call : (ctrl, mem) "ext" fixed v2, v3
+	v5 = proj : ctrl  #0 "ctrl" of v4
+	v6 = proj : mem  #1 "mem" of v4
+	v7 = return : ctrl v5, v6
+}
+
+func caller() -> void {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v7
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = call : (ctrl, mem) "ext" fixed v2, v3
+	v5 = proj : ctrl  #0 "ctrl" of v4
+	v6 = proj : mem  #1 "mem" of v4
+	v7 = return : ctrl v5, v6
+}

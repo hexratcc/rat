@@ -296,8 +296,6 @@ namespace rat {
 		List<Node*> nulls(n->getInputCount(), nullptr);
 		Node* clone = into.make(n->getOpcode(), n->getType(), nulls, n->getImm());
 		clone->copyPayload(*n);
-		if(CallNode* call = dyn_cast<CallNode>(clone))
-			call->setVarArgs(true); // the variadic bit is not carried over
 		return clone;
 	}
 

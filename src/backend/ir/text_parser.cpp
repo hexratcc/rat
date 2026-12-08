@@ -341,8 +341,10 @@ namespace rat {
 				String rest;
 				if(!takeQuoted(remainder, pn.name, rest))
 					return fail("node is missing its quoted name: " + line);
-				if(pn.op == Opcode::Call)
+				if(pn.op == Opcode::Call) {
 					pn.operands = parseVRefs(rest);
+					pn.flag = hasKeyword(trim(rest), "fixed") ? NodeFlag::FixedArgs : NodeFlag{};
+				}
 				return true;
 			}
 			case Opcode::Asm: {

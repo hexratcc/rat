@@ -62,7 +62,7 @@ namespace rat {
 		else if(op == Opcode::Extract || op == Opcode::Shuffle)
 			payload = "#" + std::to_string(node->getImm());
 		else if(const CallNode* call = dyn_cast<CallNode>(node))
-			payload = "\"" + call->getCallee() + "\"";
+			payload = "\"" + call->getCallee() + (call->isVarArgs() ? "\"" : "\" fixed");
 		else if(const GlobalNode* global = dyn_cast<GlobalNode>(node))
 			payload = "\"" + global->getSymbol() + "\"";
 		else if(const AsmNode* inlineAsm = dyn_cast<AsmNode>(node))
