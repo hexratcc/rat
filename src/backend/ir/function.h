@@ -120,16 +120,13 @@ namespace rat {
 		Node* stackSave();
 		void stackRestore(Node* saved);
 
+		// an indirect call has a target and an empty callee
 		Node* call(const String& callee,
 							 Type* retType,
 							 const Nodes& args,
 							 B32 varArgs = true,
-							 const CallAbi& abi = {});
-		Node* callIndirect(Node* target,
-											 Type* retType,
-											 const Nodes& args,
-											 B32 varArgs = true,
-											 const CallAbi& abi = {});
+							 const CallAbi& abi = {},
+							 Node* target = nullptr);
 
 		List<Node*> inlineAsm(const String& text, const List<Type*>& outs, const Nodes& args);
 
@@ -209,8 +206,6 @@ namespace rat {
 
 		// calls
 		void bindEffects(Node* n);
-		Node* emitCall(
-				const String& sym, Node* target, const Nodes& args, Type* ret, B32 va, const CallAbi& abi);
 
 		// signature
 		Module* mod;

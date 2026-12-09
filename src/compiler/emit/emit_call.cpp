@@ -197,11 +197,7 @@ namespace rat::cc {
 		if(!emitArgs(fn, e, c, nparams, args))
 			return {};
 		Type* retTy = isVoidType(ret) ? nullptr : irType(ret);
-		Node* call;
-		if(c.direct)
-			call = fn.call(sym, retTy, args.nodes, va, args.abi);
-		else
-			call = fn.callIndirect(c.target, retTy, args.nodes, va, args.abi);
+		Node* call = fn.call(sym, retTy, args.nodes, va, args.abi, c.target);
 		if(resultSlot)
 			return {resultSlot, ret};
 		if(isVoidType(ret))

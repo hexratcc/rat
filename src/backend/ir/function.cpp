@@ -159,34 +159,28 @@ namespace rat {
 	}
 
 	// inputs are control, memory, the target pointer of an indirect call, then the call arguments
-	Node* Function::emitCall(
-			const String& sym, Node* target, const Nodes& args, Type* ret, B32 va, const CallAbi& abi) {
+	Node* Function::call(const String& callee,
+											 Type* retType,
+											 const Nodes& args,
+											 B32 varArgs,
+											 const CallAbi& abi,
+											 Node* target) {
 		List<Node*> ins{control(), mem()};
 		if(target)
 			ins.push_back(target);
 		ins.insert(ins.end(), args.begin(), args.end());
 		List<Type*> elems{ctrlTy(), memTy()};
-		if(ret)
-			elems.push_back(ret);
+		if(retType)
+			elems.push_back(retType);
 		CallNode* c = cast<CallNode>(make(Opcode::Call, mod->getTuple(elems), ins));
-		c->setText(sym);
+		c->setText(callee);
 		c->setFlag(NodeFlag::Indirect, target != nullptr);
-		c->setFlag(NodeFlag::FixedArgs, !va);
+		c->setFlag(NodeFlag::FixedArgs, !varArgs);
 		c->setAbi(abi);
 		bindEffects(c);
-		if(ret)
-			return proj(c, CallNode::valueProjIndex(), ret, "ret");
+		if(retType)
+			return proj(c, CallNode::valueProjIndex(), retType, "ret");
 		return nullptr;
-	}
-
-	Node* Function::call(
-			const String& callee, Type* retType, const Nodes& args, B32 varArgs, const CallAbi& abi) {
-		return emitCall(callee, nullptr, args, retType, varArgs, abi);
-	}
-
-	Node* Function::callIndirect(
-			Node* target, Type* retType, const Nodes& args, B32 varArgs, const CallAbi& abi) {
-		return emitCall(String(), target, args, retType, varArgs, abi);
 	}
 
 	List<Node*> Function::inlineAsm(const String& text, const List<Type*>& outs, const Nodes& args) {
