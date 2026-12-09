@@ -23,12 +23,6 @@ namespace rat {
 				std::swap(k.in0, k.in1);
 			return true;
 		}
-
-		void meetNsw(Node* keep, const Node* dup) {
-			BinaryNode* b = dyn_cast<BinaryNode>(keep);
-			if(b && !cast<BinaryNode>(dup)->isNsw())
-				b->setNsw(false);
-		}
 	} // namespace detail
 
 	B32 GVNPass::isPureValue(Node* n) {
@@ -84,7 +78,9 @@ namespace rat {
 				} else {
 					// a duplicate, redirect its uses to the representative
 					changed = changed || hasKeyedUser(n);
-					detail::meetNsw(slots[i].val, n);
+					// the kept node has nsw only when both have it
+					if(!n->hasFlag(NodeFlag::Nsw))
+						slots[i].val->setFlag(NodeFlag::Nsw, false);
 					n->replaceAllUsesWith(slots[i].val);
 					++removed;
 				}

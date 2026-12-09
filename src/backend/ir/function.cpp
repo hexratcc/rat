@@ -171,7 +171,7 @@ namespace rat {
 		CallNode* c = cast<CallNode>(make(Opcode::Call, mod->getTuple(elems), ins));
 		c->setText(sym);
 		c->setFlag(NodeFlag::Indirect, target != nullptr);
-		c->setVarArgs(va);
+		c->setFlag(NodeFlag::FixedArgs, !va);
 		c->setAbi(abi);
 		bindEffects(c);
 		if(ret)

@@ -249,7 +249,6 @@ namespace rat {
 		Node* getRHS() const;
 
 		B32 isNsw() const { return hasFlag(NodeFlag::Nsw); }
-		void setNsw(B32 v) { setFlag(NodeFlag::Nsw, v); }
 	};
 
 	struct UnaryNode : Node {
@@ -278,7 +277,6 @@ namespace rat {
 
 		// a volatile access is never removed, merged, forwarded or widened
 		B32 isVolatile() const { return hasFlag(NodeFlag::Volatile); }
-		void setVolatile(B32 v) { setFlag(NodeFlag::Volatile, v); }
 	};
 
 	// produces the next memory state
@@ -287,7 +285,6 @@ namespace rat {
 		Node* getValue() const;
 
 		B32 isVolatile() const { return hasFlag(NodeFlag::Volatile); }
-		void setVolatile(B32 v) { setFlag(NodeFlag::Volatile, v); }
 	};
 
 	// control, memory, [target if indirect,] args..
@@ -301,7 +298,6 @@ namespace rat {
 
 		// whether the callee may be variadic
 		B32 isVarArgs() const { return !hasFlag(NodeFlag::FixedArgs); }
-		void setVarArgs(B32 v) { setFlag(NodeFlag::FixedArgs, !v); }
 
 		const CallAbi& getAbi() const;
 		void setAbi(CallAbi a);

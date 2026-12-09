@@ -54,8 +54,8 @@ namespace rat {
 		}
 
 		Node* mkBin(Function& fn, Opcode op, Type* ty, Node* x, I64 c, B32 nsw) {
-			BinaryNode* b = cast<BinaryNode>(fn.make(op, ty, {x, constant(fn, ty, c)}));
-			b->setNsw(nsw);
+			Node* b = fn.make(op, ty, {x, constant(fn, ty, c)});
+			b->setFlag(NodeFlag::Nsw, nsw);
 			return b;
 		}
 	} // namespace detail
