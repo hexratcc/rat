@@ -398,8 +398,6 @@ namespace rat {
 	B32 isControlNode(const Node* n);
 	// the state a load, store, call, asm or stack op reads, else null
 	Node* memoryInput(const Node* n);
-	// a Binary, Unary, Compare, Convert or Select node of op on its inputs, null for other ops
-	Node* createArith(Function& fn, Opcode op, Type* type, Node* const* inputs);
 	// the arms are the two operands of compare in either order, then a select of them is a min or max
 	B32 armsAreOperands(const Node* compare, const Node* trueValue, const Node* falseValue);
 	// a select of the smaller or larger operand of an f32 or f64 flt or fgt, one minss or maxss

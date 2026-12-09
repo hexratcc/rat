@@ -295,12 +295,6 @@ namespace rat {
 		return nullptr;
 	}
 
-	Node* createArith(Function& fn, Opcode op, Type* type, Node* const* inputs) {
-		if(!isArithmeticOpcode(op) && op != Opcode::Select)
-			return nullptr;
-		return fn.make(op, type, NodeSpan(inputs, getOpcodeInfo(op).minInputs));
-	}
-
 	B32 armsAreOperands(const Node* compare, const Node* trueValue, const Node* falseValue) {
 		const Node* l = compare->getInput(0);
 		const Node* r = compare->getInput(1);

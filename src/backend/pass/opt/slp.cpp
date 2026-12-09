@@ -281,7 +281,7 @@ namespace rat {
 		Node* inputs[2] = {a, b};
 		if(!picksCompareLhs(root))
 			std::swap(inputs[0], inputs[1]);
-		Node* mask = createArith(*fn, compare->getOpcode(), maskType, inputs);
+		Node* mask = fn->make(compare->getOpcode(), maskType, NodeSpan(inputs, 2));
 		return fn->make(Opcode::Select, type, {mask, a, b});
 	}
 
@@ -564,9 +564,9 @@ namespace rat {
 		}
 		if(op == Opcode::Neg || op == Opcode::Not)
 			return addVector(lanes, negOrNot(op, type, inputs[0]), 2);
-		Node* node = createArith(*fn, op, type, inputs);
+		Node* node = fn->make(op, type, NodeSpan(inputs, getOpcodeInfo(op).minInputs));
 		if(alt != op)
-			return blend(lanes, node, createArith(*fn, alt, type, inputs));
+			return blend(lanes, node, fn->make(alt, type, NodeSpan(inputs, 2)));
 		I32 cost = 1;
 		if(shift && !isa<ConstantNode>(inputs[1]))
 			++cost; // a variable amount moves to xmm
@@ -635,7 +635,7 @@ namespace rat {
 				return nullptr;
 		}
 		Type* type = fn->types().getVec(narrowType, lanes.size());
-		Node* node = createArith(*fn, narrowOp, type, inputs);
+		Node* node = fn->make(narrowOp, type, NodeSpan(inputs, 2));
 		// SSE has no byte shift or multiply, see emitByteShift and emitByteMul
 		I32 cost = 1;
 		if(narrowType->isInt(8) && shift)
