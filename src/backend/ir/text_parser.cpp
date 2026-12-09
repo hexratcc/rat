@@ -98,7 +98,7 @@ namespace rat {
 		B32 opcodeForMnemonic(const String& m, Opcode& op) {
 			for(U32 i = (U32)Opcode::Start; i <= (U32)Opcode::Select; ++i) {
 				op = (Opcode)i;
-				if(m == getOpcodeMnemonic(op))
+				if(m == getOpcodeInfo(op).mnemonic)
 					return true;
 			}
 			return false;
@@ -438,7 +438,7 @@ namespace rat {
 
 		Node* Parser::operand(const ParsedNode& pn, U32 index) {
 			if(index >= pn.operands.size()) {
-				String nodeLabel = nodeRef(pn.id) + " (" + getOpcodeMnemonic(pn.op) + ")";
+				String nodeLabel = nodeRef(pn.id) + " (" + getOpcodeInfo(pn.op).mnemonic + ")";
 				return failNull(nodeLabel + " is missing operand " + std::to_string(index));
 			}
 			auto it = byId.find(pn.operands[index]);

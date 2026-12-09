@@ -22,7 +22,7 @@ namespace rat {
 		}
 	}
 
-	const C8* Node::getMnemonic() const { return getOpcodeMnemonic(op); }
+	const C8* Node::getMnemonic() const { return getOpcodeInfo(op).mnemonic; }
 
 	void Node::addUser(Node* user, U32 slot) {
 		if(userCount == userCap) {

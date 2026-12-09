@@ -365,18 +365,15 @@ namespace rat {
 	}
 
 	void VerifyPass::FunctionVerifier::checkArithmetic(const Node* n) {
-		switch(getOpClass(n->getOpcode())) {
-		case OpClass::Binary:
-			return checkBinary(n);
-		case OpClass::Unary:
-			return checkUnary(n);
-		case OpClass::Compare:
-			return checkCompare(n);
-		case OpClass::Convert:
-			return checkConvert(n);
-		case OpClass::None:
-			break;
-		}
+		Opcode op = n->getOpcode();
+		if(isBinaryOpcode(op))
+			checkBinary(n);
+		else if(isUnaryOpcode(op))
+			checkUnary(n);
+		else if(isCompareOpcode(op))
+			checkCompare(n);
+		else if(isConvertOpcode(op))
+			checkConvert(n);
 	}
 
 	void VerifyPass::FunctionVerifier::checkCompare(const Node* n) {

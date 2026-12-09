@@ -111,14 +111,6 @@ namespace rat {
 		Select,
 	};
 
-	enum class OpClass : U8 {
-		None,
-		Binary,
-		Unary,
-		Compare,
-		Convert,
-	};
-
 	struct OpcodeInfo {
 		const C8* mnemonic;
 		B32 isCFG;
@@ -126,14 +118,11 @@ namespace rat {
 		B32 isCommutative;
 		I8 controlInputIndex; // operand slot holding the control (or -1)
 		I8 minInputs;
-		I8 maxInputs; // -1 => variadic
-		OpClass opClass;
+		I8 maxInputs;					// -1 => variadic
 		const C8* inputNames; // space separated, the rest are numbered from 0
 	};
 
 	const OpcodeInfo& getOpcodeInfo(Opcode op);
-	const C8* getOpcodeMnemonic(Opcode op);
-	OpClass getOpClass(Opcode op);
 
 	constexpr B32 isBinaryOpcode(Opcode op) { return op >= Opcode::Add && op <= Opcode::FDiv; }
 	constexpr B32 isShiftOpcode(Opcode op) { return op >= Opcode::Shl && op <= Opcode::AShr; }
