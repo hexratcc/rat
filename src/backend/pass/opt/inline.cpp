@@ -49,7 +49,7 @@ namespace rat {
 		for(Node* n : callee) {
 			if(!isBodyNode(callee, n) || mapped(n))
 				continue;
-			Node* c = cloneShell(caller, n);
+			Node* c = n->cloneShell(caller);
 			if(!c)
 				return false;
 			cloneMap[n->getId()] = c;

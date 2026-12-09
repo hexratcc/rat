@@ -139,8 +139,8 @@ namespace rat {
 		void setLabel(const C8* label);
 		void setAllocType(Type* type);
 		void setText(const String& text);
-		// copy the flags, label, alloc type or text of n, which may live in another function
-		void copyPayload(const Node& n);
+		// same kind and payload in into with null inputs, null for Start, Stop and Return
+		Node* cloneShell(Function& into) const;
 	protected:
 		void detachInput(U32 index); // drop the users entry of a live slot
 		void addUser(Node* user, U32 slot);
@@ -372,9 +372,6 @@ namespace rat {
 		Node* getSize() const;
 	};
 
-	// reads the current stack top
-	struct StackSaveNode : FixedOpcodeNode<Opcode::StackSave, AnchoredNode> {};
-
 	// puts a saved stack top back and produces the next memory state
 	struct StackRestoreNode : FixedOpcodeNode<Opcode::StackRestore, AnchoredNode> {
 		Node* getSaved() const;
@@ -401,8 +398,6 @@ namespace rat {
 	B32 isControlNode(const Node* n);
 	// the state a load, store, call, asm or stack op reads, else null
 	Node* memoryInput(const Node* n);
-	// same kind and payload with null inputs, null for Start, Stop and Return
-	Node* cloneShell(Function& into, const Node* n);
 	// a Binary, Unary, Compare, Convert or Select node of op on its inputs, null for other ops
 	Node* createArith(Function& fn, Opcode op, Type* type, Node* const* inputs);
 	// the arms are the two operands of compare in either order, then a select of them is a min or max

@@ -180,14 +180,19 @@ namespace rat {
 
 	void Node::setText(const String& s) { textPayload().text = s; }
 
-	void Node::copyPayload(const Node& n) {
-		flags = n.flags;
+	Node* Node::cloneShell(Function& into) const {
+		if(op == Opcode::Start || op == Opcode::Stop || op == Opcode::Return)
+			return nullptr;
+		List<Node*> nulls(inputCount, nullptr);
+		Node* clone = into.make(op, ty, nulls, imm);
+		clone->flags = flags;
 		if(op == Opcode::Proj)
-			setLabel(n.label);
+			clone->setLabel(label);
 		else if(op == Opcode::Alloc)
-			allocType = n.allocType;
+			clone->allocType = allocType;
 		else if(op == Opcode::Call || op == Opcode::Global || op == Opcode::Asm)
-			textPayload() = *n.text;
+			clone->textPayload() = *text;
+		return clone;
 	}
 
 	Node* AnchoredNode::getControl() const { return getInput(0); }
@@ -288,15 +293,6 @@ namespace rat {
 		if(access || isStackOpcode(n->getOpcode()))
 			return n->getInput(1);
 		return nullptr;
-	}
-
-	Node* cloneShell(Function& into, const Node* n) {
-		if(isa<StartNode>(n) || isa<StopNode>(n) || isa<ReturnNode>(n))
-			return nullptr;
-		List<Node*> nulls(n->getInputCount(), nullptr);
-		Node* clone = into.make(n->getOpcode(), n->getType(), nulls, n->getImm());
-		clone->copyPayload(*n);
-		return clone;
 	}
 
 	Node* createArith(Function& fn, Opcode op, Type* type, Node* const* inputs) {
