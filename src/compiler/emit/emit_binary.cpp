@@ -11,7 +11,7 @@ namespace rat::cc {
 			Node* stride = elemStride(fn, lhs.type);
 			if(!stride)
 				return {};
-			return {fn.sdiv(diff, stride), pd};
+			return {fn.binary(Opcode::SDiv, diff, stride), pd};
 		}
 		if(op != ExprOp::Add && op != ExprOp::Sub)
 			return diag.fail("invalid operands to binary expression on a pointer");

@@ -95,7 +95,6 @@ namespace rat {
 	Node* Function::add(Node* lhs, Node* rhs) { return binary(Opcode::Add, lhs, rhs); }
 	Node* Function::sub(Node* lhs, Node* rhs) { return binary(Opcode::Sub, lhs, rhs); }
 	Node* Function::mul(Node* lhs, Node* rhs) { return binary(Opcode::Mul, lhs, rhs); }
-	Node* Function::sdiv(Node* lhs, Node* rhs) { return binary(Opcode::SDiv, lhs, rhs); }
 	Node* Function::and_(Node* lhs, Node* rhs) { return binary(Opcode::And, lhs, rhs); }
 	Node* Function::or_(Node* lhs, Node* rhs) { return binary(Opcode::Or, lhs, rhs); }
 	Node* Function::shl(Node* lhs, Node* rhs) { return binary(Opcode::Shl, lhs, rhs); }
@@ -103,10 +102,6 @@ namespace rat {
 	Node* Function::ashr(Node* lhs, Node* rhs) { return binary(Opcode::AShr, lhs, rhs); }
 
 	Node* Function::unary(Opcode op, Node* in) { return make(op, in->getType(), {in}); }
-	Node* Function::neg(Node* in) { return unary(Opcode::Neg, in); }
-	Node* Function::bitNot(Node* in) { return unary(Opcode::Not, in); }
-	Node* Function::ctz(Node* in) { return unary(Opcode::Ctz, in); }
-	Node* Function::bswap(Node* in) { return unary(Opcode::Bswap, in); }
 
 	Node* Function::compare(Opcode op, Node* lhs, Node* rhs) {
 		return make(op, boolTy(), {lhs, rhs});
@@ -115,7 +110,6 @@ namespace rat {
 	Node* Function::ne(Node* lhs, Node* rhs) { return compare(Opcode::Ne, lhs, rhs); }
 
 	Node* Function::convert(Opcode op, Node* in, Type* to) { return make(op, to, {in}); }
-	Node* Function::trunc(Node* in, Type* to) { return convert(Opcode::Trunc, in, to); }
 	Node* Function::zext(Node* in, Type* to) { return convert(Opcode::ZExt, in, to); }
 
 	Node* Function::load(Type* ty, Node* ptr, B32 isVolatile) {
@@ -431,8 +425,6 @@ namespace rat {
 			ins.push_back(value);
 		stop->addInput(make(Opcode::Return, ctrlTy(), ins));
 	}
-
-	void Function::retVoid() { ret(nullptr); }
 
 	B32 Function::isCleanFor(const void* pass) const {
 		for(const auto& [p, v] : cleanAt)

@@ -95,7 +95,6 @@ namespace rat {
 		Node* add(Node* lhs, Node* rhs);
 		Node* sub(Node* lhs, Node* rhs);
 		Node* mul(Node* lhs, Node* rhs);
-		Node* sdiv(Node* lhs, Node* rhs);
 		Node* and_(Node* lhs, Node* rhs);
 		Node* or_(Node* lhs, Node* rhs);
 		Node* shl(Node* lhs, Node* rhs);
@@ -103,17 +102,12 @@ namespace rat {
 		Node* ashr(Node* lhs, Node* rhs);
 
 		Node* unary(Opcode op, Node* in);
-		Node* neg(Node* in);
-		Node* bitNot(Node* in);
-		Node* ctz(Node* in);
-		Node* bswap(Node* in);
 
 		Node* compare(Opcode op, Node* lhs, Node* rhs);
 		Node* eq(Node* lhs, Node* rhs);
 		Node* ne(Node* lhs, Node* rhs);
 
 		Node* convert(Opcode op, Node* in, Type* to);
-		Node* trunc(Node* in, Type* to);
 		Node* zext(Node* in, Type* to);
 
 		Node* load(Type* ty, Node* ptr, B32 isVolatile = false);
@@ -171,7 +165,6 @@ namespace rat {
 
 		// terminators
 		void ret(Node* value);
-		void retVoid();
 
 		List<Node*>::const_iterator begin() const { return nodes.begin(); }
 		List<Node*>::const_iterator end() const { return nodes.end(); }

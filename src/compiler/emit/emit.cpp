@@ -323,7 +323,7 @@ namespace rat::cc {
 			Type* want = irType(lv.type);
 			if(want == ty)
 				return n;
-			return fn.trunc(n, want);
+			return fn.convert(Opcode::Trunc, n, want);
 		}
 		return fn.load(irType(lv.type), lv.addr, isVolatile);
 	}

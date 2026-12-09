@@ -212,7 +212,7 @@ namespace rat::cc {
 			return true;
 		}
 		Node* top = fn.constInt(ty, (I64)((U64)1 << (bits - 1)));
-		Node* idx = fn.add(fn.ctz(fn.or_(x, top)), fn.constInt(ty, 1));
+		Node* idx = fn.add(fn.unary(Opcode::Ctz, fn.or_(x, top)), fn.constInt(ty, 1));
 		Node* nonZero = fromBool(fn, fn.ne(x, fn.constInt(ty, 0)));
 		out = {fn.mul(convert(fn, idx, ut, ctInt()), nonZero), ctInt()};
 		return true;
@@ -241,7 +241,7 @@ namespace rat::cc {
 		if(!a.node)
 			return true;
 		CType wt = ctUnsigned(bits == 16 ? 32 : bits);
-		Node* r = fn.bswap(convert(fn, a.node, a.type, wt));
+		Node* r = fn.unary(Opcode::Bswap, convert(fn, a.node, a.type, wt));
 		if(bits == 16)
 			r = fn.lshr(r, fn.constInt(irType(wt), 16));
 		out = {convert(fn, r, wt, e->type), e->type};

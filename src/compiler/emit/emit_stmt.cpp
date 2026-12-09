@@ -440,7 +440,7 @@ namespace rat::cc {
 		if(isVoidType(func.returnType)) {
 			if(v.node && !isVoidType(v.type))
 				return diag.fail("return with a value in a function returning void");
-			fn.retVoid();
+			fn.ret(nullptr);
 			return true;
 		}
 		if(v.node)

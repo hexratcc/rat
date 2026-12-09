@@ -71,13 +71,13 @@ namespace rat::cc {
 			Node* nv = convert(fn, v.node, v.type, t);
 			if(isFloating(t))
 				return {fn.unary(Opcode::FNeg, nv), t};
-			return {reduceBitfield(fn, fn.neg(nv), t), t};
+			return {reduceBitfield(fn, fn.unary(Opcode::Neg, nv), t), t};
 		}
 		case ExprOp::BitNot: {
 			if(!isInteger(v.type))
 				return diag.fail("wrong type argument to bit-complement");
 			CType t = promote(v.type);
-			return {reduceBitfield(fn, fn.bitNot(convert(fn, v.node, v.type, t)), t), t};
+			return {reduceBitfield(fn, fn.unary(Opcode::Not, convert(fn, v.node, v.type, t)), t), t};
 		}
 		case ExprOp::Not:
 			if(isAggregate(v.type) && !isComplexType(v.type))
