@@ -719,21 +719,31 @@ namespace rat {
 		alu(Mn::Shr, d, im(56));
 	}
 
-	void X86LowerPass::emitFNeg(UnaryNode* n) {
+	// fneg flips and fabs clears the sign bit of each lane, sqrtps or sqrtpd for a vector
+	void X86LowerPass::emitFloatUnary(UnaryNode* n) {
 		if(gpSignOp(n))
 			return emitGpSign(n);
-		if(isX87Ty(n->getType())) {
+		Opcode op = n->getOpcode();
+		Type* type = n->getType();
+		if(op == Opcode::FNeg && isX87Ty(type)) {
 			I32 s = x87Value(n->getOperand());
 			put(X86Op::X87Neg, {sl(x87SlotOf(n))}, {sl(s)});
 			return;
 		}
-		U32 w = regWidth(n->getType());
-		U32 lane = n->getType()->isVec() ? opWidth(n->getType()->getVecElement()) : w;
+		U32 w = regWidth(type);
+		U32 lane = type->isVec() ? opWidth(type->getVecElement()) : w;
 		VReg s = sseValue(n->getOperand());
-		needScratch();
-		// the encoder builds the sign mask of each lane through the top volatile xmm
-		MachineInstr& m = put(X86Op::FNeg, {vr(vregFor(n), w)}, {vr(s, w)}, (I64)lane);
-		m.clobbers = detail::physBit(detail::xmmPhys(conv->sseVolatileCount - 1));
+		VReg d = vregFor(n);
+		if(op == Opcode::FNeg) {
+			needScratch();
+			// the encoder builds the sign mask of each lane through the top volatile xmm
+			MachineInstr& m = put(X86Op::FNeg, {vr(d, w)}, {vr(s, w)}, (I64)lane);
+			m.clobbers = detail::physBit(detail::xmmPhys(conv->sseVolatileCount - 1));
+		} else if(op == Opcode::FAbs) {
+			put(X86Op::FAbs, {vr(d, w)}, {vr(s, w)}, (I64)lane);
+		} else {
+			instr(fpMn(Mn::Sqrtps, type->isVec(), lane), vr(d, w), {vr(s, w)});
+		}
 	}
 
 	// the sign bit cleared or flipped in a gp copy of the loaded bits, see gpSignOp
@@ -752,31 +762,14 @@ namespace rat {
 			alu(mn, d, vr(gpConst(mask)));
 	}
 
-	// sqrtps or sqrtpd for a vector, fabs shifts the sign bit out of each lane
-	void X86LowerPass::emitFSqrtAbs(UnaryNode* n) {
-		if(gpSignOp(n))
-			return emitGpSign(n);
-		Type* type = n->getType();
-		U32 w = regWidth(type);
-		U32 lane = type->isVec() ? opWidth(type->getVecElement()) : w;
-		VReg s = sseValue(n->getOperand());
-		VReg d = vregFor(n);
-		if(n->getOpcode() == Opcode::FAbs)
-			put(X86Op::FAbs, {vr(d, w)}, {vr(s, w)}, (I64)lane);
-		else
-			instr(fpMn(Mn::Sqrtps, type->isVec(), lane), vr(d, w), {vr(s, w)});
-	}
-
 	void X86LowerPass::emitUnary(UnaryNode* n) {
 		Opcode uop = n->getOpcode();
 		if(uop == Opcode::Clz || uop == Opcode::Ctz)
 			return emitBitScan(n, uop == Opcode::Clz);
 		if(uop == Opcode::Popcnt)
 			return emitPopcnt(n);
-		if(uop == Opcode::FNeg)
-			return emitFNeg(n);
-		if(uop == Opcode::FSqrt || uop == Opcode::FAbs)
-			return emitFSqrtAbs(n);
+		if(uop == Opcode::FNeg || uop == Opcode::FSqrt || uop == Opcode::FAbs)
+			return emitFloatUnary(n);
 		U32 bits = intBits(n->getType());
 		U32 w = gpWidth(n->getType());
 		VReg s = gpValue(n->getOperand());

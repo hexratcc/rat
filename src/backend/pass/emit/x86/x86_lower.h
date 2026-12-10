@@ -172,9 +172,8 @@ namespace rat {
 		void emitShuffle(ShuffleNode* n);
 		void emitBitScan(UnaryNode* n, B32 reverse);
 		void emitPopcnt(UnaryNode* n);
-		void emitFNeg(UnaryNode* n);
+		void emitFloatUnary(UnaryNode* n);
 		void emitGpSign(UnaryNode* n);
-		void emitFSqrtAbs(UnaryNode* n);
 		void emitUnary(UnaryNode* n);
 		B32 holdsExt(const Node* n, Ext ext) const;
 		B32 fitsWideCmp(const CompareNode* n) const;
