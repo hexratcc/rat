@@ -72,24 +72,12 @@ namespace rat {
 	}
 
 	B32 SimplifyCFGPass::cheapOp(Opcode op) {
-		switch(op) {
-		case Opcode::Add:
-		case Opcode::Sub:
-		case Opcode::And:
-		case Opcode::Or:
-		case Opcode::Xor:
-		case Opcode::Shl:
-		case Opcode::LShr:
-		case Opcode::AShr:
-		case Opcode::Neg:
-		case Opcode::Not:
-		case Opcode::Trunc:
-		case Opcode::SExt:
-		case Opcode::ZExt:
-			return true;
-		default:
-			return isCompareOpcode(op) && op < Opcode::FEq;
-		}
+		B32 addSub = op == Opcode::Add || op == Opcode::Sub;
+		B32 logicShift = op >= Opcode::And && op <= Opcode::AShr;
+		B32 negNot = op == Opcode::Neg || op == Opcode::Not;
+		B32 intCast = op >= Opcode::Trunc && op <= Opcode::ZExt;
+		B32 intCompare = op >= Opcode::Eq && op <= Opcode::Ule;
+		return addSub || logicShift || negNot || intCast || intCompare;
 	}
 
 	// the if whose two arms r merges, null for other regions

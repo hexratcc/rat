@@ -19,7 +19,6 @@ namespace rat {
 	struct Node;
 	struct IfNode;
 	struct PhiNode;
-	struct RegionNode;
 
 	struct SCCPPass : FunctionPass {
 		U32 runOnFunction(Function& fn, const TargetInfo& target) override;
@@ -49,7 +48,6 @@ namespace rat {
 
 		Lattice get(Node* n);
 		void markExec(Node* c);
-		void pushPhis(RegionNode* r);
 		void evalIf(IfNode* iff);
 		void visitFlow(Node* c);
 		void visitSSA(Node* n);

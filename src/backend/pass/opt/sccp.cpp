@@ -53,12 +53,6 @@ namespace rat {
 		}
 	}
 
-	void SCCPPass::pushPhis(RegionNode* r) {
-		for(Node* u : r->getUsers())
-			if(isa<PhiNode>(u))
-				ssaWork.push_back(u);
-	}
-
 	void SCCPPass::evalIf(IfNode* iff) {
 		if(!isExec(iff))
 			return;
@@ -92,7 +86,9 @@ namespace rat {
 				break;
 			case Opcode::Region:
 				markExec(u);
-				pushPhis(cast<RegionNode>(u));
+				for(Node* phi : u->getUsers())
+					if(isa<PhiNode>(phi))
+						ssaWork.push_back(phi);
 				break;
 			case Opcode::If:
 			case Opcode::Switch:

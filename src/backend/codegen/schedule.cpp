@@ -123,40 +123,24 @@ namespace rat {
 			BlockEnd end;
 			Node* nextCall = nullptr;
 			for(Node* u : cur->getUsers()) {
-				switch(u->getOpcode()) {
-				case Opcode::Store:
-				case Opcode::StackAlloc:
-				case Opcode::StackSave:
-				case Opcode::StackRestore:
-					if(u->getControlInput() == cur)
-						pin(u, b);
-					break;
-				case Opcode::Call:
-				case Opcode::Asm:
-					if(u->getControlInput() == cur) {
-						pin(u, b);
-						nextCall = u;
-					}
-					break;
-				case Opcode::If:
-				case Opcode::Switch:
-					if(u->getControlInput() == cur)
-						end.ifTerm = u;
-					break;
-				case Opcode::Return:
-					if(u->getControlInput() == cur)
-						end.retTerm = u;
-					break;
-				case Opcode::Region:
+				if(isa<RegionNode>(u)) {
 					for(U32 k = 0, e = u->getInputCount(); k < e; ++k)
 						if(u->getInput(k) == cur) {
 							end.gotoRegion = u;
 							end.gotoIdx = (I32)k;
 						}
-					break;
-				default:
-					break;
+					continue;
 				}
+				if(u->getControlInput() != cur)
+					continue;
+				if(isa<IfNode>(u) || isa<SwitchNode>(u))
+					end.ifTerm = u;
+				else if(isa<ReturnNode>(u))
+					end.retTerm = u;
+				else if(isMemWriter(u) || isStackOpcode(u->getOpcode()))
+					pin(u, b);
+				if(isa<CallNode>(u) || isa<AsmNode>(u))
+					nextCall = u;
 			}
 			if(!nextCall)
 				return end;
