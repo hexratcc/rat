@@ -180,7 +180,7 @@ namespace rat::cc {
 		if(!initArray(sink, base, elem, count, src, true, extent))
 			return false;
 		if(!src.done())
-			return failTooManyInits();
+			return diag.fail("too many initializers for the array");
 		return true;
 	}
 

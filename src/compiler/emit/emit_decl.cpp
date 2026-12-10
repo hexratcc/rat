@@ -1,15 +1,6 @@
 #include "emit/emit.h"
 
 namespace rat::cc {
-	void Emitter::zeroSlot(Function& fn, Node* slot, U32 size) {
-		for(U32 i = 0; i < size;) {
-			U32 w = detail::alignedChunkWidth(i, size);
-			Type* ty = mod.getInt(w * 8);
-			fn.store(offsetPtr(fn, slot, i), fn.constInt(ty, 0));
-			i += w;
-		}
-	}
-
 	B32 Emitter::declareStatic(Function& fn, const Declarator& d) {
 		String sym = "__ratcc_static" + std::to_string(data.staticCounter++) + "_" + *d.name;
 		return registerGlobal(d, sym, &fn);
@@ -65,7 +56,7 @@ namespace rat::cc {
 			B32 pair = d.init->kind == ExprKind::InitList && d.init->args.size() != 1;
 			if(pair) {
 				CType re = complexElem(ct);
-				zeroSlot(fn, slot, ct.strukt->size);
+				emitMemCopy(fn, slot, nullptr, ct.strukt->size);
 				const List<Expr*>& els = d.init->args;
 				for(U32 i = 0; i < els.size() && i < 2; ++i) { // real, then imaginary
 					Value v = emitExpr(fn, els[i]);
@@ -91,7 +82,7 @@ namespace rat::cc {
 	B32 Emitter::emitStructDecl(Function& fn, const Declarator& d, B32 live) {
 		Node* slot = declSlot(fn, d, byteArrayType(d.type.strukt->size), d.type.strukt->size);
 		if(live && d.init && d.init->kind == ExprKind::InitList) {
-			zeroSlot(fn, slot, d.type.strukt->size);
+			emitMemCopy(fn, slot, nullptr, d.type.strukt->size);
 			StoreSink sink(*this, fn, slot);
 			if(!initStructInit(sink, 0, d.type.strukt, d.init))
 				return false;
@@ -160,7 +151,7 @@ namespace rat::cc {
 		Type* type = scalarElem ? mod.getArray(irType(elem), (U32)count) : byteArrayType(total);
 		Node* slot = declSlot(fn, d, type, total);
 		if(live && (d.init || !scalarElem)) {
-			zeroSlot(fn, slot, total);
+			emitMemCopy(fn, slot, nullptr, total);
 			StoreSink sink(*this, fn, slot);
 			if(d.init && !initArrayInit(sink, 0, elem, (U32)count, d.init))
 				return false;

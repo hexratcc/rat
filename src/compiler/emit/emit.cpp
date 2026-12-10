@@ -222,7 +222,6 @@ namespace rat::cc {
 		CType structType;
 		const Field* f = nullptr;
 		memberField(e, structType, f); // the parser found it, see memberType
-		out.kind = LValue::Kind::Addr;
 		out.addr = offsetPtr(fn, baseAddr, f->offset);
 		out.type = e->type;
 		out.isBitfield = f->isBitfield();
@@ -235,7 +234,6 @@ namespace rat::cc {
 		Value v = emitExpr(fn, e);
 		if(!v.node)
 			return false;
-		out.kind = LValue::Kind::Addr;
 		out.type = e->compound.type;
 		if(isArrayType(out.type) || isStruct(out.type)) {
 			out.addr = v.node;
@@ -260,7 +258,6 @@ namespace rat::cc {
 				out.var = sym.local->var;
 				return true;
 			}
-			out.kind = LValue::Kind::Addr;
 			out.addr = sym.local ? sym.local->addr : fn.global(syms.resolveAlias(name));
 			return true;
 		}
@@ -268,7 +265,6 @@ namespace rat::cc {
 			Value p = emitExpr(fn, e->unary.operand);
 			if(!p.node)
 				return false;
-			out.kind = LValue::Kind::Addr;
 			out.addr = p.node;
 			out.type = pointee(p.type);
 			return true;
@@ -280,7 +276,6 @@ namespace rat::cc {
 			if(!isComplexType(base.type) || base.isVar())
 				return diag.fail("'__real__'/'__imag__' require a complex lvalue");
 			CType re = complexElem(base.type);
-			out.kind = LValue::Kind::Addr;
 			out.addr = base.addr;
 			if(e->unary.op == ExprOp::Imag)
 				out.addr = offsetPtr(fn, base.addr, byteSize(re));
@@ -296,7 +291,6 @@ namespace rat::cc {
 			Value v = emitExpr(fn, e);
 			if(!v.node)
 				return false;
-			out.kind = LValue::Kind::Addr;
 			out.addr = v.node;
 			out.type = st;
 			return true;
@@ -365,7 +359,8 @@ namespace rat::cc {
 		for(U32 i = 0; i < size;) {
 			U32 w = detail::alignedChunkWidth(i, size);
 			Type* ty = mod.getInt(w * 8);
-			fn.store(offsetPtr(fn, dst, i), fn.load(ty, offsetPtr(fn, src, i)));
+			Node* chunk = src ? fn.load(ty, offsetPtr(fn, src, i)) : fn.constInt(ty, 0);
+			fn.store(offsetPtr(fn, dst, i), chunk);
 			i += w;
 		}
 	}

@@ -215,7 +215,7 @@ namespace rat::cc {
 		Node* fromBool(Function& fn, Node* boolean);
 		Node* offsetPtr(Function& fn, Node* base, U64 byteOff);
 		Node* elemStride(Function& fn, CType ptrType);
-		void emitMemCopy(Function& fn, Node* dst, Node* src, U32 size);
+		void emitMemCopy(Function& fn, Node* dst, Node* src, U32 size); // a null src zeroes dst
 
 		// lvalues
 		B32 emitLValue(Function& fn, const Expr* e, LValue& out);
@@ -237,7 +237,6 @@ namespace rat::cc {
 		Failed failArrayUnknownSize(const String& name) {
 			return diag.fail("array '" + name + "' has unknown size");
 		}
-		Failed failTooManyInits() { return diag.fail("too many initializers for the array"); }
 		Failed failNonConstInit() {
 			return diag.fail("initializer element is not a constant expression");
 		}
@@ -260,7 +259,6 @@ namespace rat::cc {
 		B32 emitCaseTable(Function& fn, const CaseSet& cs);
 		void emitCaseTree(Function& fn, const CaseSet& cs, U32 lo, U32 hi);
 		B32 emitReturn(Function& fn, const Expr* value);
-		B32 emitLabel(Function& fn, const Stmt* stmt);
 		B32 enterLabel(Function& fn, const Stmt* stmt);
 		B32 emitGoto(Function& fn, const Stmt* stmt);
 		B32 emitAsm(Function& fn, const Stmt* stmt);
@@ -289,7 +287,6 @@ namespace rat::cc {
 		B32 declareStatic(Function& fn, const Declarator& d);
 		B32 declareExtern(Function& fn, const Declarator& d);
 		B32 emitDecls(Function& fn, const Stmt* stmt, B32 live);
-		void zeroSlot(Function& fn, Node* slot, U32 size);
 
 		// expressions
 		Value emitExpr(Function& fn, const Expr* expr);

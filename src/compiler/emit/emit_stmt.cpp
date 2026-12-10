@@ -408,7 +408,7 @@ namespace rat::cc {
 		case StmtKind::Empty:
 			return true;
 		case StmtKind::Label:
-			return emitLabel(fn, s);
+			return enterLabel(fn, s) && emitStmt(fn, s->thenBody);
 		case StmtKind::Goto:
 			return emitGoto(fn, s);
 		case StmtKind::Asm:
@@ -448,12 +448,6 @@ namespace rat::cc {
 		else
 			fn.ret(fn.constInt(irType(func.returnType), 0));
 		return true;
-	}
-
-	B32 Emitter::emitLabel(Function& fn, const Stmt* s) {
-		if(!enterLabel(fn, s))
-			return false;
-		return emitStmt(fn, s->thenBody);
 	}
 
 	B32 Emitter::enterLabel(Function& fn, const Stmt* s) {
