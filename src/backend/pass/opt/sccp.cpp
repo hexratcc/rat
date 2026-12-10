@@ -152,20 +152,10 @@ namespace rat {
 		Type* dty = n->getType();
 		if(isConvertOpcode(op) && lty == dty)
 			return Lattice::constant(a.value);
-		if(!lty->isInt())
+		I64 out;
+		if(!lty->isInt() || !dty->isInt() || !evalConst(op, lty, dty, a.value, b.value, out))
 			return Lattice::bottom();
-		U32 w = lty->getIntWidth();
-		I64 out = 0;
-		B32 folded = false;
-		if(isBinaryOpcode(op))
-			folded = evalBinaryConst(op, w, a.value, b.value, out);
-		else if(isUnaryOpcode(op))
-			folded = evalUnaryConst(op, w, a.value, out);
-		else if(isCompareOpcode(op))
-			folded = evalCompareConst(op, w, a.value, b.value, out);
-		else if(isConvertOpcode(op))
-			folded = dty->isInt() && evalConvertConst(op, w, dty->getIntWidth(), a.value, out);
-		return folded ? Lattice::constant(out) : Lattice::bottom();
+		return Lattice::constant(out);
 	}
 
 	void SCCPPass::solve(Function& fn) {

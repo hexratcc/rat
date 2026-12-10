@@ -21,10 +21,8 @@ namespace rat {
 
 	Node* constant(Function& fn, Type* type, I64 value);
 
-	B32 evalBinaryConst(Opcode op, U32 w, I64 a, I64 b, I64& out);
-	B32 evalUnaryConst(Opcode op, U32 w, I64 x, I64& out);
-	B32 evalCompareConst(Opcode op, U32 w, I64 a, I64 b, I64& out);
-	B32 evalConvertConst(Opcode op, U32 srcW, U32 dstW, I64 x, I64& out);
+	// op of constants a and b of type from, as a value of type to, false when it does not fold
+	B32 evalConst(Opcode op, const Type* from, const Type* to, I64 a, I64 b, I64& out);
 
 	namespace detail {
 		U64 maskW(I64 v, U32 w);					// zero-extend low w bits

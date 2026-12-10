@@ -154,7 +154,6 @@ namespace rat {
 				continue;
 			}
 			Type* ty = p->getType();
-			U32 w = ty->getIntWidth();
 			Node* init = p->getValue(1 - recIdx);
 			RegionNode* region = p->getRegion();
 
@@ -166,7 +165,7 @@ namespace rat {
 				Opcode op = mul->getOpcode();
 				I64 k = detail::affineScale(mul, p)->getValue();
 				I64 scaledStep;
-				if(!evalBinaryConst(op, w, step, k, scaledStep))
+				if(!evalConst(op, ty, ty, step, k, scaledStep))
 					continue;
 				Node* scaledInit = fn.binary(op, init, constant(fn, ty, k));
 				Node* q = fn.make(Opcode::Phi, ty, {region, scaledInit, scaledInit});

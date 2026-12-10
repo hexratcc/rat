@@ -64,7 +64,10 @@ namespace rat {
 		return fn.constInt(type, detail::normalizeConst(value, type->getIntWidth()));
 	}
 
-	B32 evalBinaryConst(Opcode op, U32 w, I64 a, I64 b, I64& out) {
+	B32 evalConst(Opcode op, const Type* from, const Type* to, I64 a, I64 b, I64& out) {
+		U32 w = from->getIntWidth();
+		U64 ua = detail::maskW(a, w), ub = detail::maskW(b, w);
+		I64 sa = signExtend(a, w), sb = signExtend(b, w);
 		I64 r;
 		switch(op) {
 		case Opcode::Add:
@@ -93,15 +96,14 @@ namespace rat {
 			if(op == Opcode::Shl)
 				r = (I64)((U64)a << b);
 			else if(op == Opcode::LShr)
-				r = (I64)(detail::maskW(a, w) >> b);
+				r = (I64)(ua >> b);
 			else
-				r = signExtend(a, w) >> b;
+				r = sa >> b;
 			break;
 		case Opcode::Rotl:
 		case Opcode::Rotr: {
 			if(b < 0)
 				return false;
-			U64 ua = detail::maskW(a, w);
 			U32 c = (U32)((U64)b & (w - 1));
 			if(op == Opcode::Rotr)
 				c = c ? w - c : 0;
@@ -109,104 +111,74 @@ namespace rat {
 			break;
 		}
 		case Opcode::SDiv:
-		case Opcode::SRem: {
-			I64 sa = signExtend(a, w), sb = signExtend(b, w);
+		case Opcode::SRem:
 			if(sb == 0 || (sa == INT64_MIN && sb == -1)) // div by 0 or INT_MIN-1
 				return false;
 			r = op == Opcode::SDiv ? sa / sb : sa % sb;
 			break;
-		}
 		case Opcode::UDiv:
-		case Opcode::URem: {
-			U64 ua = detail::maskW(a, w), ub = detail::maskW(b, w);
+		case Opcode::URem:
 			if(ub == 0)
 				return false;
 			r = (I64)(op == Opcode::UDiv ? ua / ub : ua % ub);
 			break;
-		}
-		default:
-			return false;
-		}
-		out = detail::normalizeConst(r, w);
-		return true;
-	}
-
-	B32 evalUnaryConst(Opcode op, U32 w, I64 x, I64& out) {
-		U64 v = detail::maskW(x, w);
-		U32 n = 0;
-		switch(op) {
 		case Opcode::Neg:
+			r = -a;
+			break;
 		case Opcode::Not:
-			out = detail::normalizeConst(op == Opcode::Neg ? -x : ~x, w);
-			return true;
+			r = ~a;
+			break;
 		case Opcode::Clz:
 		case Opcode::Ctz:
 			// undefined at zero
-			if(v == 0)
+			if(ua == 0)
 				return false;
 			if(op == Opcode::Clz)
-				out = countLeadingZeros64(v) - (64 - (I64)w);
+				out = countLeadingZeros64(ua) - (64 - (I64)w);
 			else
-				out = countTrailingZeros64(v);
+				out = countTrailingZeros64(ua);
 			return true;
 		case Opcode::Popcnt:
-			for(; v != 0; v &= v - 1)
-				++n;
-			out = (I64)n;
+			for(out = 0; ua != 0; ua &= ua - 1)
+				++out;
 			return true;
-		case Opcode::Bswap: {
-			U64 r = 0;
-			for(n = 0; n < w; n += 8)
-				r = (r << 8) | ((v >> n) & 0xff);
-			out = detail::normalizeConst((I64)r, w);
-			return true;
-		}
-		default:
-			return false;
-		}
-	}
-
-	B32 evalCompareConst(Opcode op, U32 w, I64 a, I64 b, I64& out) {
-		U64 ua = detail::maskW(a, w), ub = detail::maskW(b, w);
-		I64 sa = signExtend(a, w), sb = signExtend(b, w);
-		switch(op) {
+		case Opcode::Bswap:
+			r = 0;
+			for(U32 n = 0; n < w; n += 8)
+				r = (I64)(((U64)r << 8) | ((ua >> n) & 0xff));
+			break;
 		case Opcode::Eq:
-			out = ua == ub;
-			return true;
+			r = ua == ub;
+			break;
 		case Opcode::Ne:
-			out = ua != ub;
-			return true;
+			r = ua != ub;
+			break;
 		case Opcode::Slt:
-			out = sa < sb;
-			return true;
+			r = sa < sb;
+			break;
 		case Opcode::Sle:
-			out = sa <= sb;
-			return true;
+			r = sa <= sb;
+			break;
 		case Opcode::Ult:
-			out = ua < ub;
-			return true;
+			r = ua < ub;
+			break;
 		case Opcode::Ule:
-			out = ua <= ub;
-			return true;
-		default:
-			return false;
-		}
-	}
-
-	B32 evalConvertConst(Opcode op, U32 srcW, U32 dstW, I64 x, I64& out) {
-		switch(op) {
+			r = ua <= ub;
+			break;
 		case Opcode::Trunc:
-			out = detail::normalizeConst(x, dstW);
-			return true;
+			r = a;
+			break;
 		case Opcode::SExt:
-			out = detail::normalizeConst(signExtend(x, srcW), dstW);
-			return true;
+			r = sa;
+			break;
 		case Opcode::ZExt:
-			out = detail::normalizeConst((I64)detail::maskW(x, srcW), dstW);
-			return true;
+			r = (I64)ua;
+			break;
 		default:
 			return false;
 		}
+		out = detail::normalizeConst(r, to->getIntWidth());
+		return true;
 	}
 
 	namespace detail {
@@ -526,7 +498,7 @@ namespace rat {
 			ConstantNode* cr = dyn_cast<ConstantNode>(rhs);
 			if(cl && cr) {
 				I64 res;
-				if(!evalBinaryConst(op, w, cl->getValue(), cr->getValue(), res))
+				if(!evalConst(op, ty, ty, cl->getValue(), cr->getValue(), res))
 					return nullptr;
 				return constant(fn, ty, res);
 			}
@@ -553,7 +525,7 @@ namespace rat {
 			if(!c || !ty->isInt())
 				return nullptr;
 			I64 r;
-			if(!evalUnaryConst(op, ty->getIntWidth(), c->getValue(), r))
+			if(!evalConst(op, ty, ty, c->getValue(), 0, r))
 				return nullptr;
 			return constant(fn, ty, r);
 		}
@@ -561,14 +533,13 @@ namespace rat {
 		Node* foldCompare(Function& fn, Opcode op, Node* lhs, Node* rhs) {
 			if(!lhs->getType()->isInt())
 				return nullptr;
-			U32 w = lhs->getType()->getIntWidth();
 			ConstantNode* cl = dyn_cast<ConstantNode>(lhs);
 			ConstantNode* cr = dyn_cast<ConstantNode>(rhs);
 			if((cl && cr) || lhs == rhs) { // x op x folds like 0 op 0
 				I64 a = cl ? cl->getValue() : 0;
 				I64 b = cr ? cr->getValue() : 0;
 				I64 res;
-				if(!evalCompareConst(op, w, a, b, res))
+				if(!evalConst(op, lhs->getType(), fn.boolTy(), a, b, res))
 					return nullptr;
 				return fn.constBool(res != 0);
 			}
@@ -603,10 +574,8 @@ namespace rat {
 			ConstantNode* c = dyn_cast<ConstantNode>(operand);
 			if(!c || !operand->getType()->isInt() || !destType->isInt())
 				return nullptr;
-			U32 srcW = operand->getType()->getIntWidth();
-			U32 dstW = destType->getIntWidth();
 			I64 r;
-			if(!evalConvertConst(op, srcW, dstW, c->getValue(), r))
+			if(!evalConst(op, operand->getType(), destType, c->getValue(), 0, r))
 				return nullptr;
 			return constant(fn, destType, r);
 		}
