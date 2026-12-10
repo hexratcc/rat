@@ -9,12 +9,13 @@ namespace rat {
 		fn(&fn),
 		loc(fn.curLoc),
 		imm(imm) {
-		id = fn.allocateId();
+		fn.touch();
+		id = fn.nextId++;
 		inputCount = inputs.size();
 		if(inputCount) {
 			inputCap = inputCount;
-			this->inputs = fn.allocEdges(inputCap);
-			inputPos = fn.allocSlots(inputCap);
+			this->inputs = fn.arena.makeArray<Node*>(inputCap);
+			inputPos = fn.arena.makeArray<U32>(inputCap);
 			std::memcpy(this->inputs, inputs.begin(), sizeof(Node*) * inputCount);
 			for(U32 i = 0; i < inputCount; ++i)
 				if(Node* in = this->inputs[i])
@@ -27,8 +28,8 @@ namespace rat {
 	void Node::addUser(Node* user, U32 slot) {
 		if(userCount == userCap) {
 			U32 cap = userCap ? userCap * 2 : 4;
-			Node** grown = fn->allocEdges(cap);
-			U32* grownSlots = fn->allocSlots(cap);
+			Node** grown = fn->arena.makeArray<Node*>(cap);
+			U32* grownSlots = fn->arena.makeArray<U32>(cap);
 			if(userCount) {
 				std::memcpy(grown, users, sizeof(Node*) * userCount);
 				std::memcpy(grownSlots, userSlots, sizeof(U32) * userCount);
@@ -46,8 +47,8 @@ namespace rat {
 		if(needed <= inputCap)
 			return;
 		U32 cap = std::max(inputCap ? inputCap * 2 : 4, needed);
-		Node** grown = fn->allocEdges(cap);
-		U32* grownPos = fn->allocSlots(cap);
+		Node** grown = fn->arena.makeArray<Node*>(cap);
+		U32* grownPos = fn->arena.makeArray<U32>(cap);
 		if(inputCount) {
 			std::memcpy(grown, inputs, sizeof(Node*) * inputCount);
 			std::memcpy(grownPos, inputPos, sizeof(U32) * inputCount);
@@ -168,7 +169,7 @@ namespace rat {
 			flags &= (U8) ~(U8)flag;
 	}
 
-	void Node::setLabel(const C8* l) { label = fn->internString(l, l ? std::strlen(l) : 0); }
+	void Node::setLabel(const C8* l) { label = fn->arena.internString(l, l ? std::strlen(l) : 0); }
 
 	void Node::setAllocType(Type* type) { allocType = type; }
 

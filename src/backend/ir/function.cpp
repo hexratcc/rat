@@ -226,20 +226,13 @@ namespace rat {
 			to->region->addInput(exit);
 	}
 
-	void Function::activateOnSeal(Block* block) {
-		if(block->ctrl)
-			return; // loop headers and the entry are already active
-		if(block->preds.size() >= 2) {
+	void Function::seal(Block* block) {
+		if(!block->ctrl && block->preds.size() == 1)
+			block->ctrl = block->preds[0];
+		if(!block->ctrl && block->preds.size() >= 2) {
 			block->region = cast<RegionNode>(make(Opcode::Region, ctrlTy(), block->preds));
 			block->ctrl = block->region;
-		} else if(block->preds.size() == 1) {
-			block->ctrl = block->preds[0]; // single predecessor needs no region
 		}
-		// zero predecessors leave an unreachable block inactive
-	}
-
-	void Function::seal(Block* block) {
-		activateOnSeal(block);
 		for(auto& [var, phi] : block->incompletePhis)
 			addPhiOperands(var, phi, block);
 		block->incompletePhis.clear();
@@ -271,17 +264,12 @@ namespace rat {
 	}
 
 	void Function::jumpif(Node* cond, Block* target) {
-		Node* elseP = nullptr;
+		Block* fall = createBlock("ft"); // the false path falls through into it
 		if(cur->ctrl) {
 			Node* branch = make(Opcode::If, mod->getTuple({ctrlTy(), ctrlTy()}), {control(), cond});
-			Node* thenP = proj(branch, IfNode::thenProjIndex(), ctrlTy(), "then");
-			elseP = proj(branch, IfNode::elseProjIndex(), ctrlTy(), "else");
-			addEdge(thenP, target);
+			addEdge(proj(branch, IfNode::thenProjIndex(), ctrlTy(), "then"), target);
+			addEdge(proj(branch, IfNode::elseProjIndex(), ctrlTy(), "else"), fall);
 		}
-		// the false path falls through into a fresh continuation block
-		Block* fall = createBlock("ft");
-		if(elseP)
-			addEdge(elseP, fall);
 		cur->finished = true;
 		enterBlock(fall);
 	}
@@ -520,10 +508,5 @@ namespace rat {
 		auto it = std::find(nodes.begin(), nodes.end(), n);
 		if(it != nodes.end())
 			nodes.erase(it);
-	}
-
-	U32 Function::allocateId() {
-		touch();
-		return nextId++;
 	}
 } // namespace rat
