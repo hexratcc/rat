@@ -74,7 +74,7 @@ namespace rat {
 		};
 	public:
 		U32 runOnFunction(Function& fn, const TargetInfo& target) override;
-		static U64 pairKey(U32 high, I64 low);
+		static U64 pairKey(U32 high, I64 low) { return (U64)high << 32 | (U32)low; }
 		static I64 blockEnd(I64 from, I64 end);
 		static Access accessOf(AddrCache& addrs, U32 ptrBytes, Node* n);
 		static B32 hasInnerReader(const Chain& chain);

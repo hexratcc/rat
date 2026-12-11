@@ -38,14 +38,14 @@ namespace rat {
 
 		const String& sym() const { return *name; }
 
-		static MachineOperand vr(VReg v, U32 w = 8);
-		static MachineOperand fixed(PhysReg p, U32 w = 8);
-		static MachineOperand immVal(I64 v, U32 w = 8);
-		static MachineOperand frameSlot(I32 s, U32 w = 8);
+		static MachineOperand vr(VReg v, U32 w = 8) { return make(Kind::VReg, w, v); }
+		static MachineOperand fixed(PhysReg p, U32 w = 8) { return make(Kind::Phys, w, p); }
+		static MachineOperand immVal(I64 v, U32 w = 8) { return make(Kind::Imm, w, 0, v); }
+		static MachineOperand frameSlot(I32 s, U32 w = 8) { return make(Kind::FrameSlot, w, (U32)s); }
 		static MachineOperand symbol(const String& s);
-		static MachineOperand blockRef(I32 b);
-		static MachineOperand none(U32 w = 8);
-		static MachineOperand make(Kind k, U32 w, U32 v, I64 imm = 0);
+		static MachineOperand blockRef(I32 b) { return make(Kind::Block, 8, (U32)b); }
+		static MachineOperand none(U32 w = 8) { return make(Kind::None, w, 0); }
+		static MachineOperand make(Kind k, U32 w, U32 v, I64 imm = 0) { return {k, (U8)w, {v}, {imm}}; }
 
 		B32 isVReg() const { return kind == Kind::VReg; }
 		B32 isPhys() const { return kind == Kind::Phys; }
@@ -87,7 +87,8 @@ namespace rat {
 		List<MachineInstr> insts;
 		U32 dbgEnd = 0; // DbgRec chain applied past the last instr
 
-		U32& dbgBefore(U32 k); // the chain applied before instr k, dbgEnd past the last
+		// the chain applied before instr k, dbgEnd past the last
+		U32& dbgBefore(U32 k) { return k < insts.size() ? insts[k].dbg : dbgEnd; }
 	};
 
 	struct MachineFuncAux {

@@ -49,7 +49,7 @@ namespace rat {
 		static B32 isAnySlotLoad(const MachineInstr& in);
 
 		// value-numbering phase
-		U32 regValue(PhysReg p) const;
+		U32 regValue(PhysReg p) const { return p < X86Target::kRegEnd ? reg[p] : 0; }
 		void setReg(PhysReg p, U32 v);
 		U32 slotValue(I32 s, U32 width) const;
 		void setSlot(I32 s, U32 width, U32 v);

@@ -43,7 +43,7 @@ namespace rat {
 			VarLoc loc; // reg is a PhysReg
 			U32 start;
 
-			B32 operator<(U32 other) const;
+			B32 operator<(U32 other) const { return inst < other; }
 		};
 		// the open ranges at one point, and the slots a dropped dead store left stale
 		struct VarState {
@@ -63,9 +63,9 @@ namespace rat {
 		void patchJumps();
 		void encodeFunction(const MachineFunc& f, x86::Asm& asm_);
 
-		static x86::Reg toGp(PhysReg p);
-		static x86::Reg gpOf(const MachineOperand& o);
-		static U32 xmmOf(const MachineOperand& o);
+		static x86::Reg toGp(PhysReg p) { return (x86::Reg)(p - X86Target::kGpBase); }
+		static x86::Reg gpOf(const MachineOperand& o) { return toGp(o.phys); }
+		static U32 xmmOf(const MachineOperand& o) { return o.phys - X86Target::kXmmBase; }
 		static x86::Operand regOperand(const MachineOperand& o, U32 gpWidth);
 		// [rbp + slot] for a frame slot use0, else see X86LowerPass::sibBits
 		static x86::Mem memOf(const MachineInstr& in, U32 indexUse);

@@ -34,8 +34,6 @@ namespace rat {
 		return false;
 	}
 
-	B32 X86EncodePass::OpenVarRange::operator<(U32 other) const { return inst < other; }
-
 	void X86EncodePass::closeRange(const OpenVarRange& open, U32 end) {
 		if(end == kNoPc || end <= open.start)
 			return;

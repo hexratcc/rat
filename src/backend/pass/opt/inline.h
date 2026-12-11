@@ -24,7 +24,7 @@ namespace rat {
 		static constexpr U32 kMaxInlinesPerFunction = 256; // per-caller fuel
 		static constexpr U32 kCallerGrowthBudget = 768;		 // max nodes a caller may gain
 
-		void beginModule(Module& module, const CallGraph& graph) override;
+		void beginModule(Module&, const CallGraph& callGraph) override { graph = &callGraph; }
 		U32 runOnFunction(Function& caller, const TargetInfo& target) override;
 		B32 onlyReadsFunction() const override { return false; } // reads callees
 	private:

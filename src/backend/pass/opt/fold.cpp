@@ -23,9 +23,6 @@ namespace rat {
 			return c && c->getValue() == want;
 		}
 
-		B32 isZeroConst(Node* n) { return isConstWithValue(n, 0); }
-		B32 isAllOnesConst(Node* n, U32 w) { return isConstWithValue(n, normalizeConst(-1, w)); }
-
 		I32 pow2Log(Node* n, U32 w) {
 			ConstantNode* c = dyn_cast<ConstantNode>(n);
 			if(!c)

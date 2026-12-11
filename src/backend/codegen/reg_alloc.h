@@ -61,8 +61,8 @@ namespace rat {
 		PhysReg
 		spillReg(List<MachineInstr>& out, const MachineOperand& o, U32 i, U64 clobbers, B32 use);
 		PhysReg pickTemp(U32 cls, U64 hard, U64 soft);
-		const Interval& bundle(VReg v) const;
-		U64 busyAt(U32 i) const;
+		const Interval& bundle(VReg v) const { return iv[iv[v].root]; }
+		U64 busyAt(U32 i) const { return busy[2 * (U64)i] | busy[2 * (U64)i + 1]; }
 	private:
 		B32 local = false;
 		MachineFunc* fn = nullptr;

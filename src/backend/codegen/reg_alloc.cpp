@@ -46,10 +46,6 @@ namespace rat {
 		return true;
 	}
 
-	const RegAllocPass::Interval& RegAllocPass::bundle(VReg v) const { return iv[iv[v].root]; }
-
-	U64 RegAllocPass::busyAt(U32 i) const { return busy[2 * (U64)i] | busy[2 * (U64)i + 1]; }
-
 	void RegAllocPass::number() {
 		blockFirst.assign(1, 0);
 		for(const MachineBlock& blk : fn->blocks)

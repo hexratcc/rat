@@ -54,8 +54,6 @@ namespace rat::cc {
 			return true;
 		}
 
-		U32 signedWidth(CType t) { return t.bits + (t.isUnsigned() ? 1u : 0u); }
-
 		B32 exactInSigned64(Opcode op, CType a, CType b) {
 			U32 sa = signedWidth(a);
 			U32 sb = signedWidth(b);

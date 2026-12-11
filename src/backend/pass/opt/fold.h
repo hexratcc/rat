@@ -29,8 +29,8 @@ namespace rat {
 		I64 normalizeConst(I64 v, U32 w); // canonical w-bit representative
 
 		B32 isConstWithValue(Node* n, I64 want);
-		B32 isZeroConst(Node* n);
-		B32 isAllOnesConst(Node* n, U32 w);
+		inline B32 isZeroConst(Node* n) { return isConstWithValue(n, 0); }
+		inline B32 isAllOnesConst(Node* n, U32 w) { return isConstWithValue(n, normalizeConst(-1, w)); }
 		I32 pow2Log(Node* n, U32 w);
 		B32 matchVarConst(Node* n, Opcode want, Node*& base, I64& c);
 		Node* mkBin(Function& fn, Opcode op, Type* ty, Node* x, I64 c, B32 nsw = false);

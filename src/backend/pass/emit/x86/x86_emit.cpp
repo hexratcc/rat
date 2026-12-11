@@ -7,13 +7,9 @@
 namespace rat {
 	using namespace x86;
 
-	MachineOperand X86LowerPass::vr(VReg v, U32 w) { return MachineOperand::vr(v, w); }
-	MachineOperand X86LowerPass::ph(Reg r) { return MachineOperand::fixed(detail::gpPhys(r)); }
 	MachineOperand X86LowerPass::xm(U32 n, U32 w) {
 		return MachineOperand::fixed(detail::xmmPhys(n), w);
 	}
-	MachineOperand X86LowerPass::im(I64 v, U32 w) { return MachineOperand::immVal(v, w); }
-	MachineOperand X86LowerPass::sl(I32 s, U32 w) { return MachineOperand::frameSlot(s, w); }
 
 	MachineOperand X86LowerPass::addrBase(const AddrParts& a) {
 		return a.frameBase ? ph(RBP) : vr(a.base);
@@ -39,8 +35,6 @@ namespace rat {
 		return m;
 	}
 
-	void X86LowerPass::mov(MachineOperand d, MachineOperand s) { put(X86Op::Copy, {d}, {s}); }
-
 	void X86LowerPass::lea(VReg d, const AddrParts& a) {
 		put(X86Op::Lea, {vr(d)}, {addrBase(a), vr(a.index)}, a.disp, sibBits(false, a));
 	}
@@ -61,10 +55,6 @@ namespace rat {
 
 	void X86LowerPass::alu(Mn mn, VReg d, MachineOperand rhs, U32 w) {
 		put(X86Op::Alu, {vr(d, w)}, {vr(d, w), rhs}, detail::mnDesc(mn, w == 8));
-	}
-
-	void X86LowerPass::cmp(VReg lhs, MachineOperand rhs, U32 w) {
-		put(X86Op::Cmp, {}, {vr(lhs, w), rhs});
 	}
 
 	// one Instr, an imm8 >= 0 is its last operand

@@ -289,14 +289,9 @@ namespace rat {
 		return widened(gpValue(n), bits, sign);
 	}
 
-	// movsx and movzx extend from 8, 16 or 32 bits only
-	B32 X86LowerPass::fillsOperand(U32 bits) { return bits == 8 || bits == 16 || bits == 32; }
-
 	B32 X86LowerPass::signedOrder(const CompareNode* n) {
 		return n->getOpcode() == Opcode::Slt || n->getOpcode() == Opcode::Sle;
 	}
-
-	X86LowerPass::Ext X86LowerPass::extFor(B32 sign) { return sign ? Ext::Sign : Ext::Zero; }
 
 	// v of an int of bits, as a reader of its whole dword sees it
 	I64 X86LowerPass::dwordImm(I64 v, U32 bits, B32 sign) {
@@ -608,9 +603,6 @@ namespace rat {
 		else
 			vmerge(Mn::Movlhps, d, s);
 	}
-
-	// lanes 2 and 3 of d copy lanes 0 and 1, see repeatsLanes
-	void X86LowerPass::repeatLowHalf(VReg d) { vmerge(Mn::Movlhps, d, d); }
 
 	void X86LowerPass::shuffleDwords(const ShuffleNode* n, U8& sel, U8& mask, B32& inPlace) {
 		Type* vt = n->getType();

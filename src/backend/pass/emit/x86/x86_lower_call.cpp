@@ -374,10 +374,6 @@ namespace rat {
 		put(X86Op::X87LoadMem, {sl(x87SlotOf(p))}, {vr(addr)}, detail::kX87MemBits);
 	}
 
-	VReg X86LowerPass::stackParamAddr(U32 off) {
-		return frameAddr((I64)(conv->stackParamOff + (I32)off));
-	}
-
 	void X86LowerPass::emitReturn(ReturnNode* r) {
 		MachineInstr m;
 		m.op = (MachineOpcode)X86Op::Ret;

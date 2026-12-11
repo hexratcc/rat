@@ -28,7 +28,7 @@ namespace rat::cc {
 
 		B32 stemOp(const String& s, U64 pos, Opcode& op);
 		B32 parseOverflowName(const String& name, U32 longBits, OvfForm& out);
-		U32 signedWidth(CType t);
+		inline U32 signedWidth(CType t) { return t.bits + (t.isUnsigned() ? 1u : 0u); }
 		B32 exactInSigned64(Opcode op, CType a, CType b);
 		B32 exactInUnsigned64(Opcode op, CType a, CType b);
 		B32 isLabeledStmt(const Stmt* s);
@@ -132,10 +132,10 @@ namespace rat::cc {
 		// initializer sinks, the base takes every element and writes nothing, the dry runs use it
 		struct InitSink {
 			virtual ~InitSink() = default;
-			virtual B32 scalar(U32 off, CType dt, const Expr* e);
-			virtual B32 bitfield(U32 off, CType dt, U32 width, U32 bitOff, const Expr* e);
-			virtual B32 charArray(U32 base, CType elem, U32 count, const Expr* e);
-			virtual B32 structCopy(U32 off, CType ty, const Expr* e);
+			virtual B32 scalar(U32, CType, const Expr*) { return true; }
+			virtual B32 bitfield(U32, CType, U32, U32, const Expr*) { return true; }
+			virtual B32 charArray(U32, CType, U32, const Expr*) { return true; }
+			virtual B32 structCopy(U32, CType, const Expr*) { return true; }
 		};
 		struct ImageSink final : InitSink {
 			ImageSink(Emitter& e, List<U8>& image)
@@ -144,7 +144,7 @@ namespace rat::cc {
 			B32 scalar(U32 off, CType dt, const Expr* e) override;
 			B32 bitfield(U32 off, CType dt, U32 width, U32 bitOff, const Expr* e) override;
 			B32 charArray(U32 base, CType elem, U32 count, const Expr* e) override;
-			B32 structCopy(U32 off, CType ty, const Expr* e) override;
+			B32 structCopy(U32, CType, const Expr*) override { return emit.failNonConstInit(); }
 			Emitter& emit;
 			List<U8>& img;
 		};
@@ -168,9 +168,9 @@ namespace rat::cc {
 		// place in one brace list, a brace elided walk shares the cursor of the list it sits in
 		struct InitCursor {
 			explicit InitCursor(const Expr* init);
-			B32 done() const;
-			const Expr* value() const;
-			void next();
+			B32 done() const { return pos >= end; }
+			const Expr* value() const { return list->args[pos]; }
+			void next() { seek(pos + 1); }
 			void seek(U32 at);
 			const Expr* list;
 			U32 pos = 0;
@@ -191,16 +191,16 @@ namespace rat::cc {
 
 		// types and sizes
 		Type* irType(CType t);
-		Type* byteArrayType(U32 n);
+		Type* byteArrayType(U32 n) { return mod.getArray(mod.getInt(8), n); }
 		CType funcPtrType(const FunctionSignature& sig);
-		U64 byteSize(CType t) const;
-		U32 alignOf(CType t) const;
+		U64 byteSize(CType t) const { return typeSize(t, lay.ptrBytes); }
+		U32 alignOf(CType t) const { return typeAlign(t, lay.ptrBytes); }
 		Symbol lookupSymbol(const String& name);
 		void memberField(const Expr* e, CType& structType, const Field*& field);
 		B32 sizeofOperand(const Expr* operand, U64& out);
 
 		// memory and conversions
-		Node* constSize(Function& fn, U64 value);
+		Node* constSize(Function& fn, U64 value) { return fn.constInt(irType(sizeType(lay)), value); }
 		Node* allocBytes(Function& fn, U32 size, U32 align = 0);
 		Node* declSlot(Function& fn, const Declarator& d, Type* ty, U32 size);
 		Node* emitArrayByteSize(Function& fn, CType t);
@@ -212,7 +212,7 @@ namespace rat::cc {
 		Node* convert(Function& fn, Node* n, CType from, CType to);
 		Node* reduceBitfield(Function& fn, Node* n, CType t);
 		Node* toBool(Function& fn, const Value& v);
-		Node* fromBool(Function& fn, Node* boolean);
+		Node* fromBool(Function& fn, Node* boolean) { return fn.zext(boolean, i32); }
 		Node* offsetPtr(Function& fn, Node* base, U64 byteOff);
 		Node* elemStride(Function& fn, CType ptrType);
 		void emitMemCopy(Function& fn, Node* dst, Node* src, U32 size); // a null src zeroes dst
@@ -362,7 +362,7 @@ namespace rat::cc {
 		B32 emitFpClassBuiltin(Function& fn, const Expr* expr, Value& out);
 		B32 emitFrameBuiltin(Function& fn, const Expr* expr, Value& out);
 		B32 emitPrefetchBuiltin(Function& fn, const Expr* expr, Value& out);
-		Value voidValue(Function& fn);
+		Value voidValue(Function& fn) { return {fn.constInt(i32, 0), ctVoid()}; }
 		Node* vaListRef(Function& fn, const Expr* ap);
 		B32 oneArg(const Expr* e);
 		Value emitOneArg(Function& fn, const Expr* e);

@@ -15,16 +15,6 @@ namespace rat::cc {
 	: mod(module),
 		lay(layout) {}
 
-	U64 Emitter::byteSize(CType t) const { return typeSize(t, lay.ptrBytes); }
-
-	U32 Emitter::alignOf(CType t) const { return typeAlign(t, lay.ptrBytes); }
-
-	Node* Emitter::constSize(Function& fn, U64 value) {
-		return fn.constInt(irType(sizeType(lay)), value);
-	}
-
-	Type* Emitter::byteArrayType(U32 n) { return mod.getArray(mod.getInt(8), n); }
-
 	// whole eightbytes, so register halves of an aggregate can be stored and loaded
 	Node* Emitter::allocBytes(Function& fn, U32 size, U32 align) {
 		return fn.alloc(byteArrayType((U32)alignUp(size, 8)), align);
@@ -203,8 +193,6 @@ namespace rat::cc {
 			return fn.compare(Opcode::FNe, v.node, fn.constFloat(irType(v.type), 0.0));
 		return fn.ne(v.node, fn.constInt(irType(v.type), 0));
 	}
-
-	Node* Emitter::fromBool(Function& fn, Node* boolean) { return fn.zext(boolean, i32); }
 
 	B32 Emitter::emitMemberLValue(Function& fn, const Expr* e, LValue& out) {
 		Node* baseAddr;

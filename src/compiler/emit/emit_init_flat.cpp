@@ -154,13 +154,6 @@ namespace rat::cc {
 		return true;
 	}
 
-	B32 Emitter::ImageSink::structCopy(U32, CType, const Expr*) { return emit.failNonConstInit(); }
-
-	B32 Emitter::InitSink::scalar(U32, CType, const Expr*) { return true; }
-	B32 Emitter::InitSink::bitfield(U32, CType, U32, U32, const Expr*) { return true; }
-	B32 Emitter::InitSink::charArray(U32, CType, U32, const Expr*) { return true; }
-	B32 Emitter::InitSink::structCopy(U32, CType, const Expr*) { return true; }
-
 	// flexible array member length, from a dry run of the real walk
 	U32 Emitter::flexElemCount(const StructType* st, const Expr* init) {
 		if(!init)

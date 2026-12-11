@@ -47,17 +47,17 @@ namespace rat {
 		// blockOf for the given loads only, dominators and loop depth
 		Schedule(const Function& fn, const List<LoadNode*>& loads);
 
-		I32 numBlocks() const;
-		const Block& block(I32 b) const;
-		const List<I32>& rpo() const;
+		I32 numBlocks() const { return (I32)blocks.size(); }
+		const Block& block(I32 b) const { return blocks[b]; }
+		const List<I32>& rpo() const { return rpoOrder; }
 		NodeSpan phis(I32 b) const;
 		NodeSpan nodes(I32 b) const;
-		const List<Node*>& allocNodes() const;
+		const List<Node*>& allocNodes() const { return allocs; }
 
-		I32 blockOf(const Node* n) const;
+		I32 blockOf(const Node* n) const { return n ? nodeBlock[n->getId()] : -1; }
 		I32 anchorBlock(const Node* ctrl) const;
 
-		U32 predCount(I32 b) const;
+		U32 predCount(I32 b) const { return (U32)(predStart[b + 1] - predStart[b]); }
 		B32 dominates(I32 a, I32 b) const;
 
 		static B32 isFloating(const Node* n);
@@ -70,7 +70,7 @@ namespace rat {
 			I32 gotoIdx = -1;
 		};
 
-		I32 blockOfHead(const Node* head) const;
+		I32 blockOfHead(const Node* head) const { return head ? headIndex[head->getId()] : -1; }
 		I32 headBlock(const Node* head) const;
 
 		void buildBlocks();
@@ -101,7 +101,7 @@ namespace rat {
 
 		I32 useBlock(Node* u, Node* n) const;
 		I32 hoistTarget(const Node* n, I32 late, I32 early) const;
-		I32 homeBlock(Node* n) const;
+		I32 homeBlock(Node* n) const { return ctrlBlock(n->getControlInput()); }
 		B32 loadsGlobal(const Node* n) const;
 		B32 isGuarded(const Node* n) const;
 
@@ -126,7 +126,7 @@ namespace rat {
 			List<I32> need;
 			List<Pair<I32, U32>> needStack;
 
-			I32 local(const Node* n) const;
+			I32 local(const Node* n) const { return n ? localOf[n->getId()] : -1; }
 			B32 writtenHere(const Node* m) const;
 			void addEdge(Node* before, Node* after);
 			void push(I32 i);

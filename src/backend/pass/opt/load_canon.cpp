@@ -12,8 +12,6 @@ namespace rat {
 		chains(collectChains(fn)),
 		addrs(AliasAnalysis::restrictFacts(fn), fn.idBound()) {}
 
-	U64 LoadCanonPass::pairKey(U32 high, I64 low) { return (U64)high << 32 | (U32)low; }
-
 	// the end of the 16-byte block at from, or end when it comes first
 	I64 LoadCanonPass::blockEnd(I64 from, I64 end) {
 		return std::min(end, (from | (I64)(kVecBytes - 1)) + 1);

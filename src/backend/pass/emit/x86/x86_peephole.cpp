@@ -18,8 +18,6 @@ namespace rat {
 		return in.defs[0].isPhys() && in.uses[0].isFrameSlot();
 	}
 
-	U32 X86PeepholePass::regValue(PhysReg p) const { return p < X86Target::kRegEnd ? reg[p] : 0; }
-
 	void X86PeepholePass::setReg(PhysReg p, U32 v) {
 		if(p < X86Target::kRegEnd)
 			reg[p] = v;

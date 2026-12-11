@@ -33,9 +33,9 @@ namespace rat {
 			Kind kind = Kind::Top;
 			I64 value = 0;
 
-			static Lattice top();
-			static Lattice bottom();
-			static Lattice constant(I64 v);
+			static Lattice top() { return {Kind::Top, 0}; }
+			static Lattice bottom() { return {Kind::Bottom, 0}; }
+			static Lattice constant(I64 v) { return {Kind::Constant, v}; }
 
 			B32 operator==(const Lattice& o) const;
 		};

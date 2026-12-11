@@ -31,8 +31,8 @@ namespace rat {
 		constexpr U32 kRestrictTag = 2; // parameter index, one object for all its projections
 		constexpr U32 kGlobalTag = 3;		// global symbol, one object for all its Global nodes
 		// sum and product modulo 2^64, as pointer arithmetic wraps
-		I64 wrapAdd(I64 a, I64 b);
-		I64 wrapMul(I64 a, I64 b);
+		inline I64 wrapAdd(I64 a, I64 b) { return (I64)((U64)a + (U64)b); }
+		inline I64 wrapMul(I64 a, I64 b) { return (I64)((U64)a * (U64)b); }
 		void refineTerm(const Node* n, I64 scale, B32 narrow, I64& constant, Terms& terms, U32 depth);
 		void mergeTerms(Terms& terms);
 	} // namespace detail
@@ -53,7 +53,6 @@ namespace rat {
 		Map<String, U32> symbols;									// global symbol -> number
 	};
 
-	B32 disjointBases(const Addr& a, const Addr& b);
 	B32 disjoint(const Addr& a, U32 sizeA, const Addr& b, U32 sizeB);
 } // namespace rat
 

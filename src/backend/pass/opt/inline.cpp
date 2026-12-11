@@ -238,8 +238,6 @@ namespace rat {
 		return true;
 	}
 
-	void InlinePass::beginModule(Module&, const CallGraph& g) { graph = &g; }
-
 	U32 InlinePass::runOnFunction(Function& caller, const TargetInfo&) {
 		U32 limit = caller.size() + kCallerGrowthBudget;
 		worklist.clear();

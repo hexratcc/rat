@@ -83,7 +83,7 @@ namespace rat::cc {
 	// moves diag aside for a dry run and puts it back when it ends
 	struct DryRunDiag {
 		explicit DryRunDiag(Diagnostics& current);
-		~DryRunDiag();
+		~DryRunDiag() { diag = std::move(saved); }
 
 		Diagnostics& diag;
 		Diagnostics saved;
@@ -134,7 +134,7 @@ namespace rat::cc {
 	};
 
 	struct GlobalData {
-		String nextName(const C8* prefix);
+		String nextName(const C8* prefix) { return prefix + std::to_string(nameCounter++); }
 		void setReloc(U32 off, const String& sym, I64 add);
 
 		List<Reloc> relocs;

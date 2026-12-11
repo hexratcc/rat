@@ -13,8 +13,9 @@ namespace rat {
 	struct CallGraph {
 		void build(Module& m);
 		Function* lookup(const String& name) const; // a function of the module, or null
-		B32 isCyclic(const Function* fn) const;			// on a call cycle (or calls itself)
-		const List<Function*>& bottomUp() const;		// every function, callees first
+		// on a call cycle (or calls itself)
+		B32 isCyclic(const Function* fn) const { return cyclic.count(fn) != 0; }
+		const List<Function*>& bottomUp() const { return order; } // every function, callees first
 	private:
 		void findComponents();
 		void popComponent(U32 v);

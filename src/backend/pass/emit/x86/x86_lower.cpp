@@ -72,21 +72,6 @@ namespace rat {
 		return l->getUsers().size() == 1 && gpSignOp(l->getUsers()[0]);
 	}
 
-	// a vector moves and spills as the whole xmm, so the repeated lanes of a <2 x f32> survive a reload
-	U32 X86LowerPass::regWidth(const Type* t) { return t && t->isVec() ? 16 : opWidth(t); }
-
-	B32 X86LowerPass::isX87Ty(const Type* t) {
-		return t && t->isFloat() && t->getFloatWidth() == 128;
-	}
-	B32 X86LowerPass::isSseTy(const Type* t) {
-		return t && (t->isVec() || (t->isFloat() && !isX87Ty(t)));
-	}
-
-	U32 X86LowerPass::intBits(const Type* t) { return t && t->isInt() ? t->getIntWidth() : 64; }
-
-	// operand width of shifts, neg and narrow compares, the bits above an int's width are undefined
-	U32 X86LowerPass::gpWidth(const Type* t) { return intBits(t) > 32 ? 8 : 4; }
-
 	B32 X86LowerPass::immOf(Node* n, I64& out) {
 		ConstantNode* c = dyn_cast<ConstantNode>(n);
 		if(!c || !n->getType()->isInt())
@@ -168,8 +153,6 @@ namespace rat {
 		return isSseTy(t) ? kFp : kGp;
 	}
 
-	VReg X86LowerPass::fresh(U32 cls) { return out->newVReg(cls); }
-
 	I32 X86LowerPass::x87SlotOf(const Node* n) {
 		I32& s = x87Slot[n->getId()];
 		if(s == detail::kNoSlot)
@@ -202,8 +185,6 @@ namespace rat {
 			return frameAddr(fl->allocOff[n->getId()]);
 		return vregFor(n);
 	}
-
-	VReg X86LowerPass::classValue(Node* n, U32 cls) { return cls == kFp ? sseValue(n) : gpValue(n); }
 
 	VReg X86LowerPass::sseValue(Node* n) {
 		ConstantNode* c = dyn_cast<ConstantNode>(n);

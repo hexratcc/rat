@@ -61,8 +61,6 @@ namespace rat::cc {
 		return String();
 	}
 
-	Emitter::Value Emitter::voidValue(Function& fn) { return {fn.constInt(i32, 0), ctVoid()}; }
-
 	Node* Emitter::vaListRef(Function& fn, const Expr* ap) {
 		if(!lay.win64VaList)
 			return emitExpr(fn, ap).node;

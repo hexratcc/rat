@@ -27,10 +27,6 @@ namespace rat {
 		return it == byName.end() ? nullptr : it->second;
 	}
 
-	B32 CallGraph::isCyclic(const Function* fn) const { return cyclic.count(fn) != 0; }
-
-	const List<Function*>& CallGraph::bottomUp() const { return order; }
-
 	void CallGraph::popComponent(U32 v) {
 		U32 first = (U32)stack.size() - 1;
 		while(stack[first] != v)

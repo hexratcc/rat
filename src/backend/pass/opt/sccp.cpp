@@ -5,10 +5,6 @@
 #include "pass/opt/fold.h"
 
 namespace rat {
-	SCCPPass::Lattice SCCPPass::Lattice::top() { return {Kind::Top, 0}; }
-	SCCPPass::Lattice SCCPPass::Lattice::bottom() { return {Kind::Bottom, 0}; }
-	SCCPPass::Lattice SCCPPass::Lattice::constant(I64 v) { return {Kind::Constant, v}; }
-
 	B32 SCCPPass::Lattice::operator==(const Lattice& o) const {
 		return kind == o.kind && (kind != Kind::Constant || value == o.value);
 	}

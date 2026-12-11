@@ -7,9 +7,6 @@
 
 namespace rat {
 	namespace detail {
-		I64 wrapAdd(I64 a, I64 b) { return (I64)((U64)a + (U64)b); }
-		I64 wrapMul(I64 a, I64 b) { return (I64)((U64)a * (U64)b); }
-
 		// add scale * n to constant and terms. With narrow n is an i32 under a sext, so only an nsw op
 		// splits, an add or sub splits off only a constant and a shift stays below 31
 		void refineTerm(const Node* n, I64 scale, B32 narrow, I64& constant, Terms& terms, U32 depth) {
@@ -134,17 +131,13 @@ namespace rat {
 		return a;
 	}
 
-	B32 disjointBases(const Addr& a, const Addr& b) {
+	B32 disjoint(const Addr& a, U32 sizeA, const Addr& b, U32 sizeB) {
+		if(a.group == b.group)
+			return a.group && (a.offset + (I64)sizeA <= b.offset || b.offset + (I64)sizeB <= a.offset);
 		if(a.object == b.object)
 			return false; // one object, or two bases without one
 		if(a.object && b.object)
 			return true;
 		return a.param && b.param; // one side has an object, and a parameter with one is restrict
-	}
-
-	B32 disjoint(const Addr& a, U32 sizeA, const Addr& b, U32 sizeB) {
-		if(a.group != b.group)
-			return disjointBases(a, b);
-		return a.group && (a.offset + (I64)sizeA <= b.offset || b.offset + (I64)sizeB <= a.offset);
 	}
 } // namespace rat

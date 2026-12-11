@@ -70,9 +70,6 @@ namespace rat::cc {
 		end(init->args.size()) {
 		seek(0);
 	}
-	B32 Emitter::InitCursor::done() const { return pos >= end; }
-	const Expr* Emitter::InitCursor::value() const { return list->args[pos]; }
-	void Emitter::InitCursor::next() { seek(pos + 1); }
 	void Emitter::InitCursor::seek(U32 at) {
 		pos = at;
 		des = nullptr;

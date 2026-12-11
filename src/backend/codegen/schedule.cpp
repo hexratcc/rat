@@ -39,10 +39,6 @@ namespace rat {
 		computeHoistBounds();
 	}
 
-	I32 Schedule::numBlocks() const { return (I32)blocks.size(); }
-	const Schedule::Block& Schedule::block(I32 b) const { return blocks[b]; }
-	const List<I32>& Schedule::rpo() const { return rpoOrder; }
-
 	Node* Schedule::requireProj(Node* n, U32 index) {
 		Node* p = n->projection(index);
 		assert(p && "expected projection is missing");
@@ -83,8 +79,6 @@ namespace rat {
 		}
 		assert(entryBlock >= 0 && "no entry block found");
 	}
-
-	I32 Schedule::blockOfHead(const Node* head) const { return head ? headIndex[head->getId()] : -1; }
 
 	I32 Schedule::headBlock(const Node* head) const {
 		I32 b = blockOfHead(head);
@@ -170,8 +164,6 @@ namespace rat {
 			t.gotoPredIdx = end.gotoIdx;
 		}
 	}
-
-	U32 Schedule::predCount(I32 b) const { return (U32)(predStart[b + 1] - predStart[b]); }
 
 	void Schedule::computeRpo() {
 		I32 count = (I32)blocks.size();
@@ -367,8 +359,6 @@ namespace rat {
 		return false;
 	}
 
-	I32 Schedule::homeBlock(Node* n) const { return ctrlBlock(n->getControlInput()); }
-
 	I32 Schedule::hoistTarget(const Node* n, I32 late, I32 early) const {
 		if(const LoadNode* l = dyn_cast<LoadNode>(n); l && l->isVolatile())
 			return late; // runs exactly where the program reads it
@@ -520,8 +510,6 @@ namespace rat {
 		return late; // -1 when no use is placed
 	}
 
-	I32 Schedule::blockOf(const Node* n) const { return n ? nodeBlock[n->getId()] : -1; }
-
 	// a head starts its block, a call or asm control proj follows its producer
 	I32 Schedule::anchorBlock(const Node* ctrl) const {
 		if(I32 b = blockOfHead(ctrl); b >= 0)
@@ -537,8 +525,6 @@ namespace rat {
 	NodeSpan Schedule::nodes(I32 b) const {
 		return NodeSpan{nodeFlat.data() + nodeStart[b], (U32)(nodeStart[b + 1] - nodeStart[b])};
 	}
-
-	const List<Node*>& Schedule::allocNodes() const { return allocs; }
 
 	B32 Schedule::emitsEarly(const Node* n) {
 		NodeSpan users = n->getUsers();
@@ -603,8 +589,6 @@ namespace rat {
 
 		B32 earlierId(const Node* a, const Node* b) { return a->getId() < b->getId(); }
 	} // namespace detail
-
-	I32 Schedule::TopoScratch::local(const Node* n) const { return n ? localOf[n->getId()] : -1; }
 
 	B32 Schedule::TopoScratch::writtenHere(const Node* m) const {
 		if(const ProjNode* p = dyn_cast<ProjNode>(m))

@@ -1,26 +1,11 @@
 #include "codegen/machine_function.h"
 
 namespace rat {
-	MachineOperand MachineOperand::make(Kind k, U32 w, U32 v, I64 imm) {
-		return {k, (U8)w, {v}, {imm}};
-	}
-
-	MachineOperand MachineOperand::vr(VReg v, U32 w) { return make(Kind::VReg, w, v); }
-	MachineOperand MachineOperand::fixed(PhysReg p, U32 w) { return make(Kind::Phys, w, p); }
-	MachineOperand MachineOperand::immVal(I64 v, U32 w) { return make(Kind::Imm, w, 0, v); }
-	MachineOperand MachineOperand::frameSlot(I32 s, U32 w) {
-		return make(Kind::FrameSlot, w, (U32)s);
-	}
-	MachineOperand MachineOperand::blockRef(I32 b) { return make(Kind::Block, 8, (U32)b); }
-	MachineOperand MachineOperand::none(U32 w) { return make(Kind::None, w, 0); }
-
 	MachineOperand MachineOperand::symbol(const String& s) {
 		MachineOperand o = make(Kind::Sym, 8, 0);
 		o.name = &s;
 		return o;
 	}
-
-	U32& MachineBlock::dbgBefore(U32 k) { return k < insts.size() ? insts[k].dbg : dbgEnd; }
 
 	void MachineFunc::reset() {
 		for(MachineBlock& b : blocks) {

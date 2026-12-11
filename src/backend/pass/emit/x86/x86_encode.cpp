@@ -12,9 +12,6 @@
 namespace rat {
 	using namespace x86;
 
-	Reg X86EncodePass::toGp(PhysReg p) { return (Reg)(p - X86Target::kGpBase); }
-	Reg X86EncodePass::gpOf(const MachineOperand& o) { return toGp(o.phys); }
-	U32 X86EncodePass::xmmOf(const MachineOperand& o) { return o.phys - X86Target::kXmmBase; }
 	Operand X86EncodePass::regOperand(const MachineOperand& o, U32 gpWidth) {
 		return X86Target::isXmm(o.phys) ? xmm(xmmOf(o)) : gp(gpOf(o), gpWidth);
 	}
