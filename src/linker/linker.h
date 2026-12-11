@@ -21,6 +21,10 @@ namespace rat {
 	};
 
 	B32 link(const LinkOptions& opt, String& err);
+
+	// the argument after flag what, dies at the end of args
+	String nextArg(const C8* tool, const List<String>& args, U64& i, const C8* what);
+	B32 parseLinkOption(const C8* tool, const List<String>& args, U64& i, LinkOptions& opt);
 } // namespace rat
 
 #endif
