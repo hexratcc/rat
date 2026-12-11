@@ -64,7 +64,7 @@ namespace rat {
 		U8 count = 0;
 		AbiClass cls[2] = {};
 
-		U32 countOf(AbiClass c) const;
+		U32 countOf(AbiClass c) const { return (U32)std::count(cls, cls + count, c); }
 	};
 
 	struct ByvalArg {
@@ -78,7 +78,7 @@ namespace rat {
 		AbiRegs ret;
 
 		std::optional<ByvalArg> byvalAt(U32 index) const;
-		B32 zeroExtAt(U32 index) const;
+		B32 zeroExtAt(U32 index) const { return index < zeroExt.size() && zeroExt[index]; }
 	};
 
 	// Call callee, Global symbol or Asm template, and the call abi
@@ -94,7 +94,7 @@ namespace rat {
 		Node& operator=(const Node&) = delete;
 
 		Opcode getOpcode() const { return op; }
-		const C8* getMnemonic() const;
+		const C8* getMnemonic() const { return getOpcodeInfo(op).mnemonic; }
 		Type* getType() const { return ty; }
 		U32 getId() const { return id; }
 
@@ -119,9 +119,9 @@ namespace rat {
 		// inputs and typically becomes dead afterwards
 		void replaceAllUsesWith(Node* value);
 
-		B32 isCFG() const;
-		B32 hasSideEffects() const;
-		B32 isCommutative() const;
+		B32 isCFG() const { return getOpcodeInfo(op).isCFG; }
+		B32 hasSideEffects() const { return getOpcodeInfo(op).hasSideEffects; }
+		B32 isCommutative() const { return getOpcodeInfo(op).isCommutative; }
 
 		// the users entry of input index points back at this node and slot
 		B32 inputEdgeIndexed(U32 index) const;
@@ -135,10 +135,10 @@ namespace rat {
 		// payload, see the views for what imm holds
 		I64 getImm() const { return imm; }
 		B32 hasFlag(NodeFlag flag) const { return flags & (U8)flag; }
-		void setFlag(NodeFlag flag, B32 on);
+		void setFlag(NodeFlag flag, B32 on) { flags = on ? flags | (U8)flag : flags & ~(U8)flag; }
 		void setLabel(const C8* label);
-		void setAllocType(Type* type);
-		void setText(const String& text);
+		void setAllocType(Type* type) { allocType = type; }
+		void setText(const String& s) { textPayload().text = s; }
 		// same kind and payload in into with null inputs, null for Start, Stop and Return
 		Node* cloneShell(Function& into) const;
 	protected:
@@ -171,8 +171,8 @@ namespace rat {
 
 	// input 0 is the control anchor, input 1 the memory state read
 	struct AnchoredNode : Node {
-		Node* getControl() const;
-		Node* getMemory() const;
+		Node* getControl() const { return getInput(0); }
+		Node* getMemory() const { return getInput(1); }
 	};
 
 	// a view with one opcode, isa<T> asks T::hasOpcode
@@ -193,39 +193,39 @@ namespace rat {
 	struct StopNode : FixedOpcodeNode<Opcode::Stop> {};
 
 	struct ReturnNode : FixedOpcodeNode<Opcode::Return, AnchoredNode> {
-		B32 hasValue() const;
-		Node* getValue() const;
+		B32 hasValue() const { return getInputCount() > 2; }
+		Node* getValue() const { return hasValue() ? getInput(2) : nullptr; }
 	};
 
 	// control merge point, one input per predecessor control edge
 	// the only place data flow can merge too, each PhiNode names its Region and carries one value per
 	// Region predecessor
 	struct RegionNode : FixedOpcodeNode<Opcode::Region> {
-		U32 getPredecessorCount() const;
-		Node* getPredecessor(U32 index) const;
+		U32 getPredecessorCount() const { return getInputCount(); }
+		Node* getPredecessor(U32 index) const { return getInput(index); }
 
-		B32 isLoopHeader() const;
+		B32 isLoopHeader() const { return hasFlag(NodeFlag::LoopHeader); }
 	};
 
 	struct IfNode : FixedOpcodeNode<Opcode::If> {
-		Node* getControl() const;
-		Node* getPredicate() const;
+		Node* getControl() const { return getInput(0); }
+		Node* getPredicate() const { return getInput(1); }
 		static constexpr U32 thenProjIndex() { return 0; }
 		static constexpr U32 elseProjIndex() { return 1; }
 	};
 
 	// multi-way branch on a dense selector, proj i is the slot i control edge
 	struct SwitchNode : FixedOpcodeNode<Opcode::Switch> {
-		Node* getControl() const;
-		Node* getSelector() const;
-		U32 getSlotCount() const;
+		Node* getControl() const { return getInput(0); }
+		Node* getSelector() const { return getInput(1); }
+		U32 getSlotCount() const { return getType()->getTupleElementCount(); }
 	};
 
 	// selects element imm from a tuple producer (Start, If, Call, Switch)
 	struct ProjNode : FixedOpcodeNode<Opcode::Proj> {
-		Node* getProducer() const;
-		U32 getIndex() const;
-		const C8* getLabel() const;
+		Node* getProducer() const { return getInput(0); }
+		U32 getIndex() const { return (U32)imm; }
+		const C8* getLabel() const { return label; }
 	};
 
 	// SSA merge, memory phis merge memory states the same way data phis merge values
@@ -233,20 +233,20 @@ namespace rat {
 	// inputs[1 ... n] = incoming values
 	struct PhiNode : FixedOpcodeNode<Opcode::Phi> {
 		RegionNode* getRegion() const;
-		U32 getValueCount() const;
-		Node* getValue(U32 index) const;
+		U32 getValueCount() const { return getInputCount() - 1; }
+		Node* getValue(U32 index) const { return getInput(1 + index); }
 	};
 
 	// integer or floating constant, imm holds the bits
 	struct ConstantNode : FixedOpcodeNode<Opcode::Constant> {
-		I64 getValue() const;
+		I64 getValue() const { return imm; }
 	};
 
 	struct BinaryNode : Node {
 		static B32 hasOpcode(Opcode op) { return isBinaryOpcode(op); }
 
-		Node* getLHS() const;
-		Node* getRHS() const;
+		Node* getLHS() const { return getInput(0); }
+		Node* getRHS() const { return getInput(1); }
 
 		B32 isNsw() const { return hasFlag(NodeFlag::Nsw); }
 	};
@@ -254,26 +254,26 @@ namespace rat {
 	struct UnaryNode : Node {
 		static B32 hasOpcode(Opcode op) { return isUnaryOpcode(op); }
 
-		Node* getOperand() const;
+		Node* getOperand() const { return getInput(0); }
 	};
 
 	struct CompareNode : Node {
 		static B32 hasOpcode(Opcode op) { return isCompareOpcode(op); }
 
-		Node* getLHS() const;
-		Node* getRHS() const;
+		Node* getLHS() const { return getInput(0); }
+		Node* getRHS() const { return getInput(1); }
 	};
 
 	struct ConvertNode : Node {
 		static B32 hasOpcode(Opcode op) { return isConvertOpcode(op); }
 
-		Node* getOperand() const;
+		Node* getOperand() const { return getInput(0); }
 	};
 
 	// consumes a memory state but does not produce one, so loads on the same state may reorder
 	// freely, the control anchor gives the schedule a latest legal position
 	struct LoadNode : FixedOpcodeNode<Opcode::Load, AnchoredNode> {
-		Node* getPointer() const;
+		Node* getPointer() const { return getInput(2); }
 
 		// a volatile access is never removed, merged, forwarded or widened
 		B32 isVolatile() const { return hasFlag(NodeFlag::Volatile); }
@@ -281,26 +281,26 @@ namespace rat {
 
 	// produces the next memory state
 	struct StoreNode : FixedOpcodeNode<Opcode::Store, AnchoredNode> {
-		Node* getPointer() const;
-		Node* getValue() const;
+		Node* getPointer() const { return getInput(2); }
+		Node* getValue() const { return getInput(3); }
 
 		B32 isVolatile() const { return hasFlag(NodeFlag::Volatile); }
 	};
 
 	// control, memory, [target if indirect,] args..
 	struct CallNode : FixedOpcodeNode<Opcode::Call, AnchoredNode> {
-		const String& getCallee() const;
-		U32 getArgCount() const;
-		Node* getArg(U32 index) const;
-		B32 returnsValue() const;
-		B32 isIndirect() const;
-		Node* getTarget() const;
+		const String& getCallee() const { return text->text; }
+		U32 getArgCount() const { return getInputCount() - 2 - (isIndirect() ? 1 : 0); }
+		Node* getArg(U32 index) const { return getInput(2 + (isIndirect() ? 1 : 0) + index); }
+		B32 returnsValue() const { return getType()->getTupleElementCount() == 3; }
+		B32 isIndirect() const { return hasFlag(NodeFlag::Indirect); }
+		Node* getTarget() const { return isIndirect() ? getInput(2) : nullptr; }
 
 		// whether the callee may be variadic
 		B32 isVarArgs() const { return !hasFlag(NodeFlag::FixedArgs); }
 
-		const CallAbi& getAbi() const;
-		void setAbi(CallAbi a);
+		const CallAbi& getAbi() const { return text->abi; }
+		void setAbi(CallAbi a) { textPayload().abi = std::move(a); }
 
 		// post-call
 		static constexpr U32 controlProjIndex() { return 0; }
@@ -310,8 +310,8 @@ namespace rat {
 
 	// inline assembly, control, memory, input operand values.., imm is the output count
 	struct AsmNode : FixedOpcodeNode<Opcode::Asm, AnchoredNode> {
-		const String& getText() const;
-		Node* getInputOperand(U32 index) const;
+		const String& getText() const { return text->text; }
+		Node* getInputOperand(U32 index) const { return getInput(2 + index); }
 		U32 getOutputCount() const { return (U32)imm; }
 
 		static constexpr U32 controlProjIndex() { return 0; }
@@ -321,26 +321,26 @@ namespace rat {
 
 	// broadcast one scalar into every lane of a vector
 	struct SplatNode : FixedOpcodeNode<Opcode::Splat> {
-		Node* getScalar() const;
+		Node* getScalar() const { return getInput(0); }
 	};
 
 	// read lane imm of a vector as a scalar
 	struct ExtractNode : FixedOpcodeNode<Opcode::Extract> {
-		Node* getVector() const;
-		U32 getLane() const;
+		Node* getVector() const { return getInput(0); }
+		U32 getLane() const { return (U32)imm; }
 	};
 
 	// build a vector from one scalar per lane
 	struct PackNode : FixedOpcodeNode<Opcode::Pack> {
-		U32 getLaneCount() const;
-		Node* getLane(U32 index) const;
+		U32 getLaneCount() const { return getInputCount(); }
+		Node* getLane(U32 index) const { return getInput(index); }
 	};
 
 	// branch-free choice between two already-computed values
 	struct SelectNode : FixedOpcodeNode<Opcode::Select> {
-		Node* getCondition() const;
-		Node* getTrue() const;
-		Node* getFalse() const;
+		Node* getCondition() const { return getInput(0); }
+		Node* getTrue() const { return getInput(1); }
+		Node* getFalse() const { return getInput(2); }
 	};
 
 	// lane i of the result is lane (sel >> 4i) & 15 of the lanes of first followed by those of second,
@@ -350,31 +350,31 @@ namespace rat {
 		static constexpr U32 kSourceMask = (1u << kSourceBits) - 1;
 		static constexpr U32 kMaxLanes = 4; // a 16-bit selector holds four sources
 
-		Node* getFirst() const;
-		Node* getSecond() const;
-		U16 getSelector() const;
-		U32 getSource(U32 lane) const;
+		Node* getFirst() const { return getInput(0); }
+		Node* getSecond() const { return getInput(1); }
+		U16 getSelector() const { return (U16)imm; }
+		U32 getSource(U32 lane) const { return imm >> (kSourceBits * lane) & kSourceMask; }
 	};
 
 	// address of a module-level symbol (global or function), as a pointer
 	struct GlobalNode : FixedOpcodeNode<Opcode::Global> {
-		const String& getSymbol() const;
+		const String& getSymbol() const { return text->text; }
 	};
 
 	// fixed-size frame slot yielding a pointer, imm is the align
 	struct AllocNode : FixedOpcodeNode<Opcode::Alloc> {
-		Type* getAllocType() const;
-		U32 getAlign() const;
+		Type* getAllocType() const { return allocType; }
+		U32 getAlign() const { return (U32)imm; }
 	};
 
 	// run-time stack bump
 	struct StackAllocNode : FixedOpcodeNode<Opcode::StackAlloc, AnchoredNode> {
-		Node* getSize() const;
+		Node* getSize() const { return getInput(2); }
 	};
 
 	// puts a saved stack top back and produces the next memory state
 	struct StackRestoreNode : FixedOpcodeNode<Opcode::StackRestore, AnchoredNode> {
-		Node* getSaved() const;
+		Node* getSaved() const { return getInput(2); }
 	};
 
 	// clang-format off

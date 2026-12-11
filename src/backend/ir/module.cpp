@@ -8,15 +8,6 @@ namespace rat {
 		init(std::move(init)),
 		relocs(std::move(relocs)) {}
 
-	const String& Global::getName() const { return name; }
-	Type* Global::getType() const { return type; }
-	B32 Global::isConstant() const { return isConst; }
-	const List<U8>& Global::getInit() const { return init; }
-	const List<Reloc>& Global::getRelocs() const { return relocs; }
-
-	DebugInfo* Module::getDebugInfo() const { return debug.get(); }
-	void Module::setDebugInfo(UniquePtr<DebugInfo> d) { debug = std::move(d); }
-
 	Function* Module::createFunction(const String& name, const List<Type*>& params, Type* ret) {
 		Function* fn = arena.make<Function>(*this, name, params, ret);
 		funcs.push_back(fn);
@@ -59,6 +50,4 @@ namespace rat {
 		auto it = globIndex.find(name);
 		return it == globIndex.end() ? nullptr : it->second;
 	}
-
-	const List<Global*>& Module::globals() const { return globs; }
 } // namespace rat

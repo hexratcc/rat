@@ -18,11 +18,11 @@ namespace rat {
 	struct Global {
 		Global(String name, Type* type, B32 isConst, List<U8> init, List<Reloc> relocs = {});
 
-		const String& getName() const;
-		Type* getType() const;
-		B32 isConstant() const;
-		const List<U8>& getInit() const;
-		const List<Reloc>& getRelocs() const;
+		const String& getName() const { return name; }
+		Type* getType() const { return type; }
+		B32 isConstant() const { return isConst; }
+		const List<U8>& getInit() const { return init; }
+		const List<Reloc>& getRelocs() const { return relocs; }
 
 		using Linkage = rat::Linkage;
 		void setLinkage(Linkage l) { linkage = l; }
@@ -55,10 +55,10 @@ namespace rat {
 		Global* createAlias(const String& name, const String& target, Type* type);
 		Global* getGlobal(const String& name) const;
 
-		const List<Global*>& globals() const;
+		const List<Global*>& globals() const { return globs; }
 
-		DebugInfo* getDebugInfo() const;
-		void setDebugInfo(UniquePtr<DebugInfo> d);
+		DebugInfo* getDebugInfo() const { return debug.get(); }
+		void setDebugInfo(UniquePtr<DebugInfo> d) { debug = std::move(d); }
 
 		List<Function*>::const_iterator begin() const { return funcs.begin(); }
 		List<Function*>::const_iterator end() const { return funcs.end(); }

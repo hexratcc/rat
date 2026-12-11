@@ -19,25 +19,25 @@ namespace rat {
 		};
 
 		Type(Kind kind, U32 bits, List<Type*> elements);
-		U32 getUid() const;
+		U32 getUid() const { return uid; }
 
-		B32 isControl() const;
-		B32 isMemory() const;
-		B32 isInt() const;
-		B32 isInt(U32 width) const;
-		B32 isFloat() const;
-		B32 isPtr() const;
-		B32 isTuple() const;
-		B32 isVec() const;
-		B32 isData() const;
+		B32 isControl() const { return kind == Control; }
+		B32 isMemory() const { return kind == Memory; }
+		B32 isInt() const { return kind == Int; }
+		B32 isInt(U32 width) const { return kind == Int && bits == width; }
+		B32 isFloat() const { return kind == Float; }
+		B32 isPtr() const { return kind == Ptr; }
+		B32 isTuple() const { return kind == Tuple; }
+		B32 isVec() const { return kind == Vec; }
+		B32 isData() const { return isInt() || isFloat() || isPtr() || isVec(); }
 
-		U32 getIntWidth() const;
-		U32 getFloatWidth() const;
-		Type* getTupleElement(U32 index) const;
-		U32 getTupleElementCount() const;
+		U32 getIntWidth() const { return bits; }
+		U32 getFloatWidth() const { return bits; }
+		Type* getTupleElement(U32 index) const { return elements[index]; }
+		U32 getTupleElementCount() const { return (U32)elements.size(); }
 
-		Type* getVecElement() const;
-		U32 getVecLanes() const;
+		Type* getVecElement() const { return elements[0]; }
+		U32 getVecLanes() const { return bits; }
 
 		U32 byteSize(U32 ptrBytes) const;
 
@@ -56,12 +56,12 @@ namespace rat {
 	struct TypeContext {
 		TypeContext();
 
-		Type* getControl();
-		Type* getMemory();
-		Type* getPtr();
-		Type* getInt(U32 bits);
-		Type* getFloat(U32 bits);
-		Type* getBool();
+		Type* getControl() { return control; }
+		Type* getMemory() { return memory; }
+		Type* getPtr() { return ptr; }
+		Type* getInt(U32 bits) { return internScalar(ints, Type::Int, bits); }
+		Type* getFloat(U32 bits) { return internScalar(floats, Type::Float, bits); }
+		Type* getBool() { return getInt(1); }
 		Type* getTuple(const List<Type*>& elements);
 		Type* getArray(Type* element, U32 count);
 		Type* getVec(Type* element, U32 lanes);

@@ -8,27 +8,6 @@ namespace rat {
 
 	Module& Function::getModule() const { return *mod; }
 	TypeContext& Function::types() const { return *mod; }
-	const String& Function::getName() const { return name; }
-
-	U32 Function::getParamCount() const { return (U32)paramTypes.size(); }
-	Type* Function::getParamType(U32 index) const { return paramTypes[index]; }
-	Type* Function::getReturnType() const { return retType; }
-	B32 Function::returnsValue() const { return retType != nullptr; }
-
-	const FunctionAttrs& Function::getAttrs() const { return attrs; }
-	FunctionAttrs& Function::getAttrs() { return attrs; }
-
-	void Function::setLoc(U32 loc) { curLoc = loc; }
-	DebugBody* Function::getDebug() const { return debug.get(); }
-	void Function::setDebug(UniquePtr<DebugBody> d) { debug = std::move(d); }
-
-	StartNode* Function::getStart() const { return start; }
-	StopNode* Function::getStop() const { return stop; }
-
-	Type* Function::boolTy() const { return mod->getBool(); }
-	Type* Function::ptrTy() const { return mod->getPtr(); }
-	Type* Function::memTy() const { return mod->getMemory(); }
-	Type* Function::ctrlTy() const { return mod->getControl(); }
 
 	Function::Function(Module& module, String name, const List<Type*>& params, Type* ret)
 	: mod(&module),
@@ -51,9 +30,6 @@ namespace rat {
 		set(memVar, proj(start, StartNode::memoryProjIndex(), memTy(), "mem"));
 	}
 
-	Node* Function::control() const { return cur->ctrl; }
-	B32 Function::blockFinished() const { return cur && cur->finished; }
-
 	Node* Function::param(U32 index) {
 		Node*& p = paramCache[index];
 		if(!p) {
@@ -73,10 +49,6 @@ namespace rat {
 		return make(op, type, NodeSpan(inputs.begin(), (U32)inputs.size()), imm);
 	}
 
-	Node* Function::constInt(Type* type, I64 value) {
-		return make(Opcode::Constant, type, {}, value);
-	}
-	Node* Function::constBool(B32 value) { return constInt(boolTy(), value ? 1 : 0); }
 	Node* Function::constFloat(Type* type, F64 value) {
 		if(type->getFloatWidth() == 32) {
 			F32 f = (F32)value;
@@ -88,29 +60,6 @@ namespace rat {
 		std::memcpy(&bits, &value, sizeof(bits));
 		return constInt(type, bits);
 	}
-
-	Node* Function::binary(Opcode op, Node* lhs, Node* rhs) {
-		return make(op, lhs->getType(), {lhs, rhs});
-	}
-	Node* Function::add(Node* lhs, Node* rhs) { return binary(Opcode::Add, lhs, rhs); }
-	Node* Function::sub(Node* lhs, Node* rhs) { return binary(Opcode::Sub, lhs, rhs); }
-	Node* Function::mul(Node* lhs, Node* rhs) { return binary(Opcode::Mul, lhs, rhs); }
-	Node* Function::and_(Node* lhs, Node* rhs) { return binary(Opcode::And, lhs, rhs); }
-	Node* Function::or_(Node* lhs, Node* rhs) { return binary(Opcode::Or, lhs, rhs); }
-	Node* Function::shl(Node* lhs, Node* rhs) { return binary(Opcode::Shl, lhs, rhs); }
-	Node* Function::lshr(Node* lhs, Node* rhs) { return binary(Opcode::LShr, lhs, rhs); }
-	Node* Function::ashr(Node* lhs, Node* rhs) { return binary(Opcode::AShr, lhs, rhs); }
-
-	Node* Function::unary(Opcode op, Node* in) { return make(op, in->getType(), {in}); }
-
-	Node* Function::compare(Opcode op, Node* lhs, Node* rhs) {
-		return make(op, boolTy(), {lhs, rhs});
-	}
-	Node* Function::eq(Node* lhs, Node* rhs) { return compare(Opcode::Eq, lhs, rhs); }
-	Node* Function::ne(Node* lhs, Node* rhs) { return compare(Opcode::Ne, lhs, rhs); }
-
-	Node* Function::convert(Opcode op, Node* in, Type* to) { return make(op, to, {in}); }
-	Node* Function::zext(Node* in, Type* to) { return convert(Opcode::ZExt, in, to); }
 
 	Node* Function::load(Type* ty, Node* ptr, B32 isVolatile) {
 		Node* l = make(Opcode::Load, ty, {control(), mem(), ptr});
@@ -143,8 +92,6 @@ namespace rat {
 	Node* Function::stackAlloc(Node* byteCount) {
 		return make(Opcode::StackAlloc, ptrTy(), {control(), mem(), byteCount});
 	}
-
-	Node* Function::stackSave() { return make(Opcode::StackSave, ptrTy(), {control(), mem()}); }
 
 	void Function::stackRestore(Node* saved) {
 		set(memVar, make(Opcode::StackRestore, memTy(), {control(), mem(), saved}));
@@ -239,8 +186,6 @@ namespace rat {
 		block->sealed = true;
 	}
 
-	void Function::setInsertBlock(Block* block) { cur = block; }
-
 	void Function::enterBlock(Block* block) {
 		seal(block);
 		setInsertBlock(block);
@@ -285,7 +230,6 @@ namespace rat {
 		return v;
 	}
 
-	Node* Function::get(Var var) { return read(var, cur); }
 	void Function::set(Var var, Node* value) {
 		cacheDef(cur, var, value);
 		noteBinding(var, value, cur->ctrl, lastEffect);
@@ -307,8 +251,6 @@ namespace rat {
 		if(var < varInst.size() && varInst[var] && anchor)
 			debug->bind(varInst[var] - 1, value, anchor, after);
 	}
-
-	Node* Function::mem() { return get(memVar); }
 
 	Node** Function::findDef(Block* block, Var var) {
 		for(U32 i = (U32)block->defs.size(); i > 0; --i)

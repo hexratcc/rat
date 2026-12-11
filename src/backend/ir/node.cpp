@@ -23,8 +23,6 @@ namespace rat {
 		}
 	}
 
-	const C8* Node::getMnemonic() const { return getOpcodeInfo(op).mnemonic; }
-
 	void Node::addUser(Node* user, U32 slot) {
 		if(userCount == userCap) {
 			U32 cap = userCap ? userCap * 2 : 4;
@@ -140,12 +138,6 @@ namespace rat {
 		return at < in->userCount && in->users[at] == this && in->userSlots[at] == index;
 	}
 
-	B32 Node::isCFG() const { return getOpcodeInfo(op).isCFG; }
-
-	B32 Node::hasSideEffects() const { return getOpcodeInfo(op).hasSideEffects; }
-
-	B32 Node::isCommutative() const { return getOpcodeInfo(op).isCommutative; }
-
 	Node* Node::getControlInput() const {
 		// for Phi, input[0] is the controlling Region
 		I32 slot = getOpcodeInfo(op).controlInputIndex;
@@ -162,24 +154,13 @@ namespace rat {
 		return nullptr;
 	}
 
-	void Node::setFlag(NodeFlag flag, B32 on) {
-		if(on)
-			flags |= (U8)flag;
-		else
-			flags &= (U8) ~(U8)flag;
-	}
-
 	void Node::setLabel(const C8* l) { label = fn->arena.internString(l, l ? std::strlen(l) : 0); }
-
-	void Node::setAllocType(Type* type) { allocType = type; }
 
 	NodeText& Node::textPayload() {
 		if(!text)
 			text = fn->arena.make<NodeText>();
 		return *text;
 	}
-
-	void Node::setText(const String& s) { textPayload().text = s; }
 
 	Node* Node::cloneShell(Function& into) const {
 		if(op == Opcode::Start || op == Opcode::Stop || op == Opcode::Return)
@@ -196,94 +177,11 @@ namespace rat {
 		return clone;
 	}
 
-	Node* AnchoredNode::getControl() const { return getInput(0); }
-	Node* AnchoredNode::getMemory() const { return getInput(1); }
-
-	B32 ReturnNode::hasValue() const { return getInputCount() > 2; }
-	Node* ReturnNode::getValue() const { return hasValue() ? getInput(2) : nullptr; }
-
-	U32 RegionNode::getPredecessorCount() const { return getInputCount(); }
-	Node* RegionNode::getPredecessor(U32 index) const { return getInput(index); }
-	B32 RegionNode::isLoopHeader() const { return hasFlag(NodeFlag::LoopHeader); }
-
-	Node* IfNode::getControl() const { return getInput(0); }
-	Node* IfNode::getPredicate() const { return getInput(1); }
-
-	Node* SwitchNode::getControl() const { return getInput(0); }
-	Node* SwitchNode::getSelector() const { return getInput(1); }
-	U32 SwitchNode::getSlotCount() const { return getType()->getTupleElementCount(); }
-
-	Node* ProjNode::getProducer() const { return getInput(0); }
-	U32 ProjNode::getIndex() const { return (U32)imm; }
-	const C8* ProjNode::getLabel() const { return label; }
-
 	RegionNode* PhiNode::getRegion() const { return cast<RegionNode>(getInput(0)); }
-	U32 PhiNode::getValueCount() const { return getInputCount() - 1; }
-	Node* PhiNode::getValue(U32 index) const { return getInput(1 + index); }
-
-	I64 ConstantNode::getValue() const { return imm; }
-
-	Node* BinaryNode::getLHS() const { return getInput(0); }
-	Node* BinaryNode::getRHS() const { return getInput(1); }
-
-	Node* UnaryNode::getOperand() const { return getInput(0); }
-
-	Node* CompareNode::getLHS() const { return getInput(0); }
-	Node* CompareNode::getRHS() const { return getInput(1); }
-
-	Node* ConvertNode::getOperand() const { return getInput(0); }
-
-	Node* LoadNode::getPointer() const { return getInput(2); }
-
-	Node* StoreNode::getPointer() const { return getInput(2); }
-	Node* StoreNode::getValue() const { return getInput(3); }
-
-	U32 AbiRegs::countOf(AbiClass c) const { return (U32)std::count(cls, cls + count, c); }
 
 	std::optional<ByvalArg> CallAbi::byvalAt(U32 index) const {
 		return index < byval.size() ? byval[index] : std::nullopt;
 	}
-
-	B32 CallAbi::zeroExtAt(U32 index) const { return index < zeroExt.size() && zeroExt[index]; }
-
-	const String& CallNode::getCallee() const { return text->text; }
-	// indirect calls reserve one extra input (index 2) for the target pointer
-	U32 CallNode::getArgCount() const { return getInputCount() - 2 - (isIndirect() ? 1 : 0); }
-	Node* CallNode::getArg(U32 index) const { return getInput(2 + (isIndirect() ? 1 : 0) + index); }
-	B32 CallNode::returnsValue() const { return getType()->getTupleElementCount() == 3; }
-	B32 CallNode::isIndirect() const { return hasFlag(NodeFlag::Indirect); }
-	Node* CallNode::getTarget() const { return isIndirect() ? getInput(2) : nullptr; }
-	const CallAbi& CallNode::getAbi() const { return text->abi; }
-	void CallNode::setAbi(CallAbi a) { textPayload().abi = std::move(a); }
-
-	const String& AsmNode::getText() const { return text->text; }
-	Node* AsmNode::getInputOperand(U32 index) const { return getInput(2 + index); }
-
-	const String& GlobalNode::getSymbol() const { return text->text; }
-
-	Type* AllocNode::getAllocType() const { return allocType; }
-	U32 AllocNode::getAlign() const { return (U32)imm; }
-
-	Node* StackAllocNode::getSize() const { return getInput(2); }
-
-	Node* StackRestoreNode::getSaved() const { return getInput(2); }
-
-	Node* SplatNode::getScalar() const { return getInput(0); }
-
-	Node* ExtractNode::getVector() const { return getInput(0); }
-	U32 ExtractNode::getLane() const { return (U32)imm; }
-
-	U32 PackNode::getLaneCount() const { return getInputCount(); }
-	Node* PackNode::getLane(U32 index) const { return getInput(index); }
-
-	Node* SelectNode::getCondition() const { return getInput(0); }
-	Node* SelectNode::getTrue() const { return getInput(1); }
-	Node* SelectNode::getFalse() const { return getInput(2); }
-
-	Node* ShuffleNode::getFirst() const { return getInput(0); }
-	Node* ShuffleNode::getSecond() const { return getInput(1); }
-	U16 ShuffleNode::getSelector() const { return (U16)imm; }
-	U32 ShuffleNode::getSource(U32 lane) const { return imm >> (kSourceBits * lane) & kSourceMask; }
 
 	B32 isControlNode(const Node* n) {
 		return n->isCFG() || (isa<ProjNode>(n) && n->getType()->isControl());

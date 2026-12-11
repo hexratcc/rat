@@ -41,23 +41,23 @@ namespace rat {
 
 		Module& getModule() const;
 		TypeContext& types() const;
-		const String& getName() const;
+		const String& getName() const { return name; }
 
-		U32 getParamCount() const;
-		Type* getParamType(U32 index) const;
-		Type* getReturnType() const;
-		B32 returnsValue() const;
+		U32 getParamCount() const { return (U32)paramTypes.size(); }
+		Type* getParamType(U32 index) const { return paramTypes[index]; }
+		Type* getReturnType() const { return retType; }
+		B32 returnsValue() const { return retType != nullptr; }
 
-		const FunctionAttrs& getAttrs() const;
-		FunctionAttrs& getAttrs();
+		const FunctionAttrs& getAttrs() const { return attrs; }
+		FunctionAttrs& getAttrs() { return attrs; }
 
 		// nodes created from here on carry loc
-		void setLoc(U32 loc);
-		DebugBody* getDebug() const;
-		void setDebug(UniquePtr<DebugBody> d);
+		void setLoc(U32 loc) { curLoc = loc; }
+		DebugBody* getDebug() const { return debug.get(); }
+		void setDebug(UniquePtr<DebugBody> d) { debug = std::move(d); }
 
-		StartNode* getStart() const;
-		StopNode* getStop() const;
+		StartNode* getStart() const { return start; }
+		StopNode* getStop() const { return stop; }
 
 		// a node of op, see the node views for what imm holds
 		Node* make(Opcode op, Type* type, NodeSpan inputs, I64 imm = 0);
@@ -79,36 +79,36 @@ namespace rat {
 		};
 
 		// types
-		Type* boolTy() const;
-		Type* ptrTy() const;
-		Type* memTy() const;
-		Type* ctrlTy() const;
-		Node* control() const;
+		Type* boolTy() const { return types().getBool(); }
+		Type* ptrTy() const { return types().getPtr(); }
+		Type* memTy() const { return types().getMemory(); }
+		Type* ctrlTy() const { return types().getControl(); }
+		Node* control() const { return cur->ctrl; }
 		Node* param(U32 index);
 
-		Node* constInt(Type* type, I64 value);
-		Node* constBool(B32 value);
+		Node* constInt(Type* type, I64 value) { return make(Opcode::Constant, type, {}, value); }
+		Node* constBool(B32 value) { return constInt(boolTy(), value ? 1 : 0); }
 		Node* constFloat(Type* type, F64 value);
 
 		// operations
-		Node* binary(Opcode op, Node* lhs, Node* rhs);
-		Node* add(Node* lhs, Node* rhs);
-		Node* sub(Node* lhs, Node* rhs);
-		Node* mul(Node* lhs, Node* rhs);
-		Node* and_(Node* lhs, Node* rhs);
-		Node* or_(Node* lhs, Node* rhs);
-		Node* shl(Node* lhs, Node* rhs);
-		Node* lshr(Node* lhs, Node* rhs);
-		Node* ashr(Node* lhs, Node* rhs);
+		Node* binary(Opcode op, Node* lhs, Node* rhs) { return make(op, lhs->getType(), {lhs, rhs}); }
+		Node* add(Node* lhs, Node* rhs) { return binary(Opcode::Add, lhs, rhs); }
+		Node* sub(Node* lhs, Node* rhs) { return binary(Opcode::Sub, lhs, rhs); }
+		Node* mul(Node* lhs, Node* rhs) { return binary(Opcode::Mul, lhs, rhs); }
+		Node* and_(Node* lhs, Node* rhs) { return binary(Opcode::And, lhs, rhs); }
+		Node* or_(Node* lhs, Node* rhs) { return binary(Opcode::Or, lhs, rhs); }
+		Node* shl(Node* lhs, Node* rhs) { return binary(Opcode::Shl, lhs, rhs); }
+		Node* lshr(Node* lhs, Node* rhs) { return binary(Opcode::LShr, lhs, rhs); }
+		Node* ashr(Node* lhs, Node* rhs) { return binary(Opcode::AShr, lhs, rhs); }
 
-		Node* unary(Opcode op, Node* in);
+		Node* unary(Opcode op, Node* in) { return make(op, in->getType(), {in}); }
 
-		Node* compare(Opcode op, Node* lhs, Node* rhs);
-		Node* eq(Node* lhs, Node* rhs);
-		Node* ne(Node* lhs, Node* rhs);
+		Node* compare(Opcode op, Node* lhs, Node* rhs) { return make(op, boolTy(), {lhs, rhs}); }
+		Node* eq(Node* lhs, Node* rhs) { return compare(Opcode::Eq, lhs, rhs); }
+		Node* ne(Node* lhs, Node* rhs) { return compare(Opcode::Ne, lhs, rhs); }
 
-		Node* convert(Opcode op, Node* in, Type* to);
-		Node* zext(Node* in, Type* to);
+		Node* convert(Opcode op, Node* in, Type* to) { return make(op, to, {in}); }
+		Node* zext(Node* in, Type* to) { return convert(Opcode::ZExt, in, to); }
 
 		Node* load(Type* ty, Node* ptr, B32 isVolatile = false);
 		void store(Node* pointer, Node* value, B32 isVolatile = false);
@@ -117,7 +117,7 @@ namespace rat {
 		Node* alloc(Type* type, U32 align = 0);
 
 		Node* stackAlloc(Node* byteCount);
-		Node* stackSave();
+		Node* stackSave() { return make(Opcode::StackSave, ptrTy(), {control(), mem()}); }
 		void stackRestore(Node* saved);
 
 		// an indirect call has a target and an empty callee
@@ -140,8 +140,8 @@ namespace rat {
 		// activate immediately so the body can be emitted before the back edge exists, and are sealed
 		// after the latch is wired up
 		Block* createLoopHeader(String name = "");
-		void setInsertBlock(Block* block);
-		B32 blockFinished() const;
+		void setInsertBlock(Block* block) { cur = block; }
+		B32 blockFinished() const { return cur && cur->finished; }
 
 		// sealing activates the block, zero preds leaves it inactive (unreachable), one pred forwards
 		// that control edge directly, two or more create a region node
@@ -155,7 +155,7 @@ namespace rat {
 		// then get and set them, SSA phi placement is handled for you
 		Var newVar(String name, Type* type);
 		Var declareLocal(String name, Node* init);
-		Node* get(Var var);
+		Node* get(Var var) { return read(var, cur); }
 		void set(Var var, Node* value);
 		void bindVar(Var var, U32 inst);
 		void bindDebug(U32 inst, Node* value);
@@ -184,7 +184,7 @@ namespace rat {
 		void eraseMarked(const List<U8>& mark);
 
 		// ssa construction
-		Node* mem();
+		Node* mem() { return get(memVar); }
 		Node* read(Var var, Block* block);
 		Node* readRecursive(Var var, Block* block);
 		// tracks (block, var) slots holding a phi so trivial-phi removal patches

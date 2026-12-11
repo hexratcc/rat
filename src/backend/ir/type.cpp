@@ -8,26 +8,6 @@ namespace rat {
 		bits(bits),
 		elements(std::move(elements)) {}
 
-	B32 Type::isControl() const { return kind == Control; }
-	B32 Type::isMemory() const { return kind == Memory; }
-	B32 Type::isInt() const { return kind == Int; }
-	B32 Type::isInt(U32 width) const { return kind == Int && bits == width; }
-	B32 Type::isFloat() const { return kind == Float; }
-	B32 Type::isPtr() const { return kind == Ptr; }
-	B32 Type::isTuple() const { return kind == Tuple; }
-	B32 Type::isVec() const { return kind == Vec; }
-	B32 Type::isData() const { return isInt() || isFloat() || isPtr() || isVec(); }
-
-	U32 Type::getUid() const { return uid; }
-	U32 Type::getIntWidth() const { return bits; }
-	U32 Type::getFloatWidth() const { return bits; }
-
-	Type* Type::getTupleElement(U32 index) const { return elements[index]; }
-	U32 Type::getTupleElementCount() const { return (U32)elements.size(); }
-
-	Type* Type::getVecElement() const { return elements[0]; }
-	U32 Type::getVecLanes() const { return bits; }
-
 	U32 Type::byteSize(U32 ptrBytes) const {
 		switch(kind) {
 		case Int:
@@ -96,12 +76,6 @@ namespace rat {
 		ptr = make(Type::Ptr, 0, {});
 	}
 
-	Type* TypeContext::getControl() { return control; }
-	Type* TypeContext::getMemory() { return memory; }
-	Type* TypeContext::getPtr() { return ptr; }
-
-	Type* TypeContext::getBool() { return getInt(1); }
-
 	Type* TypeContext::internElem(List<Type*>& pool, Type::Kind kind, Type* element, U32 count) {
 		for(Type* existing : pool)
 			if(existing->elements[0] == element && existing->bits == count)
@@ -117,9 +91,6 @@ namespace rat {
 			it->second = make(kind, bits, {});
 		return it->second;
 	}
-
-	Type* TypeContext::getInt(U32 bits) { return internScalar(ints, Type::Int, bits); }
-	Type* TypeContext::getFloat(U32 bits) { return internScalar(floats, Type::Float, bits); }
 
 	Type* TypeContext::getTuple(const List<Type*>& elements) {
 		for(Type* existing : tuples)
