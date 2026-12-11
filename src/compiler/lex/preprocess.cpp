@@ -104,8 +104,10 @@ namespace rat::cc {
 				return;
 			}
 			auto it = fileToks.find(found);
-			if(it == fileToks.end())
+			if(it == fileToks.end()) {
 				it = fileToks.emplace(found, lexFragment(content, intern(found))).first;
+				includes.push_back(found);
+			}
 			++includeDepth;
 			runTokens(found, it->second);
 			--includeDepth;
@@ -403,9 +405,15 @@ namespace rat::cc {
 
 		String Preprocessor::serialize() {
 			String s;
+			for(const String& header : includes)
+				s += "# 1 \"" + header + "\"\n"; // ccache hashes these, also token-less ones
+			const String* lastFile = nullptr;
 			for(const PpToken& t : out) {
-				if(!s.empty())
+				if(t.file != lastFile)
+					s += "\n# " + std::to_string(t.line) + " \"" + *t.file + "\"\n";
+				else
 					s += t.bol ? '\n' : ' ';
+				lastFile = t.file;
 				s += *t.text;
 			}
 			s += '\n';

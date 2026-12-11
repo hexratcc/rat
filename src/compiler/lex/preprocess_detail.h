@@ -190,6 +190,7 @@ namespace rat::cc {
 			List<PpToken> out;
 			Set<String> pragmaOnce;
 			Map<String, List<PpToken>> fileToks;
+			List<String> includes;
 			Map<const String*, List<std::optional<Macro>>> macroStack; // nullopt when undefined
 			U32 includeDepth = 0;
 			// interned

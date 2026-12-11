@@ -19,6 +19,7 @@ namespace rat::cc {
 		List<const String*> texts;		// parallel to toks
 		std::deque<String> ownedText; // storage backing texts
 		List<String> files;						// effective file names, Token::file indexes it
+		List<String> includes;
 		String fileName;
 		String errMsg; // first conversion error
 		U64 pos = 0;

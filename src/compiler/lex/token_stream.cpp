@@ -62,6 +62,7 @@ namespace rat::cc {
 		kindOf[pp.interner.intern("__typeof__")] = TokKind::KwTypeof;
 
 		ts.fileName = path;
+		ts.includes = std::move(pp.includes);
 		ts.toks.reserve(pp.out.size() + 1);
 		ts.texts.reserve(pp.out.size() + 1);
 		Map<const String*, U16> indexOfFile;
