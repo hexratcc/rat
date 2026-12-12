@@ -43,9 +43,8 @@ namespace rat {
 			I32 minDepthAbove = 0; // least loopDepth on the idom path up to entry
 		};
 
-		explicit Schedule(const Function& fn);
-		// blockOf for the given loads only, dominators and loop depth
-		Schedule(const Function& fn, const List<LoadNode*>& loads);
+		// without placeNodes only blocks, dominators and loop depth
+		explicit Schedule(const Function& fn, B32 placeNodes = true);
 
 		I32 numBlocks() const { return (I32)blocks.size(); }
 		const Block& block(I32 b) const { return blocks[b]; }
@@ -158,7 +157,7 @@ namespace rat {
 		List<I32> post;							 // postorder number per block
 		List<I32> rpoOrder;
 		I32 entryBlock = -1;
-		List<C8> guarded;			// full schedule only, filled by scheduleEarly
+		List<C8> guarded;			// filled by scheduleEarly
 		List<Node*> floating; // function order
 		List<Node*> pinned;		// stores, calls, asm and stack ops, placed by their control
 		List<Node*> dataPhis; // data phis

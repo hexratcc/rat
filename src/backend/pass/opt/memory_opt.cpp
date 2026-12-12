@@ -28,8 +28,9 @@ namespace rat {
 		return a->getId() < b->getId(); // same hops, either may represent
 	}
 
+	// anchors, not placement, a hoisted load still dies with its branch
 	B32 MemoryOptPass::dominates(const Schedule& sched, LoadNode* a, LoadNode* b) const {
-		I32 ba = sched.blockOf(a), bb = sched.blockOf(b);
+		I32 ba = sched.anchorBlock(a->getControl()), bb = sched.anchorBlock(b->getControl());
 		if(ba < 0 || bb < 0)
 			return false;
 		if(ba == bb)
@@ -45,9 +46,9 @@ namespace rat {
 		return pass.precedes(a, b);
 	}
 
-	// dominator tree depth of the load's block, -1 when it has none
+	// dominator tree depth of the load's anchor block, -1 when it has none
 	I32 MemoryOptPass::DomOrder::depth(const LoadNode* l) const {
-		I32 block = sched.blockOf(l);
+		I32 block = sched.anchorBlock(l->getControl());
 		return block < 0 ? -1 : sched.block(block).domDepth;
 	}
 
@@ -83,14 +84,13 @@ namespace rat {
 				continue; // opaque address or unknown size, not provably CSE
 			buckets[BucketKey{defs[l->getId()], l->getType(), key}].push_back(l);
 		}
-		paired.clear();
+		B32 anyPair = false;
 		for(auto& [bucketKey, group] : buckets)
-			if(group.size() >= 2)
-				paired.insert(paired.end(), group.begin(), group.end());
-		if(paired.empty())
+			anyPair |= group.size() >= 2;
+		if(!anyPair)
 			return 0; // nothing to CSE, skip the schedule
 
-		Schedule sched(fn, paired);
+		Schedule sched(fn, false);
 		U32 removed = 0;
 		for(auto& [bucketKey, group] : buckets) {
 			if(group.size() < 2)

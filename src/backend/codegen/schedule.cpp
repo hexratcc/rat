@@ -6,25 +6,16 @@
 #include "ir/node.h"
 
 namespace rat {
-	Schedule::Schedule(const Function& fn)
+	Schedule::Schedule(const Function& fn, B32 placeNodes)
 	: fn(fn) {
 		buildBlocks();
+		if(!placeNodes)
+			return;
 		List<I32> early(fn.idBound(), -1);
 		guarded.assign(fn.idBound(), 0);
 		scheduleEarly(floating, early);
 		scheduleLate(floating, early);
 		buildBlockLists();
-	}
-
-	Schedule::Schedule(const Function& fn, const List<LoadNode*>& loads)
-	: fn(fn) {
-		buildBlocks();
-		List<Node*> work(loads.begin(), loads.end());
-		List<I32> early(fn.idBound(), -1);
-		scheduleEarly(work, early);
-		// a load's placement reads only early and its home block, so one pass is final
-		for(Node* n : work)
-			place(n, homeBlock(n), early);
 	}
 
 	void Schedule::buildBlocks() {
@@ -366,7 +357,7 @@ namespace rat {
 			return late; // nothing above is shallower, so the walk cannot move it
 		Opcode op = n->getOpcode();
 		B32 remat = op == Opcode::Constant || op == Opcode::Global;
-		B32 trapping = (mayTrap(n) && !loadsGlobal(n)) || (!guarded.empty() && guarded[n->getId()]);
+		B32 trapping = (mayTrap(n) && !loadsGlobal(n)) || guarded[n->getId()];
 		I32 cur = late, pick = late;
 		while(true) {
 			if(blocks[cur].loopDepth < blocks[pick].loopDepth) {
@@ -416,8 +407,7 @@ namespace rat {
 				if(isa<LoadNode>(n))
 					e = hoistTarget(n, homeBlock(n), e);
 				early[n->getId()] = e;
-				if(!guarded.empty())
-					guarded[n->getId()] = isGuarded(n);
+				guarded[n->getId()] = isGuarded(n);
 			}
 		}
 	}
