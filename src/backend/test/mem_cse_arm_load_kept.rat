@@ -1,0 +1,64 @@
+@name memoryopt: a load after the merge does not reuse the load in one arm
+@passes memoryopt
+
+@input
+var g : i32 = ""
+
+func f(i1) -> i32 {
+	v0 = start : (ctrl, mem, i1)
+	v1 = stop : ctrl v24
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i1  #2 "arg0" of v0
+	v5 = const : i32  0
+	v6 = region : ctrl  loop v2, v15
+	v7 = phi : i32 v6, v5, v22
+	v8 = const : i32  3
+	v9 = slt : i1 v7, v8
+	v10 = if : (ctrl, ctrl) v6, v9
+	v11 = proj : ctrl  #0 "then" of v10
+	v12 = proj : ctrl  #1 "else" of v10
+	v13 = if : (ctrl, ctrl) v11, v4
+	v14 = proj : ctrl  #0 "then" of v13
+	v16 = proj : ctrl  #1 "else" of v13
+	v17 = global : ptr  "g"
+	v18 = load : i32 v14, v3, v17
+	v15 = region : ctrl v14, v16
+	v19 = const : i32  1
+	v20 = phi : i32 v15, v18, v19
+	v21 = load : i32 v15, v3, v17
+	v23 = add : i32 v20, v21
+	v22 = add : i32 v7, v23
+	v24 = return : ctrl v12, v3, v7
+}
+
+@expect
+var g : i32 = ""
+
+func f(i1) -> i32 {
+	v0 = start : (ctrl, mem, i1)
+	v1 = stop : ctrl v24
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i1  #2 "arg0" of v0
+	v5 = const : i32  0
+	v6 = region : ctrl  loop v2, v18
+	v7 = phi : i32 v6, v5, v23
+	v8 = const : i32  3
+	v9 = slt : i1 v7, v8
+	v10 = if : (ctrl, ctrl) v6, v9
+	v11 = proj : ctrl  #0 "then" of v10
+	v12 = proj : ctrl  #1 "else" of v10
+	v13 = if : (ctrl, ctrl) v11, v4
+	v14 = proj : ctrl  #0 "then" of v13
+	v15 = proj : ctrl  #1 "else" of v13
+	v16 = global : ptr  "g"
+	v17 = load : i32 v14, v3, v16
+	v18 = region : ctrl v14, v15
+	v19 = const : i32  1
+	v20 = phi : i32 v18, v17, v19
+	v21 = load : i32 v18, v3, v16
+	v22 = add : i32 v20, v21
+	v23 = add : i32 v7, v22
+	v24 = return : ctrl v12, v3, v7
+}
