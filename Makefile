@@ -64,7 +64,7 @@ bin/%:
 bin/rat: $(base_o) $(asm_o) $(rat_o) $(call driver_o,backend/main)
 bin/rat-test: $(base_o) $(asm_o) $(rat_o) $(call driver_o,backend/test/runner)
 bin/link: $(base_o) $(link_o) $(call driver_o,linker/main)
-bin/cc: $(base_o) $(asm_o) $(rat_o) $(cc_o) $(call driver_o,compiler/main)
+bin/cc: $(base_o) $(asm_o) $(rat_o) $(link_o) $(cc_o) $(call driver_o,compiler/main)
 bin/asm-test: $(asm_o) $(call driver_o,asm/test/runner)
 
 test: all

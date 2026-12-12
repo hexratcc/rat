@@ -128,7 +128,7 @@ def run_case(case):
         print(f"PASS  {case}", flush=True)
         return None
 
-    compiled = subprocess.run([str(ratcc), *exp.cc_flags(case), "-o", str(work / "case.o"), str(case)], capture_output=True, text=True)
+    compiled = subprocess.run([str(ratcc), "-c", *exp.cc_flags(case), "-o", str(work / "case.o"), str(case)], capture_output=True, text=True)
     if compiled.returncode != 0:
         return fail(first_line(compiled))
     objs = [str(out / "wrap.o"), str(work / "case.o")]
@@ -181,7 +181,7 @@ cases = picked or sorted(str(case) for d in CORPUS for case in (here / d).rglob(
 shutil.rmtree(out, ignore_errors=True)
 out.mkdir(parents=True)
 (out / "wrap.c").write_text(WRAPPER)
-wrap = subprocess.run([str(ratcc), "-O1", "-o", str(out / "wrap.o"), str(out / "wrap.c")], capture_output=True, text=True)
+wrap = subprocess.run([str(ratcc), "-c", "-O1", "-o", str(out / "wrap.o"), str(out / "wrap.c")], capture_output=True, text=True)
 if wrap.returncode != 0:
     sys.exit(f"wrapper compile failed: {first_line(wrap)}")
 

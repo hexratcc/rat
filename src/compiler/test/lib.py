@@ -130,7 +130,7 @@ class Suite:
         def one(src):
             obj = out / (src.stem + ".o")
             if self.cc == "rat":
-                cmd = [self.ratcc, f"-{self.level}", *BASE, *self.flags, "-o", obj, src]
+                cmd = [self.ratcc, "-c", f"-{self.level}", *BASE, *self.flags, "-o", obj, src]
             else:  # a host compiler for the bench comparison, warnings are its problem
                 cmd = [self.cc, f"-{self.level}", "-w", "-c", *BASE, *self.flags, "-o", obj, src]
             return subprocess.run([str(part) for part in cmd], capture_output=True, text=True)
