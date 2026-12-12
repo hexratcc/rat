@@ -4,6 +4,7 @@ rat is a simple, [**handmade**](https://handmade.network/manifesto), and *relati
 
 - [**Optimization passes**](./src/backend/pass/README.md)
 - [**Documentation**](./src/backend/README.md)
+- [**VS Code extension**](https://marketplace.visualstudio.com/items?itemName=hexratcc.rat-syntax-highlighting)
 
 ### features
 - **fast compiles:** `ratcc -O1` compiles `sqlite3.c` 23x faster than `clang -O1`
