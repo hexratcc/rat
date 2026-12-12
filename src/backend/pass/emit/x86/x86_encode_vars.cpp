@@ -34,6 +34,20 @@ namespace rat {
 		return false;
 	}
 
+	// writesSlot for any slot, keep the two in sync
+	B32 X86EncodePass::writesAnySlot(const MachineInstr& in) {
+		for(const MachineOperand& d : in.defs)
+			if(d.isFrameSlot())
+				return true;
+		X86Op op = (X86Op)in.op;
+		if(in.isCall || op == X86Op::Load || op == X86Op::FLoad || op == X86Op::Copy)
+			return false;
+		for(const MachineOperand& u : in.uses)
+			if(u.isFrameSlot())
+				return true;
+		return false;
+	}
+
 	void X86EncodePass::closeRange(const OpenVarRange& open, U32 end) {
 		if(end == kNoPc || end <= open.start)
 			return;
@@ -68,6 +82,8 @@ namespace rat {
 			const DbgRec& rec = fn->dbg[r];
 			VarLoc loc = toVarLoc(rec.loc);
 			B32 stale = std::count(vars.stale.begin(), vars.stale.end(), loc) != 0;
+			if(loc.kind == VarLoc::Kind::Reg)
+				vars.liveRegs |= detail::physBit(loc.reg);
 			if(rec.inst != kDbgKill)
 				setLoc(vars.live, rec.inst, stale ? VarLoc{} : loc, pc);
 			else if(!stale)
@@ -93,6 +109,9 @@ namespace rat {
 		for(const MachineOperand& d : in.defs)
 			if(d.isPhys())
 				regs |= detail::physBit(d.phys);
+		if(!ret && !(regs & vars.liveRegs) && !writesAnySlot(in))
+			return;
+		vars.liveRegs &= ~regs;
 		U32 kept = 0;
 		for(const OpenVarRange& open : vars.live) {
 			B32 regWritten = open.loc.kind == VarLoc::Kind::Reg && ((regs >> open.loc.reg) & 1);

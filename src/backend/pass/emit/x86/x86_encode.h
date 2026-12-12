@@ -49,6 +49,7 @@ namespace rat {
 		struct VarState {
 			List<OpenVarRange> live;
 			List<VarLoc> stale;
+			U64 liveRegs = 0; // superset of the regs live holds
 		};
 		static constexpr U32 kNoPc = ~0u;									// solving, no ranges
 		static constexpr U64 kMaxVarTrackCost = 20000000; // instrs times tracked vars
@@ -121,6 +122,7 @@ namespace rat {
 		void recordVars(const Function& f);
 		static VarLoc toVarLoc(const MachineOperand& o);
 		static B32 writesSlot(const MachineInstr& in, I64 cfaOff);
+		static B32 writesAnySlot(const MachineInstr& in);
 		void closeRange(const OpenVarRange& open, U32 end);
 		void setLoc(List<OpenVarRange>& live, U32 inst, VarLoc loc, U32 pc);
 		void applyRecords(VarState& vars, U32 chain, U32 pc);
