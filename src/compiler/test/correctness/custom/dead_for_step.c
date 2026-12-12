@@ -1,5 +1,5 @@
 // expect: 42
-// passes:
+// passes: verify
 
 int g = 40;
 

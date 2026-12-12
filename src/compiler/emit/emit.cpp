@@ -11,9 +11,10 @@ namespace rat::cc {
 		}
 	} // namespace detail
 
-	Emitter::Emitter(Module& module, const TargetLayout& layout)
+	Emitter::Emitter(Module& module, const TargetLayout& layout, B32 localsInMemory)
 	: mod(module),
-		lay(layout) {}
+		lay(layout),
+		localsInMemory(localsInMemory) {}
 
 	// whole eightbytes, so register halves of an aggregate can be stored and loaded
 	Node* Emitter::allocBytes(Function& fn, U32 size, U32 align) {
@@ -448,7 +449,7 @@ namespace rat::cc {
 				continue;
 			if(isAggregate(p.type)) {
 				func.scopes.set(*p.name, Local::mem(arg, p.type));
-			} else if(func.addrTaken.count(*p.name) || isTopVolatile(p.type) || dbg.keepLocals) {
+			} else if(func.addrTaken.count(*p.name) || isTopVolatile(p.type) || localsInMemory) {
 				Node* slot = fn.alloc(irType(p.type));
 				fn.store(slot, arg, isTopVolatile(p.type));
 				func.scopes.set(*p.name, Local::mem(slot, p.type));

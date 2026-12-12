@@ -62,11 +62,11 @@ namespace rat::cc {
 	String builtinLibcName(const String& name);
 
 	struct Emitter {
-		Emitter(Module& module, const TargetLayout& layout);
+		Emitter(Module& module, const TargetLayout& layout, B32 localsInMemory);
 
 		B32 emit(const TransUnit& unit);
 		// describe the unit for debuggers, locations come from ts
-		void enableDebug(const TokenStream& ts, B32 keepLocalsInMemory, B32 describeVars);
+		void enableDebug(const TokenStream& ts, B32 describeVars);
 
 		const String& error() const { return diag.message; }
 		const List<String>& warnings() const { return diag.warnings; }
@@ -449,6 +449,7 @@ namespace rat::cc {
 		// module and target
 		Module& mod;
 		TargetLayout lay;
+		B32 localsInMemory;
 		Arena arena;
 		Type* i32 = nullptr;
 		// state

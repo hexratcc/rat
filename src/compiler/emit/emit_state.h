@@ -124,7 +124,6 @@ namespace rat::cc {
 	struct DebugState {
 		const TokenStream* toks = nullptr;
 		DebugInfo* info = nullptr;
-		B32 keepLocals = false;					// every named local in a frame slot, so -O0 code is inspectable
 		B32 describeVars = false;				// types and variables, else lines only
 		U32 scope = 0;									// current DebugBody scope
 		const Stmt* funcBody = nullptr; // its scope is 0

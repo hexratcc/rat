@@ -1,5 +1,5 @@
 // expect: 0
-// passes:
+// passes: verify
 
 typedef struct {
 	char pad[16];

@@ -1,5 +1,5 @@
 // expect: 0
-// passes:
+// passes: verify
 
 long ident(long x);
 int cfg(int op, ...);

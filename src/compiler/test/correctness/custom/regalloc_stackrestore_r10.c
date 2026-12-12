@@ -1,7 +1,7 @@
 // expect: 0
 // output:
 //| 2420
-// passes:
+// passes: verify
 
 long f(long n, long a) {
 	long x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11;

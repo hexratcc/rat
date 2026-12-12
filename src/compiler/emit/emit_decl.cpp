@@ -215,7 +215,7 @@ namespace rat::cc {
 			init = fn.constInt(irType(d.type), 0);
 		}
 		// a volatile local lives in memory, so every access stays
-		if(func.addrTaken.count(*d.name) || isTopVolatile(d.type) || dbg.keepLocals) {
+		if(func.addrTaken.count(*d.name) || isTopVolatile(d.type) || localsInMemory) {
 			Node* slot = declSlot(fn, d, irType(d.type), byteSize(d.type));
 			fn.store(slot, init, isTopVolatile(d.type));
 			func.scopes.set(*d.name, Local::mem(slot, d.type));
