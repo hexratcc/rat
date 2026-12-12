@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import lib
+
+s = lib.Suite("driver")
+if s.bench_mode:
+    sys.exit(0)  # no benchmarks here
+here = s.here.resolve()
+UNSUPPORTED = ("-fPIC", "-fpic", "-fPIE", "-shared", "-S", "-static", "-m32", "-fshort-enums")
+
+
+def cc(*args, cwd=None):
+    cmd = [str(s.ratcc.resolve()), f"-{s.level}", *map(str, args)]
+    result = subprocess.run(cmd, cwd=cwd or s.dir, capture_output=True, text=True)
+    s.log(f"$ {' '.join(cmd)}\n{result.stdout}{result.stderr}")
+    return result
+
+
+def check(test, good, reason):
+    if good:
+        s.ok(test)
+    else:
+        s.fail(test, reason)
+
+
+def ran(exe, *args):
+    return subprocess.run([str(exe), *args], capture_output=True, text=True)
+
+
+def multi_input():
+    built = cc(here / "main.c", here / "helper.c", "-Wl,-rpath", "-L", "/opt/ratcc-lib", "-Wl,/opt/ratcc-rpath", "-o", "prog")
+    result = ran(s.dir / "prog") if built.returncode == 0 else None
+    check("multi-input", result and result.returncode == 7 and result.stdout == "sum 42\n", "a.c b.c -o p did not run")
+    check("wl-split", result and b"/opt/ratcc-rpath" in (s.dir / "prog").read_bytes(), "-Wl,-rpath -Wl,dir did not link")
+
+
+def compile_only():
+    built = cc("-c", here / "main.c", here / "helper.c")
+    named = (s.dir / "main.o").is_file() and (s.dir / "helper.o").is_file()
+    check("c-naming", built.returncode == 0 and named, "-c did not write main.o and helper.o in the cwd")
+    built = cc("-c", "-o", "x.o", here / "main.c", here / "helper.c")
+    check("c-o-multi", built.returncode != 0 and "cannot specify -o with -c" in built.stderr, "-c -o with 2 inputs was accepted")
+    built = cc(here / "main.c", "helper.o", "-o", "mixed")
+    result = ran(s.dir / "mixed") if built.returncode == 0 else None
+    check("mixed-inputs", result and result.returncode == 7, ".c with .o input did not link")
+
+
+def read(path):
+    return path.read_text() if path.is_file() else ""
+
+
+def dep_files():
+    out = s.dir.resolve()
+    built = cc("-c", "-MMD", "-MP", "-MF", out / "deps.dep", "-MT", "tgt", "deps.c", "-o", out / "deps.o", cwd=here)
+    text = read(out / "deps.dep") if built.returncode == 0 else ""
+    expected = "tgt: deps.c \\\n config.h \\\n inc/other.h\n\nconfig.h:\n\ninc/other.h:\n"
+    check("mmd-mp-mf-mt", text == expected, f"deps.dep is {text!r}")
+    cc("-c", "-MD", here / "main.c")
+    text = read(out / "main.d")
+    check("md-default-name", text.startswith("main.o: ") and "stdio.h" in text, f"main.d is {text!r}")
+
+
+def hard_errors():
+    for flag in UNSUPPORTED:
+        built = cc(flag, "-c", here / "helper.c")
+        check(f"reject{flag}", built.returncode != 0 and "unsupported option" in built.stderr, f"{flag} was not rejected")
+
+
+def accepted_flags():
+    built = cc("-O3", "-Wall", "-std=gnu11", "-c", here / "helper.c", "-o", "o3.o")
+    check("o3-accepted", built.returncode == 0, "-O3 -Wall -std=gnu11 failed")
+
+
+def preprocess_output():
+    built = cc("-E", "-o", "pp.i", here / "deps.c")
+    text = read(s.dir / "pp.i")
+    check("e-output", built.returncode == 0 and not built.stdout and "int value" in text, "-E -o did not write pp.i")
+    check("e-linemarkers", "config.h\"\n" in text and "other.h\"\n" in text, f"pp.i has no header linemarkers {text!r}")
+
+
+def run_mode():
+    result = cc("-run", here / "args.c", "a", "b c", "-x")
+    check("run", result.returncode == 14 and result.stdout == "[a][b c][-x]\n", f"-run gave {result.returncode} {result.stdout!r}")
+
+
+def suite():
+    multi_input()
+    compile_only()
+    dep_files()
+    hard_errors()
+    accepted_flags()
+    preprocess_output()
+    run_mode()
+
+
+s.for_levels(suite)
