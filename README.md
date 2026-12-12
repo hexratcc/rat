@@ -1,4 +1,4 @@
-# rat compiler suite [![test (ubuntu-latest)](https://github.com/hexratcc/rat/actions/workflows/test_ubuntu_latest.yml/badge.svg)](https://github.com/hexratcc/rat/actions/workflows/test_ubuntu_latest.yml)
+## rat compiler suite [![test (ubuntu-latest)](https://github.com/hexratcc/rat/actions/workflows/test_ubuntu_latest.yml/badge.svg)](https://github.com/hexratcc/rat/actions/workflows/test_ubuntu_latest.yml)
 
 rat is a simple, [**handmade**](https://handmade.network/manifesto), and *relatively* minimal compiler suite (including a [**C99 frontend**](./src/compiler/), a simple [**linker**](./src/linker/), and a [**Sea of Nodes**](https://en.wikipedia.org/wiki/Sea_of_nodes) [**backend**](./src/backend/)). Details:
 
