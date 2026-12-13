@@ -510,6 +510,8 @@ namespace rat::cc {
 		U32 paramBase = sretReturn ? 1 : 0;
 		collectAddrTaken(def->body);
 		collectLabels(*fn, def->body);
+		if(!checkVmJumps(def->body))
+			return false;
 		func.scopes.push();
 		if(stmtHasVla(def->body))
 			func.sp = fn->stackSave();

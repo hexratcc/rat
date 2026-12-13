@@ -100,7 +100,9 @@ namespace rat::cc {
 				return true;
 			if(!w.onStmt(s))
 				return false;
-			return walkStmtChildren(w, s);
+			B32 ok = walkStmtChildren(w, s);
+			w.afterStmt(s);
+			return ok;
 		}
 
 		// &x, and the win64 va_list builtins, force x into memory
@@ -214,6 +216,65 @@ namespace rat::cc {
 				def = s;
 			return true;
 		}
+
+		// declarations with an open array bound in scope, outer first
+		using DeclScope = List<const Declarator*>;
+
+		// a case or default label, the switch jumps from atSwitch to atLabel
+		struct CaseScopes {
+			const Stmt* label;
+			DeclScope atSwitch;
+			DeclScope atLabel;
+		};
+
+		// the scope at each goto, label and case, for checkVmJumps
+		struct VmJumpWalk final : LabelWalkBase {
+			B32 onStmt(const Stmt* s) override;
+			void afterStmt(const Stmt* s) override;
+			DeclScope scope;
+			List<U32> marks;					// scope size where each open statement began
+			List<DeclScope> switches; // scope at each open switch
+			Map<String, DeclScope> labels;
+			List<Pair<const Stmt*, DeclScope>> gotos;
+			List<CaseScopes> cases;
+		};
+
+		B32 VmJumpWalk::onStmt(const Stmt* s) {
+			switch(s->kind) {
+			case StmtKind::Decl:
+				for(const Declarator& d : s->decls)
+					if(hasUnfoldedDim(d.type))
+						scope.push_back(&d);
+				return true; // in scope to the end of the enclosing block
+			case StmtKind::Switch:
+				switches.push_back(scope);
+				break;
+			case StmtKind::Case:
+			case StmtKind::Default:
+				if(!switches.empty())
+					cases.push_back({s, switches.back(), scope});
+				return true; // a label opens no scope, its statement may be a declaration
+			case StmtKind::Label:
+				labels.try_emplace(*s->label, scope);
+				return true;
+			case StmtKind::Goto:
+				gotos.push_back({s, scope});
+				break;
+			default:
+				break;
+			}
+			marks.push_back((U32)scope.size());
+			return true;
+		}
+
+		void VmJumpWalk::afterStmt(const Stmt* s) {
+			if(s->kind == StmtKind::Decl || isLabeledStmt(s))
+				return;
+			scope.resize(marks.back());
+			marks.pop_back();
+			if(s->kind == StmtKind::Switch)
+				switches.pop_back();
+		}
 	} // namespace detail
 
 	void Emitter::collectAddrTaken(const Stmt* s) {
@@ -224,6 +285,37 @@ namespace rat::cc {
 	void Emitter::collectLabels(Function& fn, const Stmt* s) {
 		detail::LabelBlockWalk w(fn, func.labels);
 		detail::walkStmt(w, s);
+	}
+
+	B32 Emitter::checkVmJumps(const Stmt* s) {
+		detail::VmJumpWalk w;
+		detail::walkStmt(w, s);
+		for(const auto& [label, atSwitch, atLabel] : w.cases) {
+			if(!entersVmScope(atSwitch, atLabel))
+				continue;
+			diag.offset = label->offset;
+			return diag.fail("switch jumps into scope of identifier with variably modified type");
+		}
+		for(const auto& [jump, from] : w.gotos) {
+			auto target = w.labels.find(*jump->label);
+			if(target == w.labels.end() || !entersVmScope(from, target->second))
+				continue;
+			diag.offset = jump->offset;
+			return diag.fail("jump into scope of identifier with variably modified type");
+		}
+		return true;
+	}
+
+	// to has a variably modified declaration that from has not
+	B32 Emitter::entersVmScope(const List<const Declarator*>& from,
+														 const List<const Declarator*>& to) {
+		U32 shared = 0;
+		while(shared < from.size() && shared < to.size() && from[shared] == to[shared])
+			++shared;
+		for(U32 i = shared; i < to.size(); ++i)
+			if(isVariablyModified(to[i]->type))
+				return true;
+		return false;
 	}
 
 	B32 Emitter::containsLabel(const Stmt* s) {
