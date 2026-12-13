@@ -97,9 +97,15 @@ namespace rat::cc {
 		B32 isList = d.init && d.init->kind == ExprKind::InitList;
 		if(scalarElem && d.init && !isList && !isString)
 			return diag.fail("invalid initializer for an array");
+		CType declType = d.type;
 		if(!haveLen && isString)
 			count = (I64)(d.init->str.bytes->size() / d.init->str.charSize) + 1;
-		else if(!haveLen) {
+		else if(!haveLen && !d.init && !fn) {
+			// a tentative definition gets one element at the end of the TU, C11 6.9.2p2
+			// complete a copy, so the type stays incomplete for sizeof
+			declType.array = arena.make<ArrayType>(*d.type.array);
+			count = 1;
+		} else if(!haveLen) {
 			if(!isList)
 				return failArrayUnknownSize(*d.name);
 			count = (I64)initArrayCount(elem, d.init);
@@ -119,7 +125,7 @@ namespace rat::cc {
 		}
 		Type* type = scalarElem ? mod.getArray(irType(elem), (U32)count) : byteArrayType(total);
 		defineGlobal(d, sym, type, std::move(img));
-		bindGlobal(d, sym, fn, completeArray(d.type, (U64)count));
+		bindGlobal(d, sym, fn, completeArray(declType, (U64)count));
 		return true;
 	}
 
