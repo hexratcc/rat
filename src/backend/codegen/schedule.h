@@ -108,6 +108,7 @@ namespace rat {
 			List<I32> localOf; // node id -> local index in the current block (-1)
 			List<I32> inDeg;	 // per local index
 			List<I32> stHead;	 // memory-state node id -> local index of the store/call consuming it (-1)
+			List<I32> stackTail;	// memory-state node id -> local index of its last save or alloc (-1)
 			List<I32> touchedSt;	// state node ids to reset after the block
 			List<I32> succHead;		// per local index: head of the extra-edge chain (-1)
 			List<I32> succNext;		// edge -> next edge in the chain
@@ -140,6 +141,7 @@ namespace rat {
 		static I32
 		firstClobber(NodeSpan nodes, LoadNode* ld, I32 start, const AliasAnalysis& aa, TopoScratch& s);
 		static void addOrderEdges(NodeSpan nodes, TopoScratch& s);
+		static void addStackEdges(NodeSpan nodes, TopoScratch& s);
 		static B32 mayNotReturn(const Node* n);
 		static void addTrapEdges(NodeSpan nodes, TopoScratch& s);
 		static B32 numberCalls(NodeSpan nodes, TopoScratch& s);

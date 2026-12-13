@@ -558,6 +558,7 @@ namespace rat {
 		TopoScratch scratch;
 		scratch.localOf.assign(fn.idBound(), -1);
 		scratch.stHead.assign(fn.idBound(), -1);
+		scratch.stackTail.assign(fn.idBound(), -1);
 		AliasAnalysis aa(8, AliasAnalysis::restrictFacts(fn));
 		for(U32 b = 0; b < nb; ++b) {
 			Node** blockNodes = nodeFlat.data() + nodeStart[b];
@@ -625,6 +626,7 @@ namespace rat {
 		s.entry = -1;
 		s.backward = false;
 		addOrderEdges(NodeSpan{nodes, k}, s);
+		addStackEdges(NodeSpan{nodes, k}, s);
 		addAntiDeps(NodeSpan{nodes, k}, aa, s);
 		addTrapEdges(NodeSpan{nodes, k}, s);
 
@@ -649,7 +651,7 @@ namespace rat {
 		for(U32 i = 0; i < k; ++i)
 			s.localOf[nodes[i]->getId()] = -1;
 		for(I32 sid : s.touchedSt)
-			s.stHead[sid] = -1;
+			s.stHead[sid] = s.stackTail[sid] = -1;
 		s.touchedSt.clear();
 
 		assert((!s.backward || s.out.size() == k) && "cycle in intra-block schedule");
@@ -822,7 +824,6 @@ namespace rat {
 	}
 
 	void Schedule::addOrderEdges(NodeSpan nodes, TopoScratch& s) {
-		Node* prevStack = nullptr;
 		for(U32 i = 0; i < nodes.size(); ++i) {
 			Node* n = nodes[i];
 			Node* mem = memoryInput(n);
@@ -838,11 +839,6 @@ namespace rat {
 				if(s.entry < 0 && !s.writtenHere(mem))
 					s.entry = (I32)i;
 			}
-			if(isStackOpcode(n->getOpcode())) {
-				if(prevStack)
-					s.addEdge(prevStack, n);
-				prevStack = n;
-			}
 			for(U32 j = 0, e = n->getInputCount(); j < e; ++j) {
 				Node* in = n->getInput(j);
 				if(s.local(in) >= 0) {
@@ -852,6 +848,24 @@ namespace rat {
 				if(ProjNode* p = dyn_cast<ProjNode>(in))
 					s.addEdge(p->getProducer(), n);
 			}
+		}
+	}
+
+	// a save or alloc reads its state like a load, ids order them within one state
+	void Schedule::addStackEdges(NodeSpan nodes, TopoScratch& s) {
+		for(U32 i = 0; i < nodes.size(); ++i) {
+			Node* n = nodes[i];
+			if(!isStackOpcode(n->getOpcode()) || isa<StackRestoreNode>(n))
+				continue; // a restore is a plain writer
+			U32 state = memoryInput(n)->getId();
+			if(I32 prev = s.stackTail[state]; prev >= 0)
+				s.addEdge(nodes[prev], n);
+			else
+				s.touchedSt.push_back((I32)state);
+			s.stackTail[state] = (I32)i;
+			// it runs before the writer that ends its state
+			if(I32 w = s.stHead[state]; w >= 0)
+				s.addEdge(n, nodes[w]);
 		}
 	}
 } // namespace rat
