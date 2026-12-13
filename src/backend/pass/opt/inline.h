@@ -46,6 +46,7 @@ namespace rat {
 		static void replaceCall(Function& caller, CallNode* call, const Merged& m);
 		void inlineDebug(Function& caller, CallNode* call, const Function& callee);
 		static Node* lastEffect(Node* mem);
+		static Node* saveStack(Function& caller, CallNode* call, const Function& callee);
 		B32 inlineCallSite(Function& caller, CallNode* call, Function& callee);
 		static B32 mathOpcode(const CallNode* call, Opcode& op);
 		B32 inlineMathCall(Function& caller, CallNode* call);

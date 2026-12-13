@@ -165,18 +165,45 @@ namespace rat {
 		return nullptr;
 	}
 
+	// the callee epilogue frees its VLAs and allocas, so the inlined body gets a save and restore around
+	// it, like in LLVM InlineFunction. Made before the clones, the save has the lower id and runs before
+	// their stack ops on the same memory, see Schedule::addStackEdges
+	Node* InlinePass::saveStack(Function& caller, CallNode* call, const Function& callee) {
+		for(Node* n : callee) {
+			if(!isa<StackAllocNode>(n))
+				continue;
+			Node* ctrl = call->getControl();
+			Node* mem = call->getMemory();
+			Node* save = caller.make(Opcode::StackSave, caller.ptrTy(), {ctrl, mem});
+			save->setLoc(call->getLoc());
+			return save;
+		}
+		return nullptr;
+	}
+
 	B32 InlinePass::inlineCallSite(Function& caller, CallNode* call, Function& callee) {
-		if(!cloneBody(caller, call, callee))
+		Node* save = saveStack(caller, call, callee);
+		if(!cloneBody(caller, call, callee)) {
+			if(save)
+				caller.removeNode(save);
 			return false;
+		}
 		if(caller.getDebug() && callee.getDebug())
 			inlineDebug(caller, call, callee);
 		wireClones(callee);
 		Merged m = mergeReturns(caller, callee);
-		if(!m.ctrl)
+		if(!m.ctrl) {
+			if(save)
+				caller.removeNode(save);
 			return false; // callee never returns
+		}
 		// what came after the call comes after the callee effects
 		if(DebugBody* dbg = caller.getDebug())
 			dbg->retarget(call, lastEffect(m.mem));
+		if(save) {
+			m.mem = caller.make(Opcode::StackRestore, caller.memTy(), {m.ctrl, m.mem, save});
+			m.mem->setLoc(call->getLoc());
+		}
 		replaceCall(caller, call, m);
 		return true;
 	}
