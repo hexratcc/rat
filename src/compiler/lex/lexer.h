@@ -55,6 +55,8 @@ namespace rat::cc {
 		KwImaginary,		// _Imaginary
 		KwGeneric,			// _Generic
 		KwStaticAssert, // _Static_assert
+		KwNoreturn,			// _Noreturn
+		KwThreadLocal,	// _Thread_local (rejected, see parseQualStorage)
 		KwReal,					// __real__ (extract the real part of a complex value)
 		KwImag,					// __imag__ (extract the imaginary part of a complex value)
 		KwTypeof,				// typeof / __typeof / __typeof__ (GCC: type of an expr)
