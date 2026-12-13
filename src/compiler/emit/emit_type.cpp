@@ -33,7 +33,7 @@ namespace rat::cc {
 			field = structType.strukt->find(*e->member.name);
 	}
 
-	// false when the size is not a constant
+	// false when the size is not a constant or not known yet
 	B32 Emitter::sizeofOperand(const Expr* operand, U64& out) {
 		CType t = operand->type;
 		if(operand->kind == ExprKind::CompoundLit && isArrayType(t)) {
@@ -44,6 +44,8 @@ namespace rat::cc {
 			return true;
 		}
 		if(hasVlaDim(t))
+			return false;
+		if(operand->kind == ExprKind::Ident && isUnsizedArray(t))
 			return false;
 		out = byteSize(t);
 		if(t.func && t.ptr == 0)

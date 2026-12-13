@@ -221,7 +221,7 @@ namespace rat::cc {
 	inline B32 isVlaType(CType t) {
 		return isArrayType(t) && t.array->count == 0 && t.array->countExpr != nullptr;
 	}
-	// [] with no bound, the initializer gives the length
+	// [] with no bound yet
 	inline B32 isUnsizedArray(CType t) {
 		return isArrayType(t) && t.array->count == 0 && !t.array->countExpr;
 	}

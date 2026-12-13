@@ -117,6 +117,7 @@ namespace rat::cc {
 		const CType* typedefType(const String& name);
 		B32 parseStaticAssert();
 		Stmt* parseDeclaration(TransUnit* unit);
+		void boundTentativeArrays(TransUnit* unit);
 
 		// statements
 		Stmt* parseCompound();

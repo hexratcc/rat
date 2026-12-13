@@ -305,6 +305,25 @@ namespace rat::cc {
 		return s;
 	}
 
+	// a tentative unsized array with no sized definition takes the bound of an extern
+	// declaration, also one at block scope
+	// a sized definition replaces it anyway, see registerGlobals
+	void Parser::boundTentativeArrays(TransUnit* unit) {
+		Set<String> defined;
+		for(const Stmt* s : unit->globals)
+			for(const Declarator& d : s->decls)
+				if(d.init || (!d.isExtern && !d.isTypedef && !isUnsizedArray(d.type)))
+					defined.insert(*d.name);
+		for(Stmt* s : unit->globals)
+			for(Declarator& d : s->decls) {
+				if(d.init || d.isExtern || d.isTypedef || !isUnsizedArray(d.type) || defined.count(*d.name))
+					continue;
+				auto linked = linkedObjects.find(*d.name);
+				if(linked != linkedObjects.end())
+					d.type = linked->second;
+			}
+	}
+
 	// [ ; | asm-stmt | declaration ]... eof
 	// a file-scope asm-stmt must have an empty template
 	TransUnit* Parser::parseUnit() {
@@ -329,6 +348,7 @@ namespace rat::cc {
 		}
 		if(failed)
 			return nullptr;
+		boundTentativeArrays(unit);
 		unit->functions.insert(unit->functions.end(), blockProtos.begin(), blockProtos.end());
 		return unit;
 	}
