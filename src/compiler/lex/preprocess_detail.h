@@ -254,8 +254,9 @@ namespace rat::cc {
 			List<PpToken> applyHideSet(List<PpToken>& os, const HideSet* hs);
 			static U32 matchParen(const List<PpToken>& arg, U32 open);
 			// stack: next token is work.back()
-			B32 gatherArgs(List<PpToken>& work, ArgLists& raw, PpToken& rparen);
-			B32 mapArgs(const Macro& m, const ArgLists& raw, ArgLists& actuals);
+			B32 gatherArgs(List<PpToken>& work, ArgLists& raw, List<PpToken>& commas, PpToken& rparen);
+			B32
+			mapArgs(const Macro& m, const ArgLists& raw, const List<PpToken>& commas, ArgLists& actuals);
 			AttrArgs scanAttrArgs(const ArgLists& raw);
 			void emitAttrMarkers(const PpToken& at, const AttrArgs& attr, List<PpToken>& os);
 			B32 expandBuiltinName(const PpToken& t, List<PpToken>& os);

@@ -261,7 +261,10 @@ namespace rat::cc {
 			return (U32)arg.size();
 		}
 
-		B32 Preprocessor::gatherArgs(List<PpToken>& work, ArgLists& raw, PpToken& rparen) {
+		B32 Preprocessor::gatherArgs(List<PpToken>& work,
+																 ArgLists& raw,
+																 List<PpToken>& commas,
+																 PpToken& rparen) {
 			I32 depth = 1;
 			List<PpToken> cur;
 			for(;;) {
@@ -280,6 +283,7 @@ namespace rat::cc {
 				}
 				if(depth == 1 && isPunct(w, ",")) {
 					raw.push_back(std::move(cur));
+					commas.push_back(w);
 					cur.clear();
 				} else {
 					cur.push_back(w);
@@ -287,7 +291,10 @@ namespace rat::cc {
 			}
 		}
 
-		B32 Preprocessor::mapArgs(const Macro& m, const ArgLists& raw, ArgLists& actuals) {
+		B32 Preprocessor::mapArgs(const Macro& m,
+															const ArgLists& raw,
+															const List<PpToken>& commas,
+															ArgLists& actuals) {
 			if(!m.vaName) {
 				if(m.formals.empty() && raw.size() == 1 && raw[0].empty())
 					return true;
@@ -302,8 +309,12 @@ namespace rat::cc {
 			actuals.assign(raw.begin(), raw.begin() + np);
 			List<PpToken> va;
 			for(U64 j = np; j < raw.size(); ++j) {
-				if(j > np)
-					va.push_back(makeToken(Pk::Punct, ","));
+				if(j > np) {
+					PpToken comma = makeToken(Pk::Punct, ",");
+					// keep the space before the comma for #__VA_ARGS__
+					comma.spaceBefore = commas[j - 1].spaceBefore;
+					va.push_back(comma);
+				}
 				va.insert(va.end(), raw[j].begin(), raw[j].end());
 			}
 			actuals.push_back(std::move(va));
@@ -428,11 +439,12 @@ namespace rat::cc {
 				}
 				work.pop_back(); // (
 				ArgLists raw;
+				List<PpToken> commas;
 				PpToken rparen;
-				if(!gatherArgs(work, raw, rparen))
+				if(!gatherArgs(work, raw, commas, rparen))
 					return os;
 				ArgLists actuals;
-				if(!mapArgs(m, raw, actuals))
+				if(!mapArgs(m, raw, commas, actuals))
 					return os;
 				// the builtin __attribute__ erases its list, but noinline and alias survive
 				// as marker keywords and aligned(n) as the equivalent _Alignas(n), so the
