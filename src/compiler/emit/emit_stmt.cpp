@@ -290,6 +290,16 @@ namespace rat::cc {
 		return !arrayBound(d.type, count);
 	}
 
+	// an array bound in t is not a constant, also behind pointers
+	B32 Emitter::isVariablyModified(CType t) {
+		DryRunDiag dryRun(diag);
+		I64 count;
+		for(const ArrayType* dim = t.array; dim != nullptr; dim = dim->elem.array)
+			if(dim->count == 0 && dim->countExpr && !folder.evalInt(dim->countExpr, count))
+				return true;
+		return false;
+	}
+
 	B32 Emitter::stmtHasVla(const Stmt* s) {
 		if(!s)
 			return false;

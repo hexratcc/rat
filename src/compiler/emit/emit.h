@@ -51,6 +51,7 @@ namespace rat::cc {
 			// per-node action, run before the children
 			virtual B32 onExpr(const Expr*) { return true; }
 			virtual B32 onStmt(const Stmt*) { return true; }
+			virtual void afterStmt(const Stmt*) {} // run after the children
 		};
 
 		B32 walkExpr(AstWalk& w, const Expr* e);
@@ -265,6 +266,7 @@ namespace rat::cc {
 		B32 asmFitsRegister(CType t) const;
 		B32 emitCondBranch(Function& fn, const Expr* cond, Block* trueB, Block* falseB);
 		B32 declMayBeVla(const Declarator& d);
+		B32 isVariablyModified(CType t);
 		B32 stmtHasVla(const Stmt* s);
 		B32 blockDeclaresVla(const Stmt* s);
 		void restoreStack(Function& fn, Node* sp);
@@ -272,6 +274,8 @@ namespace rat::cc {
 		// AST scans
 		void collectAddrTaken(const Stmt* s);
 		void collectLabels(Function& fn, const Stmt* s);
+		B32 checkVmJumps(const Stmt* s);
+		B32 entersVmScope(const List<const Declarator*>& from, const List<const Declarator*>& to);
 		static B32 containsLabel(const Stmt* s);
 		static B32 containsSwitchCase(const Stmt* s);
 		void collectSwitchCases(const Stmt* s, List<const Stmt*>& cases, const Stmt*& def);

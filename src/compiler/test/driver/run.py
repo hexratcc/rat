@@ -82,6 +82,12 @@ def preprocess_output():
     check("e-linemarkers", "config.h\"\n" in text and "other.h\"\n" in text, f"pp.i has no header linemarkers {text!r}")
 
 
+def vla_jumps():
+    for name, message in (("vla_goto", "jump into scope"), ("vla_switch", "switch jumps into scope")):
+        built = cc("-c", here / f"{name}.c", "-o", f"{name}.o")
+        check(name.replace("_", "-"), built.returncode == 1 and message in built.stderr, f"no '{message}' error")
+
+
 def run_mode():
     result = cc("-run", here / "args.c", "a", "b c", "-x")
     check("run", result.returncode == 14 and result.stdout == "[a][b c][-x]\n", f"-run gave {result.returncode} {result.stdout!r}")
@@ -95,6 +101,7 @@ def suite():
     accepted_flags()
     preprocess_output()
     run_mode()
+    vla_jumps()
 
 
 s.for_levels(suite)
