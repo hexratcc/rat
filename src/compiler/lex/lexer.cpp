@@ -14,8 +14,9 @@ namespace rat::cc {
 				"else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long",
 				"register", "restrict", "return", "short", "signed", "sizeof", "static", "struct",
 				"switch", "typedef", "union", "unsigned", "void", "volatile", "while", "_Bool",
-				"_Complex", "_Imaginary", "_Generic", "_Static_assert", "__real__", "__imag__",
-				"typeof", "__rat_noinline__", "__rat_alias__", "asm", "_Alignof", "_Alignas",
+				"_Complex", "_Imaginary", "_Generic", "_Static_assert", "_Noreturn", "_Thread_local",
+				"__real__", "__imag__", "typeof", "__rat_noinline__", "__rat_alias__", "asm", "_Alignof",
+				"_Alignas",
 				// punctuation
 				"(", ")", "{", "}", "[", "]", ";", ",", ".", "->", "...", "+", "-", "*", "/", "%",
 				"++", "--", "&", "|", "^", "~", "!", "&&", "||", "<", ">", "<=", ">=", "==", "!=",

@@ -24,7 +24,7 @@ namespace rat::cc {
 
 		// clang-format off
 		const C8* const kBuiltinDefs[] = {
-				"__STDC__ 1", "__STDC_HOSTED__ 1", "__STDC_VERSION__ 199901L",
+				"__STDC__ 1", "__STDC_HOSTED__ 1", "__STDC_VERSION__ 201112L",
 				// GNU C extensions
 				"__attribute__(x)", "__attribute(x)", "__asm__ asm", "__asm asm", "__restrict",
 				"__restrict__ restrict", "__inline inline", "__inline__ inline", "__volatile__ volatile",

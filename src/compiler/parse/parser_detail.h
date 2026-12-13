@@ -77,7 +77,9 @@ namespace rat::cc::detail {
 					{TokKind::KwExtern, TokSyntax::Storage},
 					{TokKind::KwAuto, TokSyntax::Storage},
 					{TokKind::KwRegister, TokSyntax::Storage},
+					{TokKind::KwThreadLocal, TokSyntax::Storage},
 					{TokKind::KwInline, TokSyntax::FuncSpec},
+					{TokKind::KwNoreturn, TokSyntax::FuncSpec},
 			};
 			constexpr TokKind kTypeWords[] = {
 					TokKind::KwVoid, TokKind::KwBool, TokKind::KwChar, TokKind::KwShort, TokKind::KwInt,

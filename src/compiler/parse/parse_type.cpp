@@ -112,6 +112,8 @@ namespace rat::cc {
 			}
 			if(!detail::isQualOrStorage(peek().kind))
 				return true;
+			if(check(TokKind::KwThreadLocal))
+				return fail(peek(), "_Thread_local is not supported");
 			TokKind kind = advance().kind;
 			++seen.count[(U32)kind];
 			if(detail::tokSyntax(kind).spec & detail::TokSyntax::Storage)

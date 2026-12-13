@@ -10,7 +10,7 @@ namespace rat::cc {
 			// clang-format off
 			static const Def kDefs[] = {
 					// language / conformance
-					{"__STDC_VERSION__", "201112L"}, {"__STDC_UTF_16__", "1"}, {"__STDC_UTF_32__", "1"},
+					{"__STDC_UTF_16__", "1"}, {"__STDC_UTF_32__", "1"},
 					{"__STDC_IEC_559__", "1"}, {"__STDC_NO_ATOMICS__", "1"}, {"__STDC_NO_THREADS__", "1"},
 					{"__VERSION__", "\"ratcc 0.1\""}, {"__NO_INLINE__", "1"}, {"__GNUC__", "4"},
 					{"__GNUC_MINOR__", "2"}, {"__GNUC_PATCHLEVEL__", "1"},
