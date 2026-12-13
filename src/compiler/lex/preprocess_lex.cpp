@@ -423,6 +423,9 @@ namespace rat::cc {
 					break;
 				v.u = v.u * (U64)base + (U64)d;
 			}
+			// in #if a constant intmax_t cannot hold is uintmax_t
+			if(v.u > INT64_MAX)
+				v.isU = true;
 			for(; p < txt.size(); ++p)
 				if(txt[p] == 'u' || txt[p] == 'U')
 					v.isU = true;

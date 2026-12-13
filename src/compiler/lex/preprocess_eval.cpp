@@ -160,7 +160,9 @@ namespace rat::cc {
 				live = saved && !c.truth();
 				Val b = parseExpr();
 				live = saved;
-				return c.truth() ? a : b;
+				Val r = c.truth() ? a : b;
+				r.isU = a.isU || b.isU; // usual arithmetic conversions
+				return r;
 			}
 			return c;
 		}
