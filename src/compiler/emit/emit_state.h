@@ -65,6 +65,9 @@ namespace rat::cc {
 		List<Pair<Function::Var, U32>> restrictVars;
 		Map<String, Label> labels;
 		List<LoopFrame> loops;
+		List<Pair<const Stmt*, Node*>> blocks;		 // open compounds, with the mark a goto out restores
+		Map<const Stmt*, Set<String>> blockLabels; // labels inside a block, see labelsIn
+		List<Node*> gotoRestores;									 // by forward gotos, see finishGotoRestores
 		List<Map<const Stmt*, Block*>> switches;
 		Scopes scopes;
 		Map<const ArrayType*, Node*> vlaDims; // bound of a VLA dim, taken once at its declaration

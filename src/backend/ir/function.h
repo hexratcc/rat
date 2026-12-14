@@ -118,7 +118,7 @@ namespace rat {
 
 		Node* stackAlloc(Node* byteCount);
 		Node* stackSave() { return make(Opcode::StackSave, ptrTy(), {control(), mem()}); }
-		void stackRestore(Node* saved);
+		Node* stackRestore(Node* saved);
 
 		// an indirect call has a target and an empty callee
 		Node* call(const String& callee,

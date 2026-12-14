@@ -93,8 +93,10 @@ namespace rat {
 		return make(Opcode::StackAlloc, ptrTy(), {control(), mem(), byteCount});
 	}
 
-	void Function::stackRestore(Node* saved) {
-		set(memVar, make(Opcode::StackRestore, memTy(), {control(), mem(), saved}));
+	Node* Function::stackRestore(Node* saved) {
+		Node* restore = make(Opcode::StackRestore, memTy(), {control(), mem(), saved});
+		set(memVar, restore);
+		return restore;
 	}
 
 	void Function::bindEffects(Node* n) {

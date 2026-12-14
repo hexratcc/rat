@@ -178,6 +178,27 @@ namespace rat::cc {
 			B32 onStmt(const Stmt* s) override { return s->kind != StmtKind::Label; }
 		};
 
+		// a label or case can enter the block past its mark
+		struct EnterPastMarkWalk final : LabelWalkBase {
+			B32 onStmt(const Stmt* s) override {
+				return s->kind != StmtKind::Label && s->kind != StmtKind::Case &&
+							 s->kind != StmtKind::Default;
+			}
+		};
+
+		struct LabelNamesWalk final : LabelWalkBase {
+			explicit LabelNamesWalk(Set<String>& all)
+			: names(all) {}
+			B32 onStmt(const Stmt* s) override;
+			Set<String>& names;
+		};
+
+		B32 LabelNamesWalk::onStmt(const Stmt* s) {
+			if(s->kind == StmtKind::Label)
+				names.insert(*s->label);
+			return true;
+		}
+
 		struct RefersToWalk final : AstWalk {
 			explicit RefersToWalk(const String& n)
 			: name(n) {
@@ -321,6 +342,20 @@ namespace rat::cc {
 	B32 Emitter::containsLabel(const Stmt* s) {
 		detail::HasLabelWalk w;
 		return !detail::walkStmt(w, s);
+	}
+
+	B32 Emitter::gotoMayRestoreTo(const Stmt* block) {
+		detail::EnterPastMarkWalk w;
+		return detail::walkStmt(w, block);
+	}
+
+	const Set<String>& Emitter::labelsIn(const Stmt* block) {
+		auto [it, added] = func.blockLabels.try_emplace(block);
+		if(added) {
+			detail::LabelNamesWalk w(it->second);
+			detail::walkStmt(w, block);
+		}
+		return it->second;
 	}
 
 	B32 Emitter::containsSwitchCase(const Stmt* s) {

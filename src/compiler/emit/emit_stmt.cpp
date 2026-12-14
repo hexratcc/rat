@@ -322,9 +322,10 @@ namespace rat::cc {
 		return false;
 	}
 
-	void Emitter::restoreStack(Function& fn, Node* sp) {
+	Node* Emitter::restoreStack(Function& fn, Node* sp) {
 		if(sp && sp != func.sp && !func.sawAlloca && !fn.blockFinished())
-			fn.stackRestore(sp);
+			return fn.stackRestore(sp);
+		return nullptr;
 	}
 
 	B32 Emitter::emitCompound(Function& fn, const Stmt* s) {
@@ -336,9 +337,14 @@ namespace rat::cc {
 			mark = fn.stackSave();
 			func.sp = mark;
 		}
+		Node* gotoMark = nullptr;
+		if(mark && gotoMayRestoreTo(s))
+			gotoMark = mark;
+		func.blocks.push_back({s, gotoMark});
 		for(const Stmt* child : s->body)
 			if(!emitBlockItem(fn, child))
 				return false;
+		func.blocks.pop_back();
 		restoreStack(fn, mark);
 		func.sp = mark ? mark : outerSp;
 		func.scopes.pop();
@@ -476,9 +482,36 @@ namespace rat::cc {
 		auto it = func.labels.find(*s->label);
 		if(it == func.labels.end())
 			return diag.fail("use of undeclared label '" + *s->label + "'");
-		restoreStack(fn, it->second.sp);
-		fn.jmp(it->second.block);
+		const Label& label = it->second;
+		if(label.sp || !func.sp)
+			restoreStack(fn, label.sp);
+		else if(Node* restore = restoreStack(fn, labelAheadSp(*s->label)))
+			func.gotoRestores.push_back(restore); // an alloca may still come later
+		fn.jmp(label.block);
 		return true;
+	}
+
+	// an alloca may run after a mark, so in a function with alloca a forward goto restores nothing
+	void Emitter::finishGotoRestores(Function& fn) {
+		if(!func.sawAlloca)
+			return;
+		for(Node* restore : func.gotoRestores) {
+			restore->replaceAllUsesWith(cast<StackRestoreNode>(restore)->getMemory());
+			fn.removeNode(restore);
+		}
+	}
+
+	// a goto to a label not entered yet restores the mark of the outermost block it leaves
+	Node* Emitter::labelAheadSp(const String& label) {
+		Node* sp = nullptr;
+		for(auto it = func.blocks.rbegin(); it != func.blocks.rend(); ++it) {
+			const auto& [block, mark] = *it;
+			if(labelsIn(block).count(label))
+				return sp;
+			if(mark)
+				sp = mark;
+		}
+		return sp;
 	}
 
 	namespace detail {

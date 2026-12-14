@@ -531,6 +531,7 @@ namespace rat::cc {
 			fn->seal(label.block);
 		if(!fn->blockFinished())
 			emitReturn(*fn, nullptr);
+		finishGotoRestores(*fn);
 		fn->setLoc(0); // nodes later passes create carry no line
 		// statements emitted into unreachable blocks leave anchored nodes with a
 		// null control input behind. Drop them so every backend sees a graph
