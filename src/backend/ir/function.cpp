@@ -279,6 +279,9 @@ namespace rat {
 		Node* val = nullptr;
 		if(block->sealed && block->preds.size() == 1) {
 			val = read(var, block->predBlocks[0]);
+		} else if(block->preds.empty() && block->ctrl && !block->region) {
+			// no def reached the entry, ie. a goto skipped it (only the entry has control but no region)
+			val = constInt(varTypes[var], 0);
 		} else {
 			PhiNode* p = phi(varTypes[var], block->region, {});
 			noteBinding(var, p, block->ctrl, nullptr);
