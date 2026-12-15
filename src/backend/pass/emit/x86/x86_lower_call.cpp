@@ -55,18 +55,6 @@ namespace rat {
 		return true;
 	}
 
-	void X86LowerPass::emitAsm(AsmNode* a) {
-		for(U32 i = 0; i < a->getOutputCount(); ++i) {
-			ProjNode* out = a->projection(AsmNode::outputProjIndex(i));
-			if(!out)
-				continue;
-			Node* src = a->getInputOperand(i);
-			U32 cls = classOf(out->getType());
-			VReg s = classValue(src, cls);
-			moveValue(vregFor(out), s, cls, opWidth(out->getType()));
-		}
-	}
-
 	B32 X86LowerPass::emitBuiltin(CallNode* c) {
 		const String& callee = c->getCallee();
 		Node* vp = c->projection(CallNode::valueProjIndex());

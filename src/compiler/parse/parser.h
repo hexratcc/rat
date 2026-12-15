@@ -125,11 +125,7 @@ namespace rat::cc {
 		void popScope();
 		Stmt* parseStatement();
 		Stmt* parseAsmStatement();
-		B32 parseAsmOperands(List<AsmOperand>& out);
-		B32 parseAsmStrings(List<const String*>& out);
-		B32 parseAsmLabels(List<const String*>& out);
 		B32 parseStrings(String& out, const C8* where);
-		B32 parseAsmTemplate(const String*& out);
 		Stmt* parseLabeledSub();
 		Stmt* parseLabel();
 		Stmt* parseGoto();

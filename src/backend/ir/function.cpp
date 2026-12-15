@@ -65,7 +65,7 @@ namespace rat {
 		Node* l = make(Opcode::Load, ty, {control(), mem(), ptr});
 		if(isVolatile) {
 			l->setFlag(NodeFlag::Volatile, true);
-			inlineAsm(String(), {}, {l});
+			inlineAsm(String(), {l});
 		}
 		return l;
 	}
@@ -132,19 +132,12 @@ namespace rat {
 		return nullptr;
 	}
 
-	List<Node*> Function::inlineAsm(const String& text, const List<Type*>& outs, const Nodes& args) {
-		List<Type*> elems{ctrlTy(), memTy()};
-		elems.insert(elems.end(), outs.begin(), outs.end());
+	void Function::inlineAsm(const String& text, const Nodes& args) {
 		List<Node*> ins{control(), mem()};
 		ins.insert(ins.end(), args.begin(), args.end());
-
-		Node* a = make(Opcode::Asm, mod->getTuple(elems), ins, outs.size());
+		Node* a = make(Opcode::Asm, mod->getTuple({ctrlTy(), memTy()}), ins);
 		a->setText(text);
 		bindEffects(a);
-		List<Node*> results;
-		for(U32 i = 0; i < outs.size(); ++i)
-			results.push_back(proj(a, AsmNode::outputProjIndex(i), outs[i], "out"));
-		return results;
 	}
 
 	ProjNode* Function::proj(Node* tuple, U32 index, Type* type, const C8* label) {

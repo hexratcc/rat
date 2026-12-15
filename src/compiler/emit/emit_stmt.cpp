@@ -428,7 +428,8 @@ namespace rat::cc {
 		case StmtKind::Goto:
 			return emitGoto(fn, s);
 		case StmtKind::Asm:
-			return emitAsm(fn, s);
+			fn.inlineAsm(String(), {});
+			return true;
 		}
 		return diag.fail("unsupported statement");
 	}
@@ -519,104 +520,5 @@ namespace rat::cc {
 			StmtKind kind = s->kind;
 			return kind == StmtKind::Label || kind == StmtKind::Case || kind == StmtKind::Default;
 		}
-
-		B32 isRegConstraint(const String& c, B32 isOutput, B32& readWrite) {
-			U32 i = 0;
-			readWrite = false;
-			if(isOutput) {
-				if(c.empty() || (c[0] != '=' && c[0] != '+'))
-					return false;
-				readWrite = c[0] == '+';
-				i = 1;
-			}
-			if(i < c.size() && c[i] == '&')
-				++i;
-			return i + 1 == c.size() && c[i] == 'r';
-		}
-
-		B32 matchingConstraint(const String& c, U32& index) {
-			if(c.size() != 1 || c[0] < '0' || c[0] > '9')
-				return false;
-			index = (U32)(c[0] - '0');
-			return true;
-		}
 	} // namespace detail
-
-	B32 Emitter::emitAsm(Function& fn, const Stmt* s) {
-		const AsmBlock* a = s->asmBlock;
-		if(a->isGoto)
-			return diag.fail("'asm goto' is not supported");
-		if(!a->text->empty())
-			return diag.fail("inline assembly with a non-empty template is not supported");
-
-		List<LValue> lvs;
-		List<B32> readsBack(a->outputs.size(), false);
-		List<const Expr*> tie(a->outputs.size(), nullptr);
-		for(U32 i = 0; i < a->outputs.size(); ++i) {
-			const AsmOperand& op = a->outputs[i];
-			B32 readWrite = false;
-			if(!detail::isRegConstraint(*op.constraint, true, readWrite))
-				return diag.fail("unsupported asm output constraint '" + *op.constraint + "'");
-			LValue lv;
-			if(!emitLValue(fn, op.expr, lv))
-				return false;
-			if(!asmFitsRegister(lv.type) || lv.isBitfield)
-				return diag.fail("asm operand type does not fit a register");
-			lvs.push_back(lv);
-			readsBack[i] = readWrite;
-		}
-
-		List<const Expr*> extra; // inputs that no output is tied to
-		for(const AsmOperand& op : a->inputs) {
-			U32 which = 0;
-			if(detail::matchingConstraint(*op.constraint, which)) {
-				if(which >= tie.size() || readsBack[which] || tie[which])
-					return diag.fail("asm matching constraint '" + *op.constraint + "' names no free output");
-				tie[which] = op.expr;
-				continue;
-			}
-			B32 readWrite = false;
-			if(!detail::isRegConstraint(*op.constraint, false, readWrite))
-				return diag.fail("unsupported asm input constraint '" + *op.constraint + "'");
-			extra.push_back(op.expr);
-		}
-		for(U32 i = 0; i < tie.size(); ++i)
-			if(!tie[i] && !readsBack[i])
-				return diag.fail("asm output operand is not tied to an input, so it has no defined value");
-
-		List<Type*> outTypes;
-		List<Node*> args;
-		for(U32 i = 0; i < lvs.size(); ++i) {
-			Node* in = nullptr;
-			if(readsBack[i]) {
-				in = loadLValue(fn, lvs[i]);
-			} else {
-				Value v = emitExpr(fn, tie[i]);
-				if(!v.node)
-					return false;
-				in = convert(fn, v.node, v.type, lvs[i].type);
-			}
-			args.push_back(in);
-			outTypes.push_back(irType(lvs[i].type));
-		}
-		for(const Expr* e : extra) {
-			Value v = emitExpr(fn, e);
-			if(!v.node)
-				return false;
-			if(!asmFitsRegister(v.type))
-				return diag.fail("asm operand type does not fit a register");
-			args.push_back(v.node);
-		}
-
-		List<Node*> outs = fn.inlineAsm(*a->text, outTypes, args);
-		for(U32 i = 0; i < outs.size(); ++i)
-			storeLValue(fn, lvs[i], outs[i]);
-		return true;
-	}
-
-	B32 Emitter::asmFitsRegister(CType t) const {
-		if(isAggregate(t) || isComplexType(t) || isVoidType(t) || isArrayType(t))
-			return false;
-		return byteSize(t) <= 8;
-	}
 } // namespace rat::cc

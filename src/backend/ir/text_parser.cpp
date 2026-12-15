@@ -356,7 +356,6 @@ namespace rat {
 				if(!decodeBytes(text, bytes))
 					return fail("malformed asm template: " + line);
 				pn.name.assign(bytes.begin(), bytes.end());
-				pn.imm = pn.ty->isTuple() ? pn.ty->getTupleElementCount() - 2 : 0;
 				pn.operands = parseVRefs(rest);
 				return true;
 			}

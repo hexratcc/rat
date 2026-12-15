@@ -7,7 +7,7 @@ long f(long n, long a) {
 	long x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11;
 	{
 		long v[n];
-		__asm__ volatile("" ::"r"(v) : "memory");
+		__asm__ volatile("" ::: "memory");
 		x1 = a * 3 + 1;
 		x2 = a * 4 + 2;
 		x3 = a * 5 + 3;

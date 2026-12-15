@@ -259,8 +259,6 @@ namespace rat {
 			return emitLoad(cast<LoadNode>(n));
 		case Opcode::Call:
 			return emitCall(cast<CallNode>(n));
-		case Opcode::Asm:
-			return emitAsm(cast<AsmNode>(n));
 		case Opcode::StackAlloc: {
 			VReg sz = gpValue(cast<StackAllocNode>(n)->getSize());
 			MachineInstr& m = put(X86Op::StackAlloc, {vr(vregFor(n))}, {vr(sz)});

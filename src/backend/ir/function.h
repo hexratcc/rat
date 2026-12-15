@@ -128,7 +128,7 @@ namespace rat {
 							 const CallAbi& abi = {},
 							 Node* target = nullptr);
 
-		List<Node*> inlineAsm(const String& text, const List<Type*>& outs, const Nodes& args);
+		void inlineAsm(const String& text, const Nodes& args);
 
 		// control
 		ProjNode* proj(Node* tuple, U32 index, Type* type, const C8* label);

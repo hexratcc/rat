@@ -12,109 +12,25 @@ namespace rat::cc {
 		return true;
 	}
 
-	// string-literal...
-	B32 Parser::parseAsmTemplate(const String*& out) {
-		String bytes;
-		if(!parseStrings(bytes, "'asm'"))
-			return false;
-		out = arena.make<String>(std::move(bytes));
-		return true;
-	}
-
-	// [ operand [, operand]... ]
-	// operand: [ '[' name ']' ] string-literal... ( expr )
-	B32 Parser::parseAsmOperands(List<AsmOperand>& out) {
-		if(check(TokKind::Colon) || check(TokKind::RParen))
-			return true;
-		for(;;) {
-			AsmOperand op;
-			if(accept(TokKind::LBracket)) {
-				if(!check(TokKind::Identifier))
-					return fail(peek(), "expected a symbolic operand name");
-				op.name = arena.make<String>(lex.text(advance()));
-				if(!expect(TokKind::RBracket))
-					return false;
-			}
-			if(!parseAsmTemplate(op.constraint) ||
-				 !expect(TokKind::LParen, "'(' after an asm constraint"))
-				return false;
-			op.expr = parseExpression();
-			if(!op.expr || !expect(TokKind::RParen))
-				return false;
-			out.push_back(op);
-			if(!accept(TokKind::Comma))
-				break;
-		}
-		return true;
-	}
-
-	// [ string-literal... [, string-literal...]... ]
-	B32 Parser::parseAsmStrings(List<const String*>& out) {
-		if(check(TokKind::Colon) || check(TokKind::RParen))
-			return true;
-		for(;;) {
-			const String* s = nullptr;
-			if(!parseAsmTemplate(s))
-				return false;
-			out.push_back(s);
-			if(!accept(TokKind::Comma))
-				break;
-		}
-		return true;
-	}
-
-	// [ name [, name]... ]
-	B32 Parser::parseAsmLabels(List<const String*>& out) {
-		while(!check(TokKind::RParen)) {
-			if(!check(TokKind::Identifier))
-				return fail(peek(), "expected a label name in 'asm goto'");
-			out.push_back(arena.make<String>(lex.text(advance())));
-			if(!accept(TokKind::Comma))
-				break;
-		}
-		return true;
-	}
-
-	// asm [ volatile | inline | goto ]... ( template [: out [: in [: clobbers [: labels]]]] ) ;
-	// no colon at all means basic asm, which is always volatile
+	// asm [ volatile | inline ]... ( "" [: [ string-literal [, string-literal]... ]]... ) ;
+	// only the empty template, a compiler barrier. Clobber strings are skipped, it clobbers all memory
 	Stmt* Parser::parseAsmStatement() {
 		Token kw = advance(); // asm
-		AsmBlock* blk = arena.make<AsmBlock>();
-		for(;;) {
-			if(accept(TokKind::KwVolatile))
-				blk->isVolatile = true;
-			else if(accept(TokKind::KwGoto))
-				blk->isGoto = true;
-			else if(!accept(TokKind::KwInline))
-				break;
-		}
-		if(!expect(TokKind::LParen, "'(' after 'asm'") || !parseAsmTemplate(blk->text))
+		while(check(TokKind::KwVolatile) || check(TokKind::KwInline))
+			advance();
+		String text;
+		if(!expect(TokKind::LParen, "'(' after 'asm'") || !parseStrings(text, "'asm'"))
 			return nullptr;
-		U32 section = 0;
-		while(accept(TokKind::Colon)) {
-			B32 parsed;
-			if(section == 0)
-				parsed = parseAsmOperands(blk->outputs);
-			else if(section == 1)
-				parsed = parseAsmOperands(blk->inputs);
-			else if(section == 2)
-				parsed = parseAsmStrings(blk->clobbers);
-			else if(section == 3)
-				parsed = parseAsmLabels(blk->labels);
-			else
-				return fail(peek(), "too many ':' sections in 'asm'");
-			if(!parsed)
-				return nullptr;
-			++section;
-		}
-		if(section == 0)
-			blk->isVolatile = true;
-		if(!expect(TokKind::RParen, "')' closing 'asm'") ||
-			 !expect(TokKind::Semicolon, "';' after an 'asm' statement"))
+		if(!text.empty())
+			return fail(kw, "inline assembly with a non-empty template is not supported");
+		while(accept(TokKind::Colon))
+			while(check(TokKind::StringLiteral) || check(TokKind::Comma))
+				advance();
+		if(!accept(TokKind::RParen))
+			return fail(peek(), "asm operands are not supported");
+		if(!expect(TokKind::Semicolon, "';' after an 'asm' statement"))
 			return nullptr;
-		Stmt* s = makeStmt(StmtKind::Asm, kw.offset);
-		s->asmBlock = blk;
-		return s;
+		return makeStmt(StmtKind::Asm, kw.offset);
 	}
 
 	// [ alias ( string-literal... ) | asm | noinline | alignas ]...
@@ -122,9 +38,11 @@ namespace rat::cc {
 	B32 Parser::parseDeclAttributes(const String*& aliasOut, B32& noInlineOut, U32& alignOut) {
 		for(;;) {
 			if(accept(TokKind::KwAlias)) {
+				String target;
 				if(!expect(TokKind::LParen, "'(' after an alias attribute") ||
-					 !parseAsmTemplate(aliasOut) || !expect(TokKind::RParen))
+					 !parseStrings(target, "an alias attribute") || !expect(TokKind::RParen))
 					return false;
+				aliasOut = arena.make<String>(std::move(target));
 			} else if(check(TokKind::KwAsm)) {
 				return fail(peek(), "asm labels on declarations are not supported");
 			} else if(accept(TokKind::KwNoinline)) {

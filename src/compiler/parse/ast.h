@@ -453,22 +453,6 @@ namespace rat::cc {
 		U32 offset = 0;
 	};
 
-	struct AsmOperand {
-		const String* name = nullptr; // symbolic name, optional
-		const String* constraint = nullptr;
-		Expr* expr = nullptr;
-	};
-
-	struct AsmBlock {
-		const String* text = nullptr; // template, with escapes already resolved
-		B32 isVolatile = false;
-		B32 isGoto = false;
-		List<AsmOperand> outputs;
-		List<AsmOperand> inputs;
-		List<const String*> clobbers;
-		List<const String*> labels;
-	};
-
 	struct Stmt {
 		StmtKind kind = StmtKind::Empty;
 		U32 offset = 0;
@@ -480,7 +464,6 @@ namespace rat::cc {
 		Stmt* forInit = nullptr;
 		Expr* forPost = nullptr;
 		const String* label = nullptr;
-		AsmBlock* asmBlock = nullptr;
 	};
 
 	CType promote(CType t);

@@ -206,7 +206,6 @@ namespace rat {
 
 		// calls, params and returns
 		B32 emitMathIntrinsic(CallNode* c);
-		void emitAsm(AsmNode* a);
 		B32 emitBuiltin(CallNode* c);
 		void emitCall(CallNode* c);
 		void pushCallArgs(CallNode* c, X86ArgAssigner& as, List<CallArg>& args);

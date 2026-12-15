@@ -33,8 +33,6 @@ namespace rat::cc {
 		B32 exactInSigned64(Opcode op, CType a, CType b);
 		B32 exactInUnsigned64(Opcode op, CType a, CType b);
 		B32 isLabeledStmt(const Stmt* s);
-		B32 isRegConstraint(const String& c, B32 isOutput, B32& readWrite);
-		B32 matchingConstraint(const String& c, U32& index);
 
 		// shared child traversal for AST scans
 		struct AstWalk {
@@ -263,8 +261,6 @@ namespace rat::cc {
 		B32 emitReturn(Function& fn, const Expr* value);
 		B32 enterLabel(Function& fn, const Stmt* stmt);
 		B32 emitGoto(Function& fn, const Stmt* stmt);
-		B32 emitAsm(Function& fn, const Stmt* stmt);
-		B32 asmFitsRegister(CType t) const;
 		B32 emitCondBranch(Function& fn, const Expr* cond, Block* trueB, Block* falseB);
 		B32 declMayBeVla(const Declarator& d);
 		B32 isVariablyModified(CType t);

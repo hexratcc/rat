@@ -308,15 +308,12 @@ namespace rat {
 		static constexpr U32 valueProjIndex() { return 2; }
 	};
 
-	// inline assembly, control, memory, input operand values.., imm is the output count
+	// inline assembly, control, memory, then the values it keeps alive
 	struct AsmNode : FixedOpcodeNode<Opcode::Asm, AnchoredNode> {
 		const String& getText() const { return text->text; }
-		Node* getInputOperand(U32 index) const { return getInput(2 + index); }
-		U32 getOutputCount() const { return (U32)imm; }
 
 		static constexpr U32 controlProjIndex() { return 0; }
 		static constexpr U32 memoryProjIndex() { return 1; }
-		static constexpr U32 outputProjIndex(U32 index) { return 2 + index; }
 	};
 
 	// broadcast one scalar into every lane of a vector

@@ -320,19 +320,15 @@ namespace rat::cc {
 	}
 
 	// [ ; | asm-stmt | declaration ]... eof
-	// a file-scope asm-stmt must have an empty template
+	// a file-scope asm-stmt is a no-op
 	TransUnit* Parser::parseUnit() {
 		TransUnit* unit = arena.make<TransUnit>();
 		while(!failed && !check(TokKind::Eof)) {
-			Token start = peek();
 			if(accept(TokKind::Semicolon))
 				continue;
 			if(check(TokKind::KwAsm)) {
-				Stmt* s = parseAsmStatement();
-				if(!s)
+				if(!parseAsmStatement())
 					return nullptr;
-				if(!s->asmBlock->text->empty())
-					return fail(start, "file-scope assembly is not supported");
 				continue;
 			}
 			Stmt* s = parseDeclaration(unit);

@@ -355,13 +355,8 @@ namespace rat {
 	}
 
 	void VerifyPass::FunctionVerifier::checkAsm(const Node* n) {
-		const AsmNode* a = cast<AsmNode>(n);
 		checkCtrlMem(n, "Asm");
-		if(!checkTuple(n, "Asm", 2 + a->getOutputCount(), "the output count"))
-			return;
-		for(U32 i = 0; i < a->getOutputCount(); ++i)
-			if(!n->getType()->getTupleElement(2 + i)->isData())
-				err(n, "Asm output slot must be a data type");
+		checkTuple(n, "Asm", 2, "(control, memory)");
 	}
 
 	void VerifyPass::FunctionVerifier::checkArithmetic(const Node* n) {
