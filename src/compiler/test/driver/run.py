@@ -88,11 +88,6 @@ def vla_jumps():
         check(name.replace("_", "-"), built.returncode == 1 and message in built.stderr, f"no '{message}' error")
 
 
-def run_mode():
-    result = cc("-run", here / "args.c", "a", "b c", "-x")
-    check("run", result.returncode == 14 and result.stdout == "[a][b c][-x]\n", f"-run gave {result.returncode} {result.stdout!r}")
-
-
 def suite():
     multi_input()
     compile_only()
@@ -100,7 +95,6 @@ def suite():
     hard_errors()
     accepted_flags()
     preprocess_output()
-    run_mode()
     vla_jumps()
 
 

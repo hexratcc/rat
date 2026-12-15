@@ -2,16 +2,11 @@
 
 #include "builtin_headers.h"
 
-#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <unistd.h>
-#ifdef __linux__
-#include <sys/mman.h>
-#endif
 
 namespace rat::cc {
 	namespace detail {
@@ -29,18 +24,6 @@ namespace rat::cc {
 			}
 			return out;
 		}
-
-#ifdef __linux__
-		// vm.memfd_noexec needs MFD_EXEC, older kernels reject it
-		I32 createExecMemfd() {
-#ifdef MFD_EXEC
-			I32 fd = memfd_create("ratcc-run", MFD_CLOEXEC | MFD_EXEC);
-			if(fd >= 0 || errno != EINVAL)
-				return fd;
-#endif
-			return memfd_create("ratcc-run", MFD_CLOEXEC);
-		}
-#endif
 	} // namespace detail
 
 	B32 isSourceInput(const String& path) {
@@ -104,28 +87,5 @@ namespace rat::cc {
 		std::error_code ec;
 		if(std::filesystem::is_regular_file(path, ec))
 			std::remove(path.c_str());
-	}
-
-	void linkAndRun(LinkOptions& link, const List<String>& programArgs, String& err) {
-#ifdef __linux__
-		I32 fd = detail::createExecMemfd();
-		if(fd < 0) {
-			err = String("memfd_create failed, ") + std::strerror(errno);
-			return;
-		}
-		link.output = "/proc/self/fd/" + std::to_string(fd);
-		B32 linked = rat::link(link, err);
-		removeTempObjects(); // exec skips atexit
-		if(!linked)
-			return;
-		List<C8*> argv;
-		for(const String& arg : programArgs)
-			argv.push_back(const_cast<C8*>(arg.c_str()));
-		argv.push_back(nullptr);
-		fexecve(fd, argv.data(), environ);
-		err = String("cannot run the linked program, ") + std::strerror(errno);
-#else
-		err = "-run needs Linux";
-#endif
 	}
 } // namespace rat::cc

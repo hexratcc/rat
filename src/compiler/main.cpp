@@ -13,6 +13,7 @@
 #endif
 
 #include "cli.h"
+#include "linker.h"
 #include "rat.h"
 #include "string.h"
 
@@ -26,8 +27,6 @@ namespace detail {
 		List<String> inputs;
 		String output;
 		B32 compileOnly = false;
-		B32 runProgram = false;
-		List<String> programArgs;
 		DepFileOptions deps;
 		LinkOptions link;
 		U32 optLevel = 0;
@@ -105,7 +104,6 @@ namespace detail {
 					"  -ftime-passes         print per-phase and per-pass timing to stderr\n"
 					"  -fpass-stats          print pass statistics to stderr\n"
 					"  -list-passes          list available passes and exit\n"
-					"  -run <input.c> <args> compile, link and run in memory, args go to the program\n"
 					"\n"
 					"-W*, -std=, -pthread, -pipe and a few -f/-m flags are ignored.\n"
 					"-fPIC -fpic -fPIE -shared -S -static -m32 -fshort-enums are rejected.\n";
@@ -165,8 +163,6 @@ namespace detail {
 			opt.compileOnly = true;
 		else if(arg == "-E")
 			opt.preprocessOnly = true;
-		else if(arg == "-run")
-			opt.runProgram = true;
 		else if(arg == "-nostdinc")
 			opt.noStdInc = true;
 		else if(arg == "-undef")
@@ -225,10 +221,6 @@ namespace detail {
 			if(arg.size() > 1 && arg[0] == '-')
 				cli::die(kTool, "unknown option '" + arg + "'");
 			opt.inputs.push_back(arg);
-			if(opt.runProgram) {
-				opt.programArgs.assign(args.begin() + i, args.end());
-				break;
-			}
 		}
 		addLinkerArgs(linkerText, opt);
 		return opt;
@@ -356,15 +348,9 @@ namespace detail {
 		}
 		if(opt.compileOnly)
 			return 0;
-		if(opt.runProgram) {
-			if(opt.programArgs.empty())
-				opt.programArgs.push_back(opt.inputs.back());
-			linkAndRun(opt.link, opt.programArgs, err);
-		} else {
-			opt.link.output = opt.output.empty() ? "a.out" : opt.output;
-			if(rat::link(opt.link, err))
-				return 0;
-		}
+		opt.link.output = opt.output.empty() ? "a.out" : opt.output;
+		if(rat::link(opt.link, err))
+			return 0;
 		return cli::error(kTool, err);
 	}
 

@@ -2,12 +2,10 @@
 #define RAT_CC_DRIVER_H
 
 #include "core.h"
-#include "linker.h"
 
 namespace rat::cc {
 	namespace detail {
 		String escapeDepPath(const String& path);
-		I32 createExecMemfd();
 	} // namespace detail
 
 	struct DepFileOptions {
@@ -29,8 +27,6 @@ namespace rat::cc {
 	void removeTempObjects();
 	// keeps devices like /dev/null
 	void removeFailedOutput(const String& path);
-	// returns only on failure
-	void linkAndRun(LinkOptions& link, const List<String>& programArgs, String& err);
 } // namespace rat::cc
 
 #endif
