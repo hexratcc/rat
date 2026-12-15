@@ -123,18 +123,11 @@ namespace rat {
 			U32 sz = std::max(al->getAllocType()->byteSize(ptrBytes), 8u);
 			fl->allocOff[n->getId()] = reserve((U32)alignUp(sz, 8), al->getAlign());
 		}
-		if(conv->x87ByRef && isX87Ty(fn->getReturnType()))
-			fl->sretSlot = reserve(8); // stash for the hidden x87 sret pointer
 		fl->variadic = fn->getAttrs().variadic;
 		if(!fl->variadic)
 			return;
 		X86ArgAssigner as(*conv);
 		paramLocs(as);
-		if(conv->vaList == X86VaList::CharPtr) {
-			fl->namedGp = as.slot;
-			fl->overflowOff = conv->homeOff + 8 * (I32)as.slot;
-			return;
-		}
 		fl->namedGp = as.gpUsed;
 		fl->namedFp = as.sseUsed;
 		fl->overflowOff = conv->stackParamOff + (I32)as.stackBytes;
@@ -143,7 +136,7 @@ namespace rat {
 
 	X86LowerPass::Kind X86LowerPass::argKind(const Type* t) const {
 		if(isX87Ty(t))
-			return conv->x87ByRef ? Kind::Int : Kind::X87;
+			return Kind::X87;
 		return isSseTy(t) ? Kind::Sse : Kind::Int;
 	}
 
@@ -438,7 +431,6 @@ namespace rat {
 												MachineFunc& mf,
 												const TargetInfo& target) {
 		mod = &module;
-		conv = &x86CallConv(target.getTriple().os);
 		regs = target.registers();
 		ptrBytes = target.getPointerSizeInBytes();
 		Schedule s(f);

@@ -61,17 +61,6 @@ namespace rat::cc {
 		return String();
 	}
 
-	Node* Emitter::vaListRef(Function& fn, const Expr* ap) {
-		if(!lay.win64VaList)
-			return emitExpr(fn, ap).node;
-		LValue lv;
-		if(!emitLValue(fn, ap, lv))
-			return nullptr;
-		if(lv.isVar() || !lv.addr)
-			return diag.fail("va_list operand must be addressable");
-		return lv.addr;
-	}
-
 	B32 Emitter::oneArg(const Expr* e) {
 		if(e->args.size() == 1)
 			return true;
@@ -94,7 +83,7 @@ namespace rat::cc {
 	B32 Emitter::emitVaBuiltin(Function& fn, const Expr* e, Value& out) {
 		List<Node*> args;
 		for(U32 i = 0; i < e->args.size(); ++i) {
-			Node* n = i == 0 ? vaListRef(fn, e->args[i]) : emitExpr(fn, e->args[i]).node;
+			Node* n = emitExpr(fn, e->args[i]).node;
 			if(!n)
 				return true;
 			args.push_back(n);
@@ -107,16 +96,13 @@ namespace rat::cc {
 	B32 Emitter::emitVaCopyBuiltin(Function& fn, const Expr* e, Value& out) {
 		if(e->args.size() != 2)
 			return failBuiltin("__builtin_va_copy expects two arguments");
-		Node* dst = vaListRef(fn, e->args[0]);
+		Node* dst = emitExpr(fn, e->args[0]).node;
 		if(!dst)
 			return true;
 		Value src = emitExpr(fn, e->args[1]);
 		if(!src.node)
 			return true;
-		if(lay.win64VaList)
-			fn.store(dst, src.node);
-		else
-			emitMemCopy(fn, dst, src.node, lay.ptrBytes * 3);
+		emitMemCopy(fn, dst, src.node, lay.ptrBytes * 3);
 		out = voidValue(fn);
 		return true;
 	}

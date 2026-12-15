@@ -164,7 +164,7 @@ namespace rat::cc {
 				t.set(CType::Long);
 				t.set(CType::LongLong);
 			} else if(longCount == 1) {
-				t.bits = lay.longBits; // 64 on LP64 linux, 32 on LLP64 windows
+				t.bits = lay.longBits; // 64 on LP64
 				t.set(CType::Long);
 			} else
 				t.bits = 32;

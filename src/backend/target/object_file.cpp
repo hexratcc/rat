@@ -1,10 +1,7 @@
 #include "target/object_file.h"
 
 namespace rat {
-	ObjectFile::ObjectFile(ObjectFormat fmt)
-	: format(fmt) {
-		syms.push_back({"", Text, 0, false, false, false});
-	}
+	ObjectFile::ObjectFile() { syms.push_back({"", Text, 0, false, false, false}); }
 
 	List<U8>& ObjectFile::bytesOf(Section sec) {
 		assert(sec != Bss && "bss carries no bytes");
@@ -77,16 +74,5 @@ namespace rat {
 	void ObjectFile::partitionRelocs(RelBuckets buckets) const {
 		for(const Rel& r : relocs)
 			buckets[(U32)r.sec].push_back(&r);
-	}
-
-	void ObjectFile::write(std::ostream& os) {
-		if(format == ObjectFormat::Coff)
-			writeCoff(os);
-		else
-			writeElf(os);
-	}
-
-	UniquePtr<ObjectFile> createObjectFile(OS os) {
-		return std::make_unique<ObjectFile>(objectFormatFor(os));
 	}
 } // namespace rat

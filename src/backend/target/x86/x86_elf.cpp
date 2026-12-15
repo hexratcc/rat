@@ -63,7 +63,7 @@ namespace rat {
 		return out;
 	}
 
-	void ObjectFile::writeElf(std::ostream& os) {
+	void ObjectFile::write(std::ostream& os) {
 		RelBuckets relBySec;
 		partitionRelocs(relBySec);
 

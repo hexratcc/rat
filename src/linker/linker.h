@@ -4,11 +4,6 @@
 #include "core.h"
 
 namespace rat {
-	enum class LinkTarget {
-		LinuxX64,
-		WindowsX64 // TODO
-	};
-
 	struct LinkOptions {
 		List<String> inputs;
 		String output;
@@ -17,7 +12,6 @@ namespace rat {
 		String interp;
 		List<String> rpaths; // DT_RUNPATH dirs
 		String entry = "main";
-		LinkTarget target = LinkTarget::LinuxX64;
 	};
 
 	B32 link(const LinkOptions& opt, String& err);

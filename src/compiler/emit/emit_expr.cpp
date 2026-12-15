@@ -208,7 +208,7 @@ namespace rat::cc {
 			return {constSize(fn, n), sizeType(lay)};
 		}
 		case ExprKind::VaArg: {
-			Node* ap = vaListRef(fn, e->vaArg.ap);
+			Node* ap = emitExpr(fn, e->vaArg.ap).node;
 			if(!ap)
 				return {};
 			return emitVaArg(fn, ap, e->vaArg.type);

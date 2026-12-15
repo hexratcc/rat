@@ -212,7 +212,7 @@ namespace rat {
 		void pushCallArgs(CallNode* c, X86ArgAssigner& as, List<CallArg>& args);
 		Ops callUses(CallNode* c, const List<CallArg>& args, U32 sseUsed);
 		CallArg callArg(Node* arg, X86ArgAssigner& as, B32 zeroExt);
-		void callResult(Node* vp, const Type* rt, B32 sret, I32 retTemp);
+		void callResult(Node* vp, const Type* rt);
 		Ops moveRegReturn(VReg retSlot, const AbiRegs& regs, ReturnMove move);
 		void moveX87Return(VReg retSlot, U32 count, ReturnMove move);
 		VReg x87PartAddr(VReg base, U32 index);
@@ -220,7 +220,6 @@ namespace rat {
 		U32 emitPrologue();
 		void maskBoolParams(const List<X86ArgAssigner::Loc>& locs);
 		void lowerParam(U32 index, X86ArgAssigner::Loc l);
-		void x87Param(ProjNode* p, X86ArgAssigner::Loc l);
 		VReg stackParamAddr(U32 off) { return frameAddr((I64)(conv->stackParamOff + (I32)off)); }
 		void emitReturn(ReturnNode* r);
 

@@ -59,10 +59,6 @@ namespace rat {
 
 	void X86EncodePass::emitVaStart(const MachineInstr& in) {
 		readGp(in.uses[0], R10);
-		if(conv->vaList == X86VaList::CharPtr) {
-			a->emit(Mn::Lea, r64(R11), ptr({RBP, fl->overflowOff}));
-			return store({R10, 0}, R11, 8);
-		}
 		a->emit(Mn::Movabs, r64(R11), imm((U32)in.imm * 8));
 		store({R10, 0}, R11, 4);
 		a->emit(Mn::Movabs, r64(R11), imm(conv->gpSaveBytes + (U32)in.imm2 * conv->sseSlotBytes));
@@ -111,13 +107,13 @@ namespace rat {
 
 	// a stack arg followed by an imm is a by-value aggregate
 	void X86EncodePass::storeStackArgs(const MachineInstr& in, U32 targetUse) {
-		I32 off = (I32)conv->shadowBytes;
+		I32 off = 0;
 		for(U32 i = targetUse + 1; i < in.uses.size(); ++i) {
 			const MachineOperand& u = in.uses[i];
 			if(i + 1 < in.uses.size() && in.uses[i + 1].isImm()) {
 				U64 byval = (U64)in.uses[++i].imm; // stack offset in the high half, bytes in the low
 				U32 bytes = (U32)byval;
-				off = (I32)conv->shadowBytes + (I32)(byval >> 32);
+				off = (I32)(byval >> 32);
 				copyByval(u, bytes, off);
 				off += (I32)alignUp(bytes, 8);
 				continue;
@@ -141,28 +137,16 @@ namespace rat {
 		}
 	}
 
-	// variadic callees read every register argument from the gp set
-	void X86EncodePass::mirrorSseArgs(const MachineInstr& in, U32 targetUse) {
-		for(U32 i = targetUse; i-- > 0;) {
-			const MachineOperand& u = in.uses[i];
-			if(!u.isPhys() || !X86Target::isXmm(u.phys) || xmmOf(u) >= conv->gpArgCount)
-				continue;
-			a->emit(Mn::Movq, r64(conv->gpArgs[xmmOf(u)]), xmm(xmmOf(u)));
-		}
-	}
-
 	void X86EncodePass::emitCall(const MachineInstr& in) {
 		B32 indirect = in.imm2 != 0;
 		U32 targetUse = callTargetUse(in);
-		U32 total = (U32)alignUp((U32)in.imm + conv->shadowBytes, 16);
+		U32 total = (U32)alignUp((U32)in.imm, 16);
 		U32 areaAlign = (U32)(in.imm >> 32);
 		if(areaAlign > 16)
 			realignArgs(total, areaAlign);
 		else if(total)
 			a->emit(Mn::Sub, r64(RSP), imm(total));
 		storeStackArgs(in, targetUse);
-		if(conv->dupSseArgsInGp)
-			mirrorSseArgs(in, targetUse);
 		if(indirect)
 			a->emit(Mn::Call, r64(R11));
 		else
@@ -389,16 +373,8 @@ namespace rat {
 		markCfi(CfiOp::Kind::Offset, detail::gpPhys(RBP), -detail::kCfaFromRbp);
 		a->emit(Mn::Mov, r64(RBP), r64(RSP));
 		markCfi(CfiOp::Kind::DefCfa, detail::gpPhys(RBP), detail::kCfaFromRbp);
-		U32 remaining = frameSize;
-		if(conv->probeStack && frameSize > 4096) {
-			// touch each page so the guard page grows
-			for(; remaining >= 4096; remaining -= 4096) {
-				a->emit(Mn::Sub, r64(RSP), imm(4096));
-				a->emit(Mn::Or, dword({RSP, 0}), imm(0));
-			}
-		}
-		if(remaining)
-			a->emit(Mn::Sub, r64(RSP), imm(remaining));
+		if(frameSize)
+			a->emit(Mn::Sub, r64(RSP), imm(frameSize));
 		// callee saves below the frame slots, via push/pop
 		I32 saveAt = -detail::kCfaFromRbp - (I32)frameSize;
 		for(PhysReg r : fn->usedCalleeSaved) {
@@ -408,13 +384,9 @@ namespace rat {
 		}
 		if(!fl->variadic)
 			return;
-		// spill the positional register arguments into their home slots
-		B32 win64 = conv->vaList == X86VaList::CharPtr;
-		I32 gpBase = win64 ? conv->homeOff : fl->saveArea;
+		// spill the register arguments into the save area
 		for(U32 i = 0; i < conv->gpArgCount; ++i)
-			store({RBP, gpBase + (I32)(i * 8)}, conv->gpArgs[i], 8);
-		if(win64)
-			return;
+			store({RBP, fl->saveArea + (I32)(i * 8)}, conv->gpArgs[i], 8);
 		a->emit(Mn::Test, r64(RAX), r64(RAX));
 		U32 skip = a->emitPatchable(jcc(CC_E), rel32());
 		I32 sseBase = fl->saveArea + (I32)conv->gpSaveBytes;
@@ -424,13 +396,12 @@ namespace rat {
 	}
 
 	void X86EncodePass::markCfi(CfiOp::Kind kind, PhysReg reg, I32 value) {
-		if(encodedFunc)
-			encodedFunc->cfi.push_back({a->here(), kind, detail::kDwarfRegs[reg], value});
+		encodedFunc->cfi.push_back({a->here(), kind, detail::kDwarfRegs[reg], value});
 	}
 
 	// the decl row at 0 always gets a second row, gdb puts the breakpoint past the prologue there
 	void X86EncodePass::markLine(U32 loc) {
-		if(!encodedFunc || encodedFunc->lines.empty() || !loc)
+		if(encodedFunc->lines.empty() || !loc)
 			return;
 		SrcLoc src = encodedFunc->fn->getDebug()->locs[loc].src;
 		if(!src.line)
@@ -447,7 +418,7 @@ namespace rat {
 
 	// [start, end) belongs to the instr's scope and its ancestors, located instrs carry the scope on
 	void X86EncodePass::markScope(U32 loc, U32 start, U32 end) {
-		if(!encodedFunc || encodedFunc->scopes.empty() || start == end)
+		if(encodedFunc->scopes.empty() || start == end)
 			return;
 		const DebugBody& body = *encodedFunc->fn->getDebug();
 		if(loc)
@@ -581,21 +552,17 @@ namespace rat {
 			obj.addReloc(sec, off + r.offset, r.symbol, RelocKind::Abs64, r.addend);
 	}
 
-	B32 X86EncodePass::run(Module&, const Function& f, MachineFunc& mf, const TargetInfo& target) {
-		conv = &x86CallConv(target.getTriple().os);
+	B32 X86EncodePass::run(Module&, const Function& f, MachineFunc& mf, const TargetInfo&) {
 		if(!obj)
-			obj = createObjectFile(target.getTriple().os);
-		encodedFunc = nullptr;
-		if(objectFormatFor(target.getTriple().os) == ObjectFormat::Elf) {
-			encodedFunc = &encoded.emplace_back();
-			encodedFunc->fn = &f;
-			if(f.getDebug()) {
-				encodedFunc->lines.push_back({0, f.getDebug()->func->decl});
-				encodedFunc->scopes.resize(f.getDebug()->scopes.size());
-				encodedFunc->varRanges.resize(f.getDebug()->vars.size());
-			}
-			scope = 0;
+			obj = std::make_unique<ObjectFile>();
+		encodedFunc = &encoded.emplace_back();
+		encodedFunc->fn = &f;
+		if(f.getDebug()) {
+			encodedFunc->lines.push_back({0, f.getDebug()->func->decl});
+			encodedFunc->scopes.resize(f.getDebug()->scopes.size());
+			encodedFunc->varRanges.resize(f.getDebug()->vars.size());
 		}
+		scope = 0;
 		code.clear();
 		Asm a(code, relocs);
 		encodeFunction(mf, a);
@@ -605,11 +572,9 @@ namespace rat {
 			align = std::max(align, blk.align);
 		obj->align(ObjectFile::Text, align);
 		U32 off = obj->append(ObjectFile::Text, code.data(), (U32)code.size());
-		if(encodedFunc) {
-			encodedFunc->textOff = off;
-			encodedFunc->size = (U32)code.size();
-			recordVars(f);
-		}
+		encodedFunc->textOff = off;
+		encodedFunc->size = (U32)code.size();
+		recordVars(f);
 		placed.push_back({&f, off, (U32)relocs.size()});
 		return false;
 	}
@@ -628,14 +593,13 @@ namespace rat {
 
 	void X86EncodePass::finish(Module& mod, const TargetInfo& target) {
 		if(!obj)
-			obj = createObjectFile(target.getTriple().os);
+			obj = std::make_unique<ObjectFile>();
 		for(const Global* g : mod.globals())
 			if(!g->isAlias())
 				emitGlobal(*obj, g, target.getPointerSizeInBytes());
 		defineFunctions();
 
-		if(objectFormatFor(target.getTriple().os) == ObjectFormat::Elf)
-			writeDwarf(mod, encoded, *obj);
+		writeDwarf(mod, encoded, *obj);
 
 		// aliases label storage that some other symbol owns
 		for(const Global* g : mod.globals()) {

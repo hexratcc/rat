@@ -22,15 +22,9 @@ namespace rat::cc {
 	} // namespace detail
 
 	// sysv psABI 3.2.3, trailing padding eightbytes take no register
-	// win64 passes only sizes 1, 2, 4 and 8 in a register
 	AbiRegs Emitter::classify(CType t) const {
 		U64 size = byteSize(t);
 		AbiRegs regs;
-		if(lay.win64VaList) {
-			if(size == 1 || size == 2 || size == 4 || size == 8)
-				regs = {1, {AbiClass::Integer}};
-			return regs;
-		}
 		if(size > 16)
 			return regs;
 		classifyEightbytes(t, 0, regs.cls);
@@ -53,8 +47,6 @@ namespace rat::cc {
 	// a long double, alone or as the parts of a complex, returns on the x87 stack
 	// an empty aggregate returns in no register
 	AbiRegs Emitter::returnRegs(CType t) const {
-		if(lay.win64VaList)
-			return argRegs(t);
 		if(isComplexType(t) && complexElem(t).bits == 128)
 			return {2, {AbiClass::X87, AbiClass::X87}};
 		if(!byteSize(t))
@@ -119,8 +111,6 @@ namespace rat::cc {
 		} else if(t.bits != 128) {
 			sse = 1;
 		}
-		if(lay.win64VaList)
-			return regs;
 		if(gp > free.gp || sse > free.sse)
 			return {};
 		free.gp -= gp;
@@ -136,17 +126,14 @@ namespace rat::cc {
 		return free;
 	}
 
-	// win64 passes a pointer to the copy instead
 	void Emitter::markByval(CallAbi& abi, U32 index, CType t) const {
-		if(lay.win64VaList)
-			return;
 		abi.byval.resize(index + 1);
 		abi.byval[index] = ByvalArg{(U32)byteSize(t), alignOf(t)};
 	}
 
 	// sysv clang callees read an unsigned char or short as zero extended to 32 bits
 	void Emitter::markZeroExt(CallAbi& abi, U32 index, CType t) const {
-		if(lay.win64VaList || !isInteger(t) || !t.isUnsigned() || (t.bits != 8 && t.bits != 16))
+		if(!isInteger(t) || !t.isUnsigned() || (t.bits != 8 && t.bits != 16))
 			return;
 		abi.zeroExt.resize(index + 1);
 		abi.zeroExt[index] = true;

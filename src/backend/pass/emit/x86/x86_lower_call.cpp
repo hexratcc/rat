@@ -116,16 +116,9 @@ namespace rat {
 		const Type* rt = nullptr;
 		if(c->returnsValue())
 			rt = c->getType()->getTupleElement(CallNode::valueProjIndex());
-		B32 sret = conv->x87ByRef && isX87Ty(rt);
 		VReg target = c->isIndirect() ? gpValue(c->getTarget()) : kNoVReg;
 		X86ArgAssigner as(*conv);
 		List<CallArg> args;
-		I32 retTemp = 0;
-		if(sret) {
-			retTemp = reserve(16);
-			VReg addr = frameAddr((I64)retTemp);
-			args.push_back({vr(addr), Kind::Int, as.next(Kind::Int).reg});
-		}
 		// a return in registers lands in the slot arg 0 points at
 		const AbiRegs& retRegs = c->getAbi().ret;
 		VReg retSlot = retRegs.count ? gpValue(c->getArg(0)) : kNoVReg;
@@ -142,7 +135,7 @@ namespace rat {
 		}
 		mb->insts.push_back(std::move(call));
 		if(!retRegs.count)
-			return callResult(vp, rt, sret, retTemp);
+			return callResult(vp, rt);
 		moveRegReturn(retSlot, retRegs, ReturnMove::IntoSlot);
 		if(vp)
 			mov(vr(vregFor(vp)), vr(retSlot));
@@ -173,7 +166,7 @@ namespace rat {
 			mov(dst, a.val);
 			uses.push_back(dst);
 		}
-		if(conv->alHoldsSseCount && c->isVarArgs()) {
+		if(c->isVarArgs()) {
 			mov(ph(RAX), vr(gpConst(sseUsed)));
 			uses.push_back(ph(RAX));
 		}
@@ -190,12 +183,6 @@ namespace rat {
 
 	X86LowerPass::CallArg X86LowerPass::callArg(Node* arg, X86ArgAssigner& as, B32 zeroExt) {
 		const Type* t = arg->getType();
-		if(isX87Ty(t) && conv->x87ByRef) {
-			I32 src = x87Value(arg);
-			I32 tmp = reserve(16);
-			fldSlot(tmp, src);
-			return {vr(frameAddr((I64)tmp)), Kind::Int, as.next(Kind::Int).reg};
-		}
 		if(isX87Ty(t))
 			return {sl(x87Value(arg), 16), Kind::X87, as.next(Kind::X87).reg};
 		if(isSseTy(t))
@@ -204,12 +191,7 @@ namespace rat {
 		return {vr(dwordValue(arg, !zeroExt)), Kind::Int, as.next(Kind::Int).reg};
 	}
 
-	void X86LowerPass::callResult(Node* vp, const Type* rt, B32 sret, I32 retTemp) {
-		if(sret) {
-			if(vp)
-				fldSlot(x87SlotOf(vp), retTemp);
-			return;
-		}
+	void X86LowerPass::callResult(Node* vp, const Type* rt) {
 		if(isX87Ty(rt)) { // st(0) return
 			if(vp)
 				put(X86Op::X87StoreMem, {sl(x87SlotOf(vp))}, {}, -1);
@@ -291,8 +273,6 @@ namespace rat {
 	// where each ir param arrives, the abi return slot pointer arrives nowhere
 	List<X86ArgAssigner::Loc> X86LowerPass::paramLocs(X86ArgAssigner& as) {
 		const CallAbi& abi = fn->getAttrs().abi;
-		if(conv->x87ByRef && isX87Ty(fn->getReturnType()))
-			as.next(Kind::Int); // the hidden sret pointer comes first
 		List<X86ArgAssigner::Loc> locs;
 		for(U32 i = 0; i < fn->getParamCount(); ++i) {
 			std::optional<ByvalArg> byval = abi.byvalAt(i);
@@ -309,8 +289,6 @@ namespace rat {
 	U32 X86LowerPass::emitPrologue() {
 		X86ArgAssigner as(*conv);
 		List<X86ArgAssigner::Loc> locs = paramLocs(as);
-		if(conv->x87ByRef && isX87Ty(fn->getReturnType())) // stash it for the return sequence
-			put(X86Op::Store, {}, {sl(fl->sretSlot), ph(conv->gpArgs[0])});
 		for(U32 i = 0; i < fn->getParamCount(); ++i)
 			lowerParam(i, locs[i]);
 		U32 paramsEnd = (U32)mb->insts.size();
@@ -346,7 +324,8 @@ namespace rat {
 		Type* t = fn->getParamType(index);
 		U32 w = opWidth(t);
 		if(isX87Ty(t)) {
-			x87Param(p, l);
+			VReg addr = stackParamAddr(l.stackOff);
+			put(X86Op::X87LoadMem, {sl(x87SlotOf(p))}, {vr(addr)}, detail::kX87MemBits);
 		} else if(l.reg >= 0 && isSseTy(t)) {
 			mov(vr(vregFor(p), w), xm((U32)l.reg, w));
 		} else if(l.reg >= 0) {
@@ -358,22 +337,6 @@ namespace rat {
 		}
 	}
 
-	void X86LowerPass::x87Param(ProjNode* p, X86ArgAssigner::Loc l) {
-		VReg addr;
-		if(!conv->x87ByRef) {
-			addr = stackParamAddr(l.stackOff);
-		} else {
-			addr = fresh(kGp);
-			if(l.reg >= 0) {
-				mov(vr(addr), ph(conv->gpArgs[l.reg]));
-			} else {
-				VReg home = stackParamAddr(l.stackOff);
-				load(X86Op::Load, addr, 8, AddrParts{home});
-			}
-		}
-		put(X86Op::X87LoadMem, {sl(x87SlotOf(p))}, {vr(addr)}, detail::kX87MemBits);
-	}
-
 	void X86LowerPass::emitReturn(ReturnNode* r) {
 		MachineInstr m;
 		m.op = (MachineOpcode)X86Op::Ret;
@@ -382,14 +345,6 @@ namespace rat {
 			const AbiRegs& retRegs = fn->getAttrs().abi.ret;
 			if(retRegs.count) {
 				m.uses = moveRegReturn(gpValue(v), retRegs, ReturnMove::OutOfSlot);
-			} else if(isX87Ty(v->getType()) && conv->x87ByRef) {
-				// the sret pointer returns in rax
-				I32 s = x87Value(v);
-				VReg ptr = fresh(kGp);
-				put(X86Op::Load, {vr(ptr)}, {sl(fl->sretSlot)});
-				put(X86Op::X87StoreMem, {}, {vr(ptr), sl(s)}, detail::kX87MemBits);
-				mov(ph(RAX), vr(ptr));
-				m.uses = {ph(RAX)};
 			} else if(isX87Ty(v->getType())) {
 				put(X86Op::X87LoadMem, {}, {sl(x87Value(v))}, -1);
 			} else if(isSseTy(v->getType())) {

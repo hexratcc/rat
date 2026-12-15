@@ -105,7 +105,6 @@ namespace rat {
 		void copyByval(const MachineOperand& src, U32 bytes, I32 off);
 		static U32 callTargetUse(const MachineInstr& in);
 		void storeStackArgs(const MachineInstr& in, U32 targetUse);
-		void mirrorSseArgs(const MachineInstr& in, U32 targetUse);
 		void emitCall(const MachineInstr& in);
 		void realignArgs(U32 total, U32 align);
 		void emitRet();
@@ -138,8 +137,8 @@ namespace rat {
 		List<U8> code;
 		List<AsmReloc> relocs; // text, every function so far
 		List<PlacedFunc> placed;
-		List<EncodedFunc> encoded;					// elf only, one per placed function
-		EncodedFunc* encodedFunc = nullptr; // the function being encoded, null on coff
+		List<EncodedFunc> encoded;					// one per placed function
+		EncodedFunc* encodedFunc = nullptr; // the function being encoded
 		U32 scope = 0;											// of the last located instr
 		List<VarState> varsIn;							// block index -> var state at its start, empty untracked
 		const X86CallConv* conv = &abi::kSysV;

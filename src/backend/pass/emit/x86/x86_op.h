@@ -143,7 +143,6 @@ namespace rat {
 		I32 overflowOff = 16;
 		U32 namedGp = 0;
 		U32 namedFp = 0;
-		I32 sretSlot = 0;
 		List<I32> allocOff; // node id -> alloca frame offset, kNoSlot none
 	};
 } // namespace rat

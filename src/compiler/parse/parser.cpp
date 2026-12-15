@@ -11,14 +11,9 @@ namespace rat::cc {
 	: lex(lexer),
 		arena(arena),
 		lay(layout) {
+		// SysV __builtin_va_list decays to a pointer to a 24-byte state record
 		CType vaList = ctUnsigned(8);
-		if(lay.win64VaList) {
-			// Win64 __builtin_va_list is a char*
-			vaList.ptr = 1;
-		} else {
-			// SysV __builtin_va_list decays to a pointer to a 24-byte state record
-			vaList.array = arena.make<ArrayType>(ArrayType{ctUnsigned(8), lay.ptrBytes * 4});
-		}
+		vaList.array = arena.make<ArrayType>(ArrayType{ctUnsigned(8), lay.ptrBytes * 4});
 		idents.set("va_list", {Ident::Kind::Typedef, vaList});
 		idents.set("__builtin_va_list", {Ident::Kind::Typedef, vaList});
 	}

@@ -85,20 +85,14 @@ namespace rat::cc {
 		}
 	}
 
-	// win64 passes a value not of 1, 2, 4 or 8 bytes by reference
 	// sysv va_list is {u32 gp offset, u32 fp offset, ptr overflow area, ptr register save area}
 	Emitter::Value Emitter::emitVaArg(Function& fn, Node* ap, CType t) {
 		AbiRegs regs = argRegs(t);
 		Node* at = nullptr;
-		if(lay.win64VaList) {
-			at = vaOverflow(fn, ap, 8, 8);
-			if(!regs.count)
-				at = fn.load(mod.getPtr(), at);
-		} else if(regs.count) {
+		if(regs.count)
 			at = vaRegisters(fn, ap, t, regs);
-		} else {
+		else
 			at = vaOverflow(fn, offsetPtr(fn, ap, 8), (U32)alignUp(byteSize(t), 8), alignOf(t));
-		}
 		if(!isAggregate(t))
 			return {fn.load(irType(t), at), t};
 		Node* tmp = allocBytes(fn, (U32)byteSize(t), alignOf(t));

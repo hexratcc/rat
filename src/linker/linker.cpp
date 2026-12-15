@@ -297,10 +297,6 @@ namespace rat {
 	}
 
 	B32 link(const LinkOptions& opt, String& err) {
-		if(opt.target == LinkTarget::WindowsX64) {
-			err = "Windows/x86-64 linking is not implemented yet";
-			return false;
-		}
 		Linker linker(opt);
 		if(linker.run())
 			return true;

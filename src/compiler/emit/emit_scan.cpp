@@ -105,11 +105,10 @@ namespace rat::cc {
 			return ok;
 		}
 
-		// &x, and the win64 va_list builtins, force x into memory
+		// &x forces x into memory
 		struct AddrTakenWalk final : AstWalk {
-			AddrTakenWalk(Set<String>& vars, B32 win64Va)
-			: memVars(vars),
-				win64VaList(win64Va) {
+			explicit AddrTakenWalk(Set<String>& vars)
+			: memVars(vars) {
 				compoundLitInit = true;
 				stmtExprBody = true;
 				exprChildren = true;
@@ -117,35 +116,14 @@ namespace rat::cc {
 				forInit = true;
 			}
 			B32 onExpr(const Expr* e) override;
-			void noteVaBuiltin(const Expr* e);
 			Set<String>& memVars;
-			B32 win64VaList;
 		};
 
-		void AddrTakenWalk::noteVaBuiltin(const Expr* e) {
-			if(!win64VaList || !e->call.callee || e->args.empty() || e->args[0]->kind != ExprKind::Ident)
-				return;
-			const String& b = *e->call.callee;
-			if(b == "__builtin_va_start" || b == "__builtin_va_end" || b == "__builtin_va_copy")
-				memVars.insert(*e->args[0]->ident.name);
-		}
-
 		B32 AddrTakenWalk::onExpr(const Expr* e) {
-			switch(e->kind) {
-			case ExprKind::Unary:
-				if(e->unary.op == ExprOp::Addr && e->unary.operand->kind == ExprKind::Ident)
-					memVars.insert(*e->unary.operand->ident.name);
-				return true;
-			case ExprKind::Call:
-				noteVaBuiltin(e);
-				return true;
-			case ExprKind::VaArg:
-				if(win64VaList && e->vaArg.ap->kind == ExprKind::Ident)
-					memVars.insert(*e->vaArg.ap->ident.name);
-				return true;
-			default:
-				return true;
-			}
+			if(e->kind == ExprKind::Unary && e->unary.op == ExprOp::Addr &&
+				 e->unary.operand->kind == ExprKind::Ident)
+				memVars.insert(*e->unary.operand->ident.name);
+			return true;
 		}
 
 		struct LabelWalkBase : AstWalk {
@@ -299,7 +277,7 @@ namespace rat::cc {
 	} // namespace detail
 
 	void Emitter::collectAddrTaken(const Stmt* s) {
-		detail::AddrTakenWalk w(func.addrTaken, lay.win64VaList);
+		detail::AddrTakenWalk w(func.addrTaken);
 		detail::walkStmt(w, s);
 	}
 

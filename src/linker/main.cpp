@@ -23,9 +23,6 @@ namespace detail {
 					"  -h, -help            show this help\n"
 					"  -version             show version\n"
 					"\n"
-					"rat:\n"
-					"  -target <os>         linux (default) or windows (WIP)\n"
-					"\n"
 					"other options are ignored for compiler-driver compatibility\n";
 	}
 
@@ -60,12 +57,7 @@ namespace detail {
 			cli::stdFlags(kTool, arg, usage);
 			if(arg == "-o")
 				opt.output = nextArg(kTool, args, i, "-o");
-			else if(arg == "-target") {
-				String t = nextArg(kTool, args, i, "-target");
-				if(t != "linux" && t != "windows")
-					return cli::error(kTool, "unknown -target '" + t + "'");
-				opt.target = t == "linux" ? LinkTarget::LinuxX64 : LinkTarget::WindowsX64;
-			} else if(parseLinkOption(kTool, args, i, opt))
+			else if(parseLinkOption(kTool, args, i, opt))
 				;
 			else if(arg.size() > 1 && arg[0] == '-')
 				continue; // ignore unknown driver flags

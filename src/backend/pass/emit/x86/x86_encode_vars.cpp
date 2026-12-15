@@ -181,7 +181,7 @@ namespace rat {
 	// like gcc's max-vartrack-size, huge functions keep their vars without locations
 	void X86EncodePass::trackVars(U32 instCount) {
 		varsIn.clear();
-		if(!encodedFunc || fn->dbg.size() <= 1)
+		if(fn->dbg.size() <= 1)
 			return;
 		const DebugBody* body = encodedFunc->fn->getDebug();
 		if(body && (U64)instCount * body->vars.size() <= kMaxVarTrackCost)

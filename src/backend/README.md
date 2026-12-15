@@ -124,15 +124,15 @@ Four machine passes:
 - [**x86-lower:**](./pass/emit/x86/x86_lower.h) Schedules each function ([codegen](#codegen)) and lowers the graph to x86 machine instructions over virtual registers: instruction selection, phi resolution at block edges, the frame layout for allocs and spills, and calling-convention setup. Integers live in GP registers, the bits above their width are undefined and a bool is 0 or 1. Ints up to 32 bits use 32-bit shifts, neg and divides, and 64-bit forms for the other ALU ops. Floats live in SSE. A long double lives in a frame slot and goes through the x87 stack for each operation.
 - [**x86-peephole:**](./pass/emit/x86/x86_peephole.h) Runs after register allocation at `-O1`. Removes redundant copies, spills and reloads, and spill stores that nothing reads.
 - [**x86-layout:**](./pass/emit/x86/x86_layout.h) Runs after x86-peephole at `-O1`. Orders blocks so branches fall through, duplicates small flag-test blocks, skips blocks that only jump and aligns loop headers.
-- [**x86-encode:**](./pass/emit/x86/x86_encode.h) Runs after register allocation and encodes the machine instructions to bytes through the assembler in [`src/asm/x86`](../asm/x86/), emitting prologue/epilogue with callee-saved spills (page-probed on windows), resolving intra-function jumps via rel32 fixups, and laying out globals. Output goes into an `ObjectFile`.
+- [**x86-encode:**](./pass/emit/x86/x86_encode.h) Runs after register allocation and encodes the machine instructions to bytes through the assembler in [`src/asm/x86`](../asm/x86/), emitting prologue/epilogue with callee-saved spills, resolving intra-function jumps via rel32 fixups, and laying out globals. Output goes into an `ObjectFile`.
 
-## calling conventions
-Both the SysV (linux) and Windows x64 conventions are supported, selected by the target triple. Every OS-specific ABI rule (argument registers), shared vs split argument slots, shadow space, stack parameter offsets, x87 by-ref passing, va_list model, register save areas, callee-saved sets (lives in one constexpr table ([`X86CallConv`](./target/x86/x86_abi.h))), with one instance per OS (`abi::kSysV`, `abi::kWin64`). The lowering and encoding passes are written once against the descriptor:
-- **`X86ArgAssigner`:** Walks arguments in declaration order and yields register-or-stack locations under either slot model, shared by call lowering, the prologue, and variadic frame layout.
-- **Derived register file:** Allocation order, callee-saved sets, and call clobbers (allocatable minus callee-saved, plus scratch) are all built from the same table, so adding a convention means adding a row, not a code path.
+## calling convention
+The SysV x86-64 ABI rules (argument registers, stack parameter offsets, register save areas, callee-saved sets) live in one constexpr table, [`X86CallConv`](./target/x86/x86_abi.h) (`abi::kSysV`). The lowering and encoding passes read it:
+- **`X86ArgAssigner`:** Walks arguments in declaration order and yields register-or-stack locations, shared by call lowering, the prologue, and variadic frame layout.
+- **Derived register file:** Allocation order, callee-saved sets, and call clobbers (allocatable minus callee-saved, plus scratch) are all built from the same table.
 
 ## object files
-rat exposes a simple object file abstraction ([`Target/ObjectFile.h`](./target/object_file.h)): A minimal writer with `text`, `rodata`, `data`, and `bss` sections, symbols, and three relocation kinds: `Abs64` (absolute 64-bit, `S + A`), `Pc32` (pc-relative, `S + A - P`, used by rip-relative lea), and `Plt32` (pc-relative call, `L + A - P`). Backed by [`X86Elf`](./target/x86/x86_elf.cpp) for linux and [`X86Coff`](./target/x86/x86_coff.cpp) for windows, link the result with any system linker.
+rat exposes a simple object file abstraction ([`Target/ObjectFile.h`](./target/object_file.h)): A minimal writer with `text`, `rodata`, `data`, and `bss` sections, symbols, and three relocation kinds: `Abs64` (absolute 64-bit, `S + A`), `Pc32` (pc-relative, `S + A - P`, used by rip-relative lea), and `Plt32` (pc-relative call, `L + A - P`). Written as ELF by [`X86Elf`](./target/x86/x86_elf.cpp), link the result with any system linker.
 
 ## visualization
 - [**text-emitter:**](./pass/emit/text_emitter.h) The textual IR form (ANSI-colorized); parseable back by `TextParser`, and the canonical form the IR test suite compares against.
@@ -163,7 +163,7 @@ End-to-end, driven by [`correctness/run.py`](../compiler/test/correctness/run.py
 
 Directives are comments:
 - `// expect: N`: required; expected value returned by `main`
-- `// expect-<os>: N`: os-specific override (`linux`/`windows`)
+- `// expect-<os>: N`: os-specific override (`linux`)
 - `// passes: a,b,...`: pipeline for this case (empty means none, absent means the `-O1` pipeline)
 - `// output:`: expected stdout follows on `//| ...` continuation lines
 - `// skip-target: <os>`, `// skip-x86-target: <os>`

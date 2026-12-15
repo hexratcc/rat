@@ -3,6 +3,7 @@
 
 #include "emit/emit_state.h"
 #include "parse/const_eval.h"
+#include "target/x86/x86_abi.h"
 #include "target_layout.h"
 
 namespace rat::cc {
@@ -371,7 +372,6 @@ namespace rat::cc {
 		B32 emitFrameBuiltin(Function& fn, const Expr* expr, Value& out);
 		B32 emitPrefetchBuiltin(Function& fn, const Expr* expr, Value& out);
 		Value voidValue(Function& fn) { return {fn.constInt(i32, 0), ctVoid()}; }
-		Node* vaListRef(Function& fn, const Expr* ap);
 		B32 oneArg(const Expr* e);
 		Value emitOneArg(Function& fn, const Expr* e);
 		B32 failBuiltin(const String& msg);

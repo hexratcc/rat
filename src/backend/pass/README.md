@@ -15,7 +15,7 @@
 - [**regalloc**](../codegen/reg_alloc.h): priority bin-packing register allocation, local mode at `-O0`
 - [**x86-peephole**](./emit/x86/x86_peephole.h): removes redundant copies, reloads and dead spill stores
 - [**x86-layout**](./emit/x86/x86_layout.h): fallthrough block order, jump forwarding, loop alignment
-- [**x86-encode**](./emit/x86/x86_encode.h): frame, encoding, DWARF variable locations, ELF or COFF object emission
+- [**x86-encode**](./emit/x86/x86_encode.h): frame, encoding, DWARF variable locations, ELF object emission
 
 ## tool passes
 - [**verify**](./verify.h): edge consistency and IR invariant checks

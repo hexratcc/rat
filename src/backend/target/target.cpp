@@ -35,40 +35,8 @@ namespace rat {
 		}
 	} // namespace detail
 
-	X86Target::X86Target(const TargetTriple& t)
-	: triple(t) {
-		const X86CallConv& conv = x86CallConv(t.os);
-		info.classes = {detail::gpRegClass(conv), detail::fpRegClass(conv)};
-	}
-
-	B32 TargetTriple::parse(const String& spec, TargetTriple& out, String& err) {
-		// the arch may hold a dash, as in "x86-64"
-		U32 dash = spec.rfind("x86-64-", 0) == 0 ? 6 : (U32)spec.find('-');
-		if(dash == (U32)String::npos || dash == 0 || dash + 1 >= spec.size()) {
-			err = "malformed target triple '" + spec + "', expected <arch>-<os>";
-			return false;
-		}
-		String archs = spec.substr(0, dash);
-		String oss = spec.substr(dash + 1);
-		if(archs != "x86_64" && archs != "x86-64" && archs != "amd64") {
-			err = "unknown architecture '" + archs + "'";
-			return false;
-		}
-		out.arch = Arch::X86_64;
-		if(oss == "linux" || oss == "gnu" || oss == "linux-gnu") {
-			out.os = OS::Linux;
-		} else if(oss == "windows" || oss == "win32") {
-			out.os = OS::Windows;
-		} else {
-			err = "unknown operating system '" + oss + "'";
-			return false;
-		}
-		return true;
-	}
-
-	const TargetTriple& TargetInfo::getTriple() const {
-		static const TargetTriple kDefault(Arch::X86_64, OS::Linux);
-		return kDefault;
+	X86Target::X86Target() {
+		info.classes = {detail::gpRegClass(abi::kSysV), detail::fpRegClass(abi::kSysV)};
 	}
 
 	RegAllocHooks TargetInfo::regAllocHooks() const { return {}; }

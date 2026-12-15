@@ -40,7 +40,6 @@ namespace detail {
 		B32 noStdInc = false;	 // -nostdinc: skip builtin headers
 		B32 noPredefs = false; // -undef: skip predefs
 		U32 debugLevel = 0;
-		String targetSpec; // -target
 		PpOptions pp;
 	};
 
@@ -51,20 +50,6 @@ namespace detail {
 	}
 	// frontend phase times, printed with -ftime-passes
 	static F64 gReadMs = 0, gPpMs = 0;
-
-	TargetTriple defaultTriple() {
-		TargetTriple t;
-#if defined(_WIN32)
-		t.os = OS::Windows; // native builds default to the host platform
-#endif
-		return t;
-	}
-
-	// the default target, -target overrides it
-	TargetTriple& targetTriple() {
-		static TargetTriple triple = defaultTriple();
-		return triple;
-	}
 
 	// opt passes, then the x86 machine pipeline, -fmachine-passes replaces the default one
 	void addPasses(PassManager& pm, const Options& opt, std::ostream& out) {
@@ -109,7 +94,6 @@ namespace detail {
 					"  -Wl,<a,b,...>         pass options to the linker (see ratl -help)\n"
 					"  -MD -MMD -MF <f> -MT <t> -MP\n"
 					"                        write make deps, -MMD skips builtin headers\n"
-					"  -target <triple>      x86_64-linux (default) or x86_64-windows\n"
 					"  -h, -help             show this help\n"
 					"  -version              show version\n"
 					"\n"
@@ -196,10 +180,6 @@ namespace detail {
 			opt.deps.skipBuiltinHeaders = arg == "-MMD";
 		} else if(arg == "-MP")
 			opt.deps.phonyHeaders = true;
-		else if(arg == "-target")
-			opt.targetSpec = nextArg(kTool, args, i, "-target");
-		else if(arg.rfind("-target=", 0) == 0)
-			opt.targetSpec = arg.substr(8);
 		else if(arg == "-fpasses")
 			opt.passSpec = nextArg(kTool, args, i, "-fpasses");
 		else if(arg.rfind("-fpasses=", 0) == 0)
@@ -255,7 +235,7 @@ namespace detail {
 	}
 
 	TransUnit* parse(TokenStream& ts, Arena& arena) {
-		Parser parser(ts, arena, TargetLayout::forTriple(targetTriple()));
+		Parser parser(ts, arena, TargetLayout());
 		TransUnit* unit = parser.parseUnit();
 		if(!unit)
 			std::cerr << parser.error() << "\n";
@@ -263,7 +243,7 @@ namespace detail {
 	}
 
 	I32 emitViaModule(const Options& opt, TokenStream& ts, std::ostream& os) {
-		X86Target target(targetTriple());
+		X86Target target;
 
 		Arena& arena = *new Arena;
 		PhaseClock::time_point t0 = PhaseClock::now();
@@ -275,7 +255,7 @@ namespace detail {
 		Module& mod = *new Module;
 		B32 noOptPasses = opt.passSpec.empty() && opt.extraPasses.empty();
 		B32 localsInMemory = opt.optLevel == 0 && (opt.debugLevel > 1 || noOptPasses);
-		Emitter emitter(mod, TargetLayout::forTriple(targetTriple()), localsInMemory);
+		Emitter emitter(mod, TargetLayout(), localsInMemory);
 		if(opt.debugLevel)
 			emitter.enableDebug(ts, opt.debugLevel > 1);
 		t0 = PhaseClock::now();
@@ -311,7 +291,7 @@ namespace detail {
 		String path = readPath.empty() ? "<stdin>" : input;
 		gReadMs = msSince(tRead);
 		if(!opt.noPredefs)
-			source = builtinPredefs(targetTriple()) + "#line 1 \"" + path + "\"\n" + source;
+			source = builtinPredefs() + "#line 1 \"" + path + "\"\n" + source;
 
 		String ppErr;
 		PhaseClock::time_point tPp = PhaseClock::now();
@@ -391,13 +371,6 @@ namespace detail {
 	I32 run(I32 argc, C8** argv) {
 		Options opt = parseArgs(argc, argv);
 
-		if(!opt.targetSpec.empty()) {
-			TargetTriple triple;
-			String err;
-			if(!TargetTriple::parse(opt.targetSpec, triple, err))
-				return cli::error(kTool, err);
-			targetTriple() = triple;
-		}
 		if(!opt.noStdInc)
 			opt.pp.includeDirs.push_back(builtinIncludeDir());
 		if(opt.preprocessOnly)

@@ -5,20 +5,10 @@
 
 #include "elf_file.h"
 #include "reloc.h"
-#include "target/target.h"
 
 #include <iosfwd>
 
 namespace rat {
-	enum class ObjectFormat : U32 {
-		Coff,
-		Elf
-	};
-
-	constexpr ObjectFormat objectFormatFor(OS os) {
-		return os == OS::Windows ? ObjectFormat::Coff : ObjectFormat::Elf;
-	}
-
 	struct ObjectFile {
 		enum Section {
 			Text,
@@ -34,7 +24,7 @@ namespace rat {
 			SectionCount
 		};
 
-		explicit ObjectFile(ObjectFormat fmt);
+		ObjectFile();
 
 		U32 append(Section sec, const U8* bytes, U32 len);
 		U32 appendZero(Section sec, U32 len);
@@ -65,9 +55,6 @@ namespace rat {
 			I64 addend;
 		};
 
-		void writeCoff(std::ostream& os);
-		void writeElf(std::ostream& os);
-
 		U32 symbolIndex(const String& name);
 		List<U8>& bytesOf(Section sec);
 
@@ -76,9 +63,7 @@ namespace rat {
 		U32
 		elfSymtab(List<U8>& symtab, List<U8>& strtab, List<U32>& remap, const List<U32>& shIndex) const;
 		static List<U8> elfRela(const List<const Rel*>& bucket, const List<U32>& remap);
-		List<U8> coffSymtab(const RelBuckets rels, List<U8>& strtab, List<U32>& index) const;
 
-		ObjectFormat format;
 		List<U8> raw[SectionCount]; // bss slot unused
 		U32 bssSize = 0;
 		U32 requestedAlign[SectionCount] = {}; // by align(), over the kElfSections default
@@ -87,8 +72,6 @@ namespace rat {
 		Map<String, U32> symByName;
 		List<Rel> relocs;
 	};
-
-	UniquePtr<ObjectFile> createObjectFile(OS os);
 
 	namespace detail {
 		// clang-format off
@@ -107,8 +90,6 @@ namespace rat {
 		};
 		// clang-format on
 		static_assert(std::size(kElfSections) == ObjectFile::SectionCount, "one entry per Section");
-
-		void coffName(List<U8>& out, List<U8>& strtab, const String& n);
 	} // namespace detail
 } // namespace rat
 
