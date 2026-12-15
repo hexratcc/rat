@@ -55,8 +55,6 @@ namespace rat::cc {
 			}
 		}
 
-		B32 ucnAt(const String& s, U32 i, U32 end) { return i < end && (s[i] == 'u' || s[i] == 'U'); }
-
 		Pair<U32, U32> quotedRange(const String& s, C8 quote) {
 			U32 begin = 0; // skip any encoding prefix
 			while(begin < s.size() && s[begin] != quote)
@@ -97,6 +95,8 @@ namespace rat::cc {
 				break;
 			--end;
 		}
+		if(!detail::validIntSuffix(s.data() + end, (U32)s.size() - end))
+			return fail(tok, "invalid suffix on integer constant");
 
 		I32 base = 10;
 		U32 start = 0;
@@ -106,6 +106,8 @@ namespace rat::cc {
 		} else if(end >= 1 && s[0] == '0') {
 			base = 8;
 		}
+		if(start == end)
+			return fail(tok, "expected hex digits after '0x'");
 
 		U64 v = 0;
 		for(U32 i = start; i < end; ++i) {
@@ -154,63 +156,6 @@ namespace rat::cc {
 		return lCount >= 2 ? kLongLong | CType::Unsigned : kLongLong;
 	}
 
-	// after \ : ucn | simple-escape | ? | x hex-digit... | octal-digit [octal-digit [octal-digit]]
-	// any other character stands for itself
-	B32 Parser::decodeBackslash(
-			const String& s, U32& i, U32 end, const Token& tok, U32 maxVal, U32& out) {
-		if(detail::ucnAt(s, i, end))
-			return decodeUcn(s, i, end, tok, out);
-		if(i >= end)
-			return fail(tok, "unterminated escape");
-		C8 e = s[i++];
-		U8 simple = 0;
-		if(simpleEscape(e, simple)) {
-			out = simple;
-			return true;
-		}
-		if(e == 'x') {
-			if(i >= end || !isHexDigit(s[i]))
-				return fail(tok, "expected hex digits in escape");
-			U32 hv = 0;
-			while(i < end && isHexDigit(s[i]))
-				hv = hv * 16 + (U32)hexVal(s[i++]);
-			if(hv > maxVal)
-				return fail(tok, "hex escape out of range");
-			out = hv;
-			return true;
-		}
-		if(!isOctalDigit(e)) {
-			out = (U8)e;
-			return true;
-		}
-		U32 ov = (U32)(e - '0');
-		for(U32 k = 0; k < 2 && i < end && isOctalDigit(s[i]); ++k, ++i)
-			ov = ov * 8 + (U32)(s[i] - '0');
-		if(ov > maxVal)
-			return fail(tok, "octal escape out of range");
-		out = ov;
-		return true;
-	}
-
-	// after \ : u hex-quad | U hex-quad hex-quad
-	B32 Parser::decodeUcn(const String& s, U32& i, U32 end, const Token& tok, U32& cp) {
-		C8 kind = s[i++]; // 'u' or 'U'
-		U32 ndigits = (kind == 'u') ? 4 : 8;
-		if(i + ndigits > end)
-			return fail(tok, "incomplete universal character name");
-		U32 v = 0;
-		for(U32 k = 0; k < ndigits; ++k) {
-			if(!isHexDigit(s[i + k]))
-				return fail(tok, "universal character name requires hex digits");
-			v = v * 16 + (U32)hexVal(s[i + k]);
-		}
-		i += ndigits;
-		if((v >= 0xD800 && v <= 0xDFFF) || v > 0x10FFFF)
-			return fail(tok, "invalid universal character name");
-		cp = v;
-		return true;
-	}
-
 	// [ L | u | U ] ' c-char... '
 	// several chars pack big-endian into one int
 	B32 Parser::parseCharLiteral(const Token& tok, I64& value) {
@@ -230,8 +175,8 @@ namespace rat::cc {
 				++i;
 				B32 wide = detail::ucnAt(s, i, end) || maxVal > 0xFFu;
 				U32 val;
-				if(!decodeBackslash(s, i, end, tok, maxVal, val))
-					return false;
+				if(const C8* why = detail::decodeEscape(s, i, end, maxVal, val))
+					return fail(tok, why);
 				c = wide ? (I64)(I32)val : (I64)(I8)(U8)val;
 			} else if(prefixed) {
 				c = (I64)detail::utf8Decode(s, i, end); // L/u/U hold one code point
@@ -266,8 +211,8 @@ namespace rat::cc {
 			++i;
 			B32 wide = detail::ucnAt(s, i, end) || maxVal > 0xFFu;
 			U32 val;
-			if(!decodeBackslash(s, i, end, tok, maxVal, val))
-				return false;
+			if(const C8* why = detail::decodeEscape(s, i, end, maxVal, val))
+				return fail(tok, why);
 			// a wide escape carries its full value, it is not cut to a byte
 			if(unitBytes != 1)
 				detail::appendCodeUnits(out, val, unitBytes);

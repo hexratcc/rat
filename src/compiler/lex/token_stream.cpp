@@ -22,22 +22,17 @@ namespace rat::cc {
 			return it->second;
 		}
 
-		TokKind tokKindOf(const PpToken& t, const Map<const String*, TokKind>& kw, TokenStream& ts) {
-			if(t.kind == Pk::Num || t.kind == Pk::Char || t.kind == Pk::Str) {
-				String lerr;
-				TokKind k = classifyLiteral(*t.text, lerr);
-				if(k == TokKind::Error && ts.errMsg.empty())
-					ts.errMsg = lerr;
-				return k;
-			}
+		TokKind tokKindOf(const PpToken& t, const Map<const String*, TokKind>& kw) {
+			if(t.kind == Pk::Num)
+				return numberKind(*t.text);
+			if(t.kind == Pk::Char)
+				return TokKind::CharConstant;
+			if(t.kind == Pk::Str)
+				return TokKind::StringLiteral;
 			auto it = kw.find(t.text);
 			if(it != kw.end())
 				return it->second;
-			if(t.kind == Pk::Id)
-				return TokKind::Identifier;
-			if(ts.errMsg.empty())
-				ts.errMsg = "unexpected token '" + *t.text + "'";
-			return TokKind::Error;
+			return t.kind == Pk::Id ? TokKind::Identifier : TokKind::Error;
 		}
 	} // namespace detail
 
@@ -73,7 +68,7 @@ namespace rat::cc {
 				file = detail::fileIndex(ts, t.file, indexOfFile);
 				lastFile = t.file;
 			}
-			detail::pushToken(ts, {detail::tokKindOf(t, kindOf, ts), 0, t.line, t.col, file}, t.text);
+			detail::pushToken(ts, {detail::tokKindOf(t, kindOf), 0, t.line, t.col, file}, t.text);
 		}
 		if(ts.files.empty())
 			ts.files.push_back(path);

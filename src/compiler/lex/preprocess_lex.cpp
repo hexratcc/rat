@@ -378,33 +378,15 @@ namespace rat::cc {
 			toks.push_back(eof);
 		}
 
+		// value of the first char, a malformed escape gives 0
 		I64 parseCharConst(const String& txt) {
-			U64 i = 0;
-			while(i < txt.size() && txt[i] != '\'')
-				++i;
-			++i; // skip opening quote
-			if(i >= txt.size())
-				return 0;
+			U32 i = (U32)txt.find('\'') + 1;
 			if(txt[i] != '\\')
 				return (I64)(U8)txt[i];
 			++i;
-			C8 e = txt[i++];
-			U8 simple = 0;
-			if(simpleEscape(e, simple))
-				return (I64)simple;
-			if(e == 'x') {
-				I64 v = 0;
-				while(i < txt.size() && isHexDigit(txt[i]))
-					v = v * 16 + hexVal(txt[i++]);
-				return v;
-			}
-			if(isOctalDigit(e)) {
-				I64 v = e - '0';
-				for(U32 k = 0; k < 2 && i < txt.size() && isOctalDigit(txt[i]); ++k, ++i)
-					v = v * 8 + (txt[i] - '0');
-				return v;
-			}
-			return (I64)(U8)e;
+			U32 val = 0;
+			decodeEscape(txt, i, (U32)txt.size(), UINT32_MAX, val);
+			return val;
 		}
 
 		Val parseNumLit(const String& txt) {

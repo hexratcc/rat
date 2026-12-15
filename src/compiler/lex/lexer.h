@@ -128,19 +128,13 @@ namespace rat::cc {
 		B32 validIntSuffix(const C8* s, U32 n);
 		B32 validFloatSuffix(const C8* s, U32 n);
 
-		// scanners over one token spelling, advance i, false on error with err set
-		B32 scanSuffix(const C8* s, U32 n, U32& i, B32 isFloat, TokKind& kind, String& err);
-		B32 scanExponent(const C8* s, U32 n, U32& i, const C8* missing, String& err);
-		B32 scanHexNumber(const C8* s, U32 n, U32& i, B32& isFloat, String& err);
-		B32 scanDecNumber(const C8* s, U32 n, U32& i, B32& isFloat, String& err);
-		U32 encodingPrefix(const C8* s, U32 n);
-		B32 scanNumber(const C8* s, U32 n, U32& i, TokKind& kind, String& err);
+		TokKind numberKind(const String& s);
 		// one past the closing quote of the literal opening at s[i], 0 when unterminated
 		U64 quotedEnd(const C8* s, U64 n, U64 i);
-		B32 scanQuoted(const C8* s, U32 n, U32& i, const C8* unterminated, String& err);
-
-		// kind of one complete pp-number, char constant or string literal
-		TokKind classifyLiteral(const String& text, String& err);
+		B32 ucnAt(const String& s, U32 i, U32 end);
+		// decode one escape after its backslash, returns the error or nullptr
+		const C8* decodeEscape(const String& s, U32& i, U32 end, U32 maxVal, U32& out);
+		const C8* decodeUcn(const String& s, U32& i, U32 end, U32& cp);
 	} // namespace detail
 
 	const C8* tokKindName(TokKind kind);

@@ -132,7 +132,8 @@ namespace rat::cc {
 	// float-const
 	Expr* Parser::parsePrimaryFloat() {
 		Token lit = advance();
-		String text = lex.text(lit);
+		const String& spelling = lex.text(lit);
+		String text = spelling;
 		U32 bits = 64;
 		B32 isImaginary = false;
 		while(!text.empty()) {
@@ -147,10 +148,16 @@ namespace rat::cc {
 				break;
 			text.pop_back();
 		}
+		const C8* suffix = spelling.data() + text.size();
+		if(!detail::validFloatSuffix(suffix, (U32)(spelling.size() - text.size())))
+			return fail(lit, "invalid suffix on floating constant");
 		C8* end = nullptr;
 		F80 value = std::strtold(text.c_str(), &end);
 		if(end == text.c_str() || *end != '\0')
 			return fail(lit, "invalid floating constant '" + text + "'");
+		// strtold takes 0x1.8, C requires the p exponent
+		if(text.find_first_of("xX") != String::npos && text.find_first_of("pP") == String::npos)
+			return fail(lit, "hexadecimal floating constant requires an exponent");
 		Expr* e = makeExpr(ExprKind::FloatLit, lit.offset);
 		e->floatLit = {value, bits, isImaginary};
 		return typed(e);

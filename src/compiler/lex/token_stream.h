@@ -21,7 +21,6 @@ namespace rat::cc {
 		List<String> files;						// effective file names, Token::file indexes it
 		List<String> includes;
 		String fileName;
-		String errMsg; // first conversion error
 		U64 pos = 0;
 
 		Token next() {
@@ -35,7 +34,6 @@ namespace rat::cc {
 
 		const String& text(const Token& tok) const { return *texts[tok.offset]; }
 		const String& file() const { return fileName; }
-		const String& error() const { return errMsg; }
 	};
 
 	namespace detail {
@@ -43,7 +41,7 @@ namespace rat::cc {
 
 		void pushToken(TokenStream& ts, Token tok, const String* text);
 		U16 fileIndex(TokenStream& ts, const String* file, Map<const String*, U16>& indexOfFile);
-		TokKind tokKindOf(const PpToken& t, const Map<const String*, TokKind>& kw, TokenStream& ts);
+		TokKind tokKindOf(const PpToken& t, const Map<const String*, TokKind>& kw);
 	} // namespace detail
 
 	// preprocess source and convert straight to parser tokens

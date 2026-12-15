@@ -195,8 +195,6 @@ namespace rat::cc {
 		U8 intLiteralMods(U64 v, B32 dec, B32 isUnsigned, U32 lCount, U32& bits) const;
 		B32 parseCharLiteral(const Token& tok, I64& value);
 		B32 parseStringLiteral(const Token& tok, U32 unitBytes, String& out);
-		B32 decodeUcn(const String& s, U32& i, U32 end, const Token& tok, U32& cp);
-		B32 decodeBackslash(const String& s, U32& i, U32 end, const Token& tok, U32 maxVal, U32& out);
 
 		// constant folding
 		B32 evalIntConst(const Expr* e, I64& out);

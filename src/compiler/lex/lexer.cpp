@@ -66,97 +66,11 @@ namespace rat::cc {
 			return true;
 		}
 
-		// character at i, '\0' past the end
-		inline C8 charAt(const C8* s, U32 n, U32 i) { return i < n ? s[i] : '\0'; }
-
-		B32 scanSuffix(const C8* s, U32 n, U32& i, B32 isFloat, TokKind& kind, String& err) {
-			U32 start = i;
-			while(isIdentCont(charAt(s, n, i)))
-				++i;
-			if(isFloat) {
-				if(!validFloatSuffix(s + start, i - start)) {
-					err = "invalid suffix on floating constant";
-					return false;
-				}
-				kind = TokKind::FloatConstant;
-				return true;
-			}
-			if(!validIntSuffix(s + start, i - start)) {
-				err = "invalid suffix on integer constant";
-				return false;
-			}
-			kind = TokKind::IntConstant;
-			return true;
-		}
-
-		B32 scanExponent(const C8* s, U32 n, U32& i, const C8* missing, String& err) {
-			++i;
-			if(charAt(s, n, i) == '+' || charAt(s, n, i) == '-')
-				++i;
-			if(!isDigit(charAt(s, n, i))) {
-				err = missing;
-				return false;
-			}
-			while(isDigit(charAt(s, n, i)))
-				++i;
-			return true;
-		}
-
-		B32 scanHexNumber(const C8* s, U32 n, U32& i, B32& isFloat, String& err) {
-			i += 2; // "0x"
-			B32 anyDigits = false;
-			while(isHexDigit(charAt(s, n, i))) {
-				anyDigits = true;
-				++i;
-			}
-			if(charAt(s, n, i) == '.') {
-				isFloat = true;
-				++i;
-				while(isHexDigit(charAt(s, n, i))) {
-					anyDigits = true;
-					++i;
-				}
-			}
-			if(!anyDigits) {
-				err = "expected hex digits after '0x'";
-				return false;
-			}
-			C8 c = charAt(s, n, i);
-			if(c != 'p' && c != 'P') {
-				if(!isFloat)
-					return true;
-				err = "hexadecimal floating constant requires an exponent";
-				return false;
-			}
-			isFloat = true;
-			return scanExponent(s, n, i, "expected digits in binary exponent", err);
-		}
-
-		B32 scanDecNumber(const C8* s, U32 n, U32& i, B32& isFloat, String& err) {
-			while(isDigit(charAt(s, n, i)))
-				++i;
-			if(charAt(s, n, i) == '.') {
-				isFloat = true;
-				++i;
-				while(isDigit(charAt(s, n, i)))
-					++i;
-			}
-			C8 c = charAt(s, n, i);
-			if(c != 'e' && c != 'E')
-				return true;
-			isFloat = true;
-			return scanExponent(s, n, i, "expected digits in exponent", err);
-		}
-
-		B32 scanNumber(const C8* s, U32 n, U32& i, TokKind& kind, String& err) {
-			B32 isFloat = false;
-			C8 c1 = charAt(s, n, i + 1);
-			B32 hex = charAt(s, n, i) == '0' && (c1 == 'x' || c1 == 'X');
-			if(hex && !scanHexNumber(s, n, i, isFloat, err))
-				return false;
-			if(!hex && !scanDecNumber(s, n, i, isFloat, err))
-				return false;
-			return scanSuffix(s, n, i, isFloat, kind, err);
+		// a pp-number is a float when it has a fraction or an exponent
+		TokKind numberKind(const String& s) {
+			B32 hex = s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X');
+			B32 isFloat = s.find_first_of(hex ? ".pP" : ".eE") != String::npos;
+			return isFloat ? TokKind::FloatConstant : TokKind::IntConstant;
 		}
 
 		U64 quotedEnd(const C8* s, U64 n, U64 i) {
@@ -173,50 +87,62 @@ namespace rat::cc {
 			return j < n && s[j] == quote ? j + 1 : 0;
 		}
 
-		B32 scanQuoted(const C8* s, U32 n, U32& i, const C8* unterminated, String& err) {
-			U64 end = quotedEnd(s, n, i);
-			if(!end) {
-				err = unterminated;
-				return false;
+		B32 ucnAt(const String& s, U32 i, U32 end) { return i < end && (s[i] == 'u' || s[i] == 'U'); }
+
+		// after \ : ucn | simple-escape | ? | x hex-digit... | octal-digit [octal-digit [octal-digit]]
+		// any other character stands for itself
+		const C8* decodeEscape(const String& s, U32& i, U32 end, U32 maxVal, U32& out) {
+			if(ucnAt(s, i, end))
+				return decodeUcn(s, i, end, out);
+			if(i >= end)
+				return "unterminated escape";
+			C8 e = s[i++];
+			U8 simple = 0;
+			if(simpleEscape(e, simple)) {
+				out = simple;
+				return nullptr;
 			}
-			i = (U32)end;
-			return true;
+			if(e == 'x') {
+				if(i >= end || !isHexDigit(s[i]))
+					return "expected hex digits in escape";
+				U32 hv = 0;
+				while(i < end && isHexDigit(s[i]))
+					hv = hv * 16 + (U32)hexVal(s[i++]);
+				if(hv > maxVal)
+					return "hex escape out of range";
+				out = hv;
+				return nullptr;
+			}
+			if(!isOctalDigit(e)) {
+				out = (U8)e;
+				return nullptr;
+			}
+			U32 ov = (U32)(e - '0');
+			for(U32 k = 0; k < 2 && i < end && isOctalDigit(s[i]); ++k, ++i)
+				ov = ov * 8 + (U32)(s[i] - '0');
+			if(ov > maxVal)
+				return "octal escape out of range";
+			out = ov;
+			return nullptr;
 		}
 
-		// length of an encoding prefix: L/u/U before a quote, u8 before '"'
-		U32 encodingPrefix(const C8* s, U32 n) {
-			C8 c = charAt(s, n, 0), c1 = charAt(s, n, 1);
-			if(c != 'L' && c != 'u' && c != 'U')
-				return 0;
-			if(c == 'u' && c1 == '8' && charAt(s, n, 2) == '"')
-				return 2;
-			return (c1 == '\'' || c1 == '"') ? 1 : 0;
-		}
-
-		TokKind classifyLiteral(const String& text, String& err) {
-			const C8* s = text.data();
-			U32 n = (U32)text.size();
-			U32 i = encodingPrefix(s, n);
-			TokKind kind = TokKind::Error;
-			B32 ok = false;
-			C8 c = charAt(s, n, i);
-			if(c == '\'') {
-				ok = scanQuoted(s, n, i, "unterminated character constant", err);
-				kind = TokKind::CharConstant;
-			} else if(c == '"') {
-				ok = scanQuoted(s, n, i, "unterminated string literal", err);
-				kind = TokKind::StringLiteral;
-			} else {
-				i = 0; // no prefix on a pp-number
-				ok = scanNumber(s, n, i, kind, err);
+		// after \ : u hex-quad | U hex-quad hex-quad
+		const C8* decodeUcn(const String& s, U32& i, U32 end, U32& cp) {
+			C8 kind = s[i++]; // 'u' or 'U'
+			U32 ndigits = (kind == 'u') ? 4 : 8;
+			if(i + ndigits > end)
+				return "incomplete universal character name";
+			U32 v = 0;
+			for(U32 k = 0; k < ndigits; ++k) {
+				if(!isHexDigit(s[i + k]))
+					return "universal character name requires hex digits";
+				v = v * 16 + (U32)hexVal(s[i + k]);
 			}
-			if(!ok)
-				return TokKind::Error;
-			if(i != n) {
-				err = "malformed token '" + text + "'";
-				return TokKind::Error;
-			}
-			return kind;
+			i += ndigits;
+			if((v >= 0xD800 && v <= 0xDFFF) || v > 0x10FFFF)
+				return "invalid universal character name";
+			cp = v;
+			return nullptr;
 		}
 	} // namespace detail
 
