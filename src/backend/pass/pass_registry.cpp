@@ -22,7 +22,6 @@
 #include "pass/opt/inline.h"
 #include "pass/opt/load_canon.h"
 #include "pass/opt/memory_opt.h"
-#include "pass/opt/sccp.h"
 #include "pass/opt/simplify_cfg.h"
 #include "pass/opt/slp.h"
 #include "pass/opt/strength_reduce.h"
@@ -60,7 +59,6 @@ namespace rat {
 		constexpr Entry<Pass> kPasses[] = {
 				{"fold", "constant folding and algebraic simplification", &mk<Pass, FoldPass>},
 				{"gvn", "global value numbering", &mk<Pass, GVNPass>},
-				{"sccp", "sparse conditional constant propagation", &mk<Pass, SCCPPass>},
 				{"simplifycfg", "control-flow simplification", &mk<Pass, SimplifyCFGPass>},
 				{"memoryopt", "load/store forwarding", &mk<Pass, MemoryOptPass>},
 				{"inline", "function inlining", &mk<Pass, InlinePass>},
@@ -85,7 +83,7 @@ namespace rat {
 
 		// the -O1 pipeline, run function by function, callees first, a repeat skips functions
 		// unchanged since its last run
-		static const C8* kDefaultOpt = "sccp fold simplifycfg gvn memoryopt inline fold gvn simplifycfg"
+		static const C8* kDefaultOpt = "fold simplifycfg gvn memoryopt inline fold gvn simplifycfg"
 																	 " memoryopt strengthreduce fold gvn loadcanon slp fold gvn dfe";
 	} // namespace detail
 

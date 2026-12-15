@@ -86,7 +86,6 @@ Passes come in three kinds: module `Pass`, `FunctionPass` (run per function), an
 ## optimization
 - [**fold:**](./pass/opt/fold.h) Peephole constant folding and algebraic simplification, applied as local graph rewrites. Covers constant arithmetic, identities (`x + 0`, `x * 1`, `x & x`, `x ^ x`, ...), reassociation of constant chains, strength reduction (`mul`/`udiv`/`urem` by powers of two into shifts/masks), shift-of-shift collapse, and constant compares/converts.
 - [**gvn:**](./pass/opt/gvn.h) Global value numbering. Hash-conses congruent pure value nodes so equal computations share a single node.
-- [**sccp:**](./pass/opt/sccp.h) Sparse conditional constant propagation. An optimistic data-flow solver over a top/constant/bottom lattice that jointly discovers constants and which control edges can execute, so a value merged at a region (phi) is constant whenever every *reachable* predecessor agrees. The rewrite materializes proven constants (branch predicates included) and drops dead nodes; pruning the dead branch side is left to `simplifycfg`.
 - [**simplifycfg:**](./pass/opt/simplify_cfg.h) Control-flow simplification. Folds branches on constant predicates, collapses single-predecessor regions and their phis, and prunes unreachable control.
 - [**memoryopt:**](./pass/opt/memory_opt.h) Store-to-load forwarding and redundant-load elimination over the explicit memory edges, disambiguated by [alias analysis](./analysis/alias_analysis.h). A load's effective def is found by skipping back over stores that provably don't alias `[addr, addr + size)`; must-alias stores forward their value, and loads with the same effective def and address CSE. The alias analysis decomposes addresses into `base + constant + symbolic addends`, answers no/may/must for two accesses, and knows that distinct identified objects (two allocs, two globals, alloc vs global) never alias.
 - [**inline:**](./pass/opt/inline.h) Function inlining. Replaces a call to a small, non-recursive callee with a clone of its body, splicing the callee's control and memory edges into the caller and merging its returns at the call's continuation. Budgets: callee <= 64 nodes, <= 256 inlines per caller, caller may grow by <= 192 nodes.
@@ -100,7 +99,7 @@ Visualization passes (`text-emitter`, `graph-emitter`) are covered in [x86-64 ba
 ## default pipeline
 `-O1` runs, in order:
 ```rs
-sccp, fold, simplifycfg, gvn, memoryopt, inline, fold, gvn, simplifycfg, memoryopt, strengthreduce, fold, gvn, loadcanon, slp, fold, gvn, dfe
+fold, simplifycfg, gvn, memoryopt, inline, fold, gvn, simplifycfg, memoryopt, strengthreduce, fold, gvn, loadcanon, slp, fold, gvn, dfe
 ```
 
 # codegen

@@ -1,5 +1,4 @@
 ## ir passes
-- [**sccp**](./opt/sccp.h): sparse conditional constant propagation, finds constants and executable edges together
 - [**fold**](./opt/fold.h): constant folding and algebraic simplification as local graph rewrites
 - [**simplifycfg**](./opt/simplify_cfg.h): folds constant branches, merges single-pred regions, turns cheap diamonds into `select`
 - [**gvn**](./opt/gvn.h): global value numbering of pure values

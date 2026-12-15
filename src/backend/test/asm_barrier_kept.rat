@@ -1,5 +1,5 @@
 @name asm: a volatile asm survives the whole scalar pipeline
-@passes sccp simplifycfg gvn fold memoryopt
+@passes simplifycfg gvn fold memoryopt
 
 @input
 func t() -> i32 {
