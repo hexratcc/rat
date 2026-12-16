@@ -5,36 +5,9 @@
 #include "ir/type.h"
 
 namespace rat {
-	namespace detail {
-		B32 idLess(const Node* a, const Node* b) { return a->getId() < b->getId(); }
-	} // namespace detail
-
-	AliasAnalysis::AliasAnalysis(U32 pointerBytes, U64 restrictParams)
+	AliasAnalysis::AliasAnalysis(U32 pointerBytes, U64 restrictParams, U32 idBound)
 	: ptrBytes(pointerBytes),
-		restrictParams(restrictParams) {}
-
-	const AliasAnalysis::Address& AliasAnalysis::decompose(Node* addr) const {
-		auto it = decomposeCache.find(addr);
-		if(it != decomposeCache.end())
-			return it->second;
-		Address info{addr, 0, {}};
-		while(BinaryNode* b = dyn_cast<BinaryNode>(info.base)) {
-			Opcode op = b->getOpcode();
-			B32 isAddSub = op == Opcode::Add || op == Opcode::Sub;
-			if(!isAddSub || !b->getType()->isPtr() || !b->getLHS()->getType()->isPtr())
-				break; // not pointer +/- integer arithmetic
-			Node* off = b->getRHS();
-			if(ConstantNode* co = dyn_cast<ConstantNode>(off))
-				info.constant += op == Opcode::Add ? co->getValue() : -co->getValue();
-			else if(op == Opcode::Add)
-				info.symbolic.push_back(off);
-			else
-				break; // symbolic subtract, treat the whole node as an opaque base
-			info.base = b->getLHS();
-		}
-		std::sort(info.symbolic.begin(), info.symbolic.end(), detail::idLess);
-		return decomposeCache.emplace(addr, std::move(info)).first->second;
-	}
+		addrs(restrictParams, idBound) {}
 
 	U32 AliasAnalysis::getAccessSize(const Node* access) const {
 		if(access->getOpcode() == Opcode::Load)
@@ -44,23 +17,8 @@ namespace rat {
 		return 0;
 	}
 
-	AliasAnalysis::MustAliasKey AliasAnalysis::mustAliasKey(Node* access) const {
-		if(access->getOpcode() != Opcode::Load && access->getOpcode() != Opcode::Store)
-			return {};
-		const Address& a = decompose(access->getInput(2)); // input 2 is the pointer
-		return {a.base, a.constant, getAccessSize(access), a.symbolic};
-	}
-
 	B32 AliasAnalysis::isIdentified(const Node* n) {
 		return n && (isa<AllocNode>(n) || isa<StackAllocNode>(n) || isa<GlobalNode>(n));
-	}
-
-	B32 AliasAnalysis::distinctObjects(const Node* a, const Node* b) {
-		if(!isIdentified(a) || !isIdentified(b))
-			return false;
-		if(!isa<GlobalNode>(a) || !isa<GlobalNode>(b))
-			return a != b;
-		return cast<GlobalNode>(a)->getSymbol() != cast<GlobalNode>(b)->getSymbol();
 	}
 
 	I32 AliasAnalysis::paramIndex(const Node* n) {
@@ -116,40 +74,13 @@ namespace rat {
 		return mayCarryRestrict(std::move(taken), restricts, ~0u) ? 0 : restricts;
 	}
 
-	Node* AliasAnalysis::objectOf(Node* addr) const {
-		const Address& a = decompose(addr);
-		Node* base = a.base;
-		I32 index = paramIndex(base);
-		B32 isRestrict = isRestrictParam(index, restrictParams);
-		if(!isRestrict && !isIdentified(base))
-			return nullptr;
-		for(Node* t : a.symbolic)
-			if(restrictParams && mayCarryRestrict({t}, restrictParams, kMaxCarryCone))
-				return nullptr;
-		if(isRestrict) {
-			if(!paramObjects[index])
-				paramObjects[index] = base;
-			return paramObjects[index];
-		}
-		if(GlobalNode* g = dyn_cast<GlobalNode>(base))
-			return symbolObjects.try_emplace(g->getSymbol(), base).first->second;
-		return base;
-	}
-
 	AliasResult AliasAnalysis::alias(Node* addrA, U32 sizeA, Node* addrB, U32 sizeB) const {
-		const Address& a = decompose(addrA);
-		const Address& b = decompose(addrB);
-		if(a.base != b.base)
-			return distinctObjects(a.base, b.base) ? AliasResult::NoAlias : AliasResult::MayAlias;
-		if(a.symbolic != b.symbolic)
-			return AliasResult::MayAlias; // offsets compare only with equal symbolic parts
-		I64 delta = (I64)((U64)a.constant - (U64)b.constant); // a = b + delta (wraps)
-		if(delta == 0)
+		Addr a = addrs.get(addrA);
+		Addr b = addrs.get(addrB);
+		if(a.group == b.group && a.offset == b.offset)
 			return AliasResult::MustAlias;
-		B32 signsDiffer = (a.constant < 0) != (b.constant < 0);
-		if(signsDiffer && (delta < 0) != (a.constant < 0))
-			return AliasResult::MayAlias; // delta wrapped
-		B32 apart = sizeA && sizeB && (delta >= (I64)sizeB || -delta >= (I64)sizeA);
-		return apart ? AliasResult::NoAlias : AliasResult::MayAlias;
+		if(sizeA && sizeB && disjoint(a, sizeA, b, sizeB))
+			return AliasResult::NoAlias;
+		return AliasResult::MayAlias;
 	}
 } // namespace rat

@@ -13,9 +13,10 @@ namespace rat {
 
 	struct Addr {
 		I64 offset = 0;
-		U32 group = 0;		 // same for pointers with equal base and terms
-		U32 object = 0;		 // object or restrict parameter of the base, 0 for none
-		B32 param = false; // the base is a pointer parameter, restrict or not
+		U32 group = 0;							// same for pointers with equal base and terms
+		U32 object = 0;							// object or restrict parameter of the base, 0 for none
+		B32 param = false;					// the base is a pointer parameter, restrict or not
+		const Node* base = nullptr; // the base of a pointer without terms, else null
 	};
 
 	namespace detail {

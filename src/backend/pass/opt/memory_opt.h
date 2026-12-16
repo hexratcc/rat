@@ -14,6 +14,7 @@
 
 #include "analysis/alias_analysis.h"
 #include "core.h"
+#include "hash.h"
 #include "pass/pass.h"
 
 namespace rat {
@@ -53,17 +54,23 @@ namespace rat {
 		struct BucketKey {
 			Node* def;
 			Type* type;
-			AliasAnalysis::MustAliasKey addr;
+			U32 group;
+			I64 offset;
+			U32 size;
 			B32 operator==(const BucketKey& o) const {
-				return def == o.def && type == o.type && addr == o.addr;
+				return def == o.def && type == o.type && group == o.group && offset == o.offset &&
+							 size == o.size;
 			}
 		};
 
 		struct BucketKeyHash {
 			U64 operator()(const BucketKey& k) const {
-				U64 h = AliasAnalysis::MustAliasKeyHash{}(k.addr);
-				h ^= reinterpret_cast<U64>(k.def) + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
-				h ^= reinterpret_cast<U64>(k.type) + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
+				U64 h = kFnvBasis;
+				hashMix(h, reinterpret_cast<U64>(k.def));
+				hashMix(h, reinterpret_cast<U64>(k.type));
+				hashMix(h, k.group);
+				hashMix(h, (U64)k.offset);
+				hashMix(h, k.size);
 				return h;
 			}
 		};

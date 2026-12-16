@@ -102,6 +102,8 @@ namespace rat {
 		if(!entry->group) {
 			*entry = classifyBase(key);
 			entry->group = (U32)(termGroups.size() + baseGroups.size());
+			if(!hasTerms)
+				entry->base = base;
 		}
 		Addr a = *entry;
 		a.offset = offset;

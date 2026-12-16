@@ -79,10 +79,12 @@ namespace rat {
 		for(LoadNode* l : loads) {
 			if(!l->hasUsers())
 				continue;
-			AliasAnalysis::MustAliasKey key = aa.mustAliasKey(l);
-			if(!key.valid())
-				continue; // opaque address or unknown size, not provably CSE
-			buckets[BucketKey{defs[l->getId()], l->getType(), key}].push_back(l);
+			U32 size = aa.getAccessSize(l);
+			if(!size)
+				continue; // unknown size, not provably CSE
+			Addr addr = aa.addr(l->getPointer());
+			BucketKey key{defs[l->getId()], l->getType(), addr.group, addr.offset, size};
+			buckets[key].push_back(l);
 		}
 		B32 anyPair = false;
 		for(auto& [bucketKey, group] : buckets)
@@ -143,11 +145,11 @@ namespace rat {
 	}
 
 	B32 MemoryOptPass::loopInvariant(const AliasAnalysis& aa, PhiNode* m, U32 back, LoadNode* l) {
-		AliasAnalysis::MustAliasKey key = aa.mustAliasKey(l);
-		if(!key.symbolic.empty() || !(isa<GlobalNode>(key.base) || isa<AllocNode>(key.base)))
+		Addr addr = aa.addr(l->getPointer());
+		if(!(isa<GlobalNode>(addr.base) || isa<AllocNode>(addr.base)))
 			return false;
 		for(Node* mem = m->getValue(back); mem != m; mem = cast<StoreNode>(mem)->getMemory())
-			if(aa.mustAliasKey(mem).base == key.base)
+			if(aa.addr(cast<StoreNode>(mem)->getPointer()).object == addr.object)
 				return false; // any store to the object counts, so all its loads keep one state
 		return true;
 	}
@@ -193,7 +195,7 @@ namespace rat {
 
 	U32 MemoryOptPass::runOnFunction(Function& fn, const TargetInfo& target) {
 		fn.eliminateDeadNodes();
-		AliasAnalysis aa(target.getPointerSizeInBytes(), 0);
+		AliasAnalysis aa(target.getPointerSizeInBytes(), 0, fn.idBound());
 
 		loads.clear();
 		for(Node* n : fn)

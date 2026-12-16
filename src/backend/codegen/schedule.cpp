@@ -559,7 +559,7 @@ namespace rat {
 		scratch.localOf.assign(fn.idBound(), -1);
 		scratch.stHead.assign(fn.idBound(), -1);
 		scratch.stackTail.assign(fn.idBound(), -1);
-		AliasAnalysis aa(8, AliasAnalysis::restrictFacts(fn));
+		AliasAnalysis aa(8, AliasAnalysis::restrictFacts(fn), fn.idBound());
 		for(U32 b = 0; b < nb; ++b) {
 			Node** blockNodes = nodeFlat.data() + nodeStart[b];
 			U32 nodeCount = (U32)(nodeStart[b + 1] - nodeStart[b]);
@@ -774,13 +774,13 @@ namespace rat {
 		s.byObject.clear();
 		for(U32 p = (U32)s.chain.size(); p-- > 0;) {
 			I32 w = s.chain[p];
-			Node* obj = nullptr;
+			U32 obj = 0;
 			if(w >= 0)
 				if(StoreNode* st = dyn_cast<StoreNode>(nodes[w]))
-					obj = aa.objectOf(st->getPointer());
+					obj = aa.addr(st->getPointer()).object;
 			if(obj) {
 				s.nextWild[p] = s.nextWild[p + 1];
-				s.byObject.push_back({obj->getId(), (I32)p});
+				s.byObject.push_back({obj, (I32)p});
 			} else {
 				s.nextWild[p] = (I32)p;
 			}
@@ -803,7 +803,7 @@ namespace rat {
 
 	I32 Schedule::firstClobber(
 			NodeSpan nodes, LoadNode* ld, I32 start, const AliasAnalysis& aa, TopoScratch& s) {
-		Node* obj = aa.objectOf(ld->getPointer());
+		U32 obj = aa.addr(ld->getPointer()).object;
 		if(!obj)
 			return walkClobber(nodes, ld, start, aa, s); // a store to another base may alias
 		if(s.chain.empty()) {
@@ -813,7 +813,7 @@ namespace rat {
 		I32 r = s.rank[start];
 		assert(r >= 0 && "writer outside every chain");
 		I32 bound = s.nextWild[r];
-		Pair<U32, I32> key{obj->getId(), r};
+		Pair<U32, I32> key{obj, r};
 		auto it = std::lower_bound(s.byObject.begin(), s.byObject.end(), key);
 		for(; it != s.byObject.end() && it->first == key.first && it->second < bound; ++it) {
 			I32 w = s.chain[it->second];
