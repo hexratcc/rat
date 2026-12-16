@@ -58,7 +58,7 @@ namespace rat::cc {
 		if(check(TokKind::LParen) && startsType(peek2()))
 			return parseCastOrCompound();
 		ExprOp op = detail::tokSyntax(peek().kind).unaryOp;
-		if(op != detail::kNoOp) {
+		if(op != ExprOp::None) {
 			Token t = advance();
 			Expr* operand = parseUnary();
 			if(!operand)
@@ -115,7 +115,7 @@ namespace rat::cc {
 		if(!lhs)
 			return nullptr;
 		ExprOp op = detail::tokSyntax(peek().kind).assignOp;
-		if(op != detail::kNoOp) {
+		if(op != ExprOp::None) {
 			Token opTok = advance();
 			Expr* rhs = parseAssignment(); // right-associative
 			if(!rhs)

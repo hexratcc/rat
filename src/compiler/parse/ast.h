@@ -61,6 +61,8 @@ namespace rat::cc {
 		AndAssign,
 		OrAssign,
 		XorAssign,
+
+		None, // no operator, see tokens.inc
 	};
 
 	struct StructType;

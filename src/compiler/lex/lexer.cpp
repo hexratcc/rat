@@ -4,28 +4,11 @@
 
 namespace rat::cc {
 	namespace detail {
-		// clang-format off
 		const C8* const kTokNames[] = {
-				// literals and specials
-				"eof", "error", "identifier", "int-constant", "float-constant", "char-constant",
-				"string-literal",
-				// keywords
-				"auto", "break", "case", "char", "const", "continue", "default", "do", "double",
-				"else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long",
-				"register", "restrict", "return", "short", "signed", "sizeof", "static", "struct",
-				"switch", "typedef", "union", "unsigned", "void", "volatile", "while", "_Bool",
-				"_Complex", "_Imaginary", "_Generic", "_Static_assert", "_Noreturn", "_Thread_local",
-				"__real__", "__imag__", "typeof", "__rat_noinline__", "__rat_alias__", "asm", "_Alignof",
-				"_Alignas",
-				// punctuation
-				"(", ")", "{", "}", "[", "]", ";", ",", ".", "->", "...", "+", "-", "*", "/", "%",
-				"++", "--", "&", "|", "^", "~", "!", "&&", "||", "<", ">", "<=", ">=", "==", "!=",
-				"<<", ">>", "?", ":", "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=",
-				">>=",
+#define TOK(kind, spelling, ...) spelling,
+#include "lex/tokens.inc"
+#undef TOK
 		};
-		// clang-format on
-		static_assert(sizeof(kTokNames) / sizeof(kTokNames[0]) == (U32)TokKind::ShrEq + 1,
-									"kTokNames must cover every TokKind");
 
 		B32 validIntSuffix(const C8* s, U32 n) {
 			B32 haveU = false;
