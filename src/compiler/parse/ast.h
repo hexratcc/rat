@@ -476,32 +476,22 @@ namespace rat::cc {
 	B32 typesCompatible(const CType& a, const CType& b);
 	B32 builtinReturnType(const String& name, U32 longBits, CType& out);
 
-	// a name table whose pop undoes every set since the matching push
+	// a name table with one map per open scope, inner scopes shadow outer ones
 	template <typename V> struct ScopeMap {
-		struct Undo {
-			String name;
-			V prev;
-			B32 hadPrev;
-		};
-		Map<String, V> table;
-		List<Undo> undo;
-		List<U32> marks;
+		List<Map<String, V>> scopes = List<Map<String, V>>(1);
 
 		const V* get(const String& key) const; // null when absent
 		B32 lookup(const String& key, V& out) const;
-		void push() { marks.push_back((U32)undo.size()); }
-		void pop();
-		void set(const String& key, V value);
-		void clear() {
-			table.clear();
-			undo.clear();
-			marks.clear();
-		}
+		void push() { scopes.emplace_back(); }
+		void pop() { scopes.pop_back(); }
+		void set(const String& key, V value) { scopes.back().insert_or_assign(key, value); }
 	};
 
 	template <typename V> const V* ScopeMap<V>::get(const String& key) const {
-		auto it = table.find(key);
-		return it == table.end() ? nullptr : &it->second;
+		for(auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope)
+			if(auto it = scope->find(key); it != scope->end())
+				return &it->second;
+		return nullptr;
 	}
 
 	template <typename V> B32 ScopeMap<V>::lookup(const String& key, V& out) const {
@@ -509,27 +499,6 @@ namespace rat::cc {
 		if(found)
 			out = *found;
 		return found != nullptr;
-	}
-
-	template <typename V> void ScopeMap<V>::pop() {
-		U32 mark = marks.back();
-		marks.pop_back();
-		while(undo.size() > mark) {
-			Undo& u = undo.back();
-			if(u.hadPrev)
-				table.insert_or_assign(u.name, u.prev);
-			else
-				table.erase(u.name);
-			undo.pop_back();
-		}
-	}
-
-	template <typename V> void ScopeMap<V>::set(const String& key, V value) {
-		auto [it, inserted] = table.try_emplace(key, value);
-		if(!marks.empty())
-			undo.push_back({key, inserted ? V{} : it->second, !inserted});
-		if(!inserted)
-			it->second = value;
 	}
 
 	String typeName(CType t);
