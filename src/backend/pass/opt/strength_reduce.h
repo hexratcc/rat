@@ -1,11 +1,10 @@
-// loop induction-variable strength reduction
+// widens counted i32 loop induction variables to i64
 
 #ifndef RAT_PASS_OPT_STRENGTHREDUCE_H
 #define RAT_PASS_OPT_STRENGTHREDUCE_H
 
 #include "core.h"
 
-#include "ir/opcode.h"
 #include "pass/pass.h"
 
 namespace rat {
@@ -16,8 +15,6 @@ namespace rat {
 
 	namespace detail {
 		B32 matchLinearIV(PhiNode* p, I64& step, U32& recIdx);
-		B32 foldableScale(Opcode op, I64 k, U32 width);
-		ConstantNode* affineScale(Node* u, PhiNode* p);
 		CompareNode* loopTest(PhiNode* p, U32 recIdx);
 		ConstantNode* offsetOf(Node* u, PhiNode* p);
 		B32 isSext64(Node* u);

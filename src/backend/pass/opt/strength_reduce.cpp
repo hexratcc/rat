@@ -18,28 +18,6 @@ namespace rat {
 			return false;
 		}
 
-		B32 foldableScale(Opcode op, I64 k, U32 width) {
-			if(op == Opcode::Shl)
-				return width == 64 && k >= 1 && k <= 3;
-			return width == 64 && (k == 2 || k == 4 || k == 8);
-		}
-
-		ConstantNode* affineScale(Node* u, PhiNode* p) {
-			Opcode op = u->getOpcode();
-			B32 mulOrShl = op == Opcode::Mul || op == Opcode::Shl;
-			if(u->getInputCount() != 2 || !mulOrShl || u->getType() != p->getType())
-				return nullptr;
-			if(op == Opcode::Shl && u->getInput(0) != p)
-				return nullptr; // k << p is not affine in p
-			if(u->getInput(0) == p && u->getInput(1) == p)
-				return nullptr; // p * p is quadratic
-			Node* other = u->getInput(0) == p ? u->getInput(1) : u->getInput(0);
-			ConstantNode* c = dyn_cast<ConstantNode>(other);
-			if(c && foldableScale(op, c->getValue(), p->getType()->getIntWidth()))
-				return nullptr;
-			return c;
-		}
-
 		// p < c or p <= c for a constant c, whose then arm is the back edge of p
 		CompareNode* loopTest(PhiNode* p, U32 recIdx) {
 			ProjNode* thenP = dyn_cast<ProjNode>(p->getRegion()->getPredecessor(recIdx));
@@ -147,33 +125,8 @@ namespace rat {
 		for(PhiNode* p : phis) {
 			I64 step;
 			U32 recIdx;
-			if(!detail::matchLinearIV(p, step, recIdx))
-				continue;
-			if(U32 widened = widen(fn, p, step, recIdx)) {
-				changed += widened;
-				continue;
-			}
-			Type* ty = p->getType();
-			Node* init = p->getValue(1 - recIdx);
-			RegionNode* region = p->getRegion();
-
-			List<Node*> muls;
-			for(Node* u : p->getUsers())
-				if(detail::affineScale(u, p))
-					muls.push_back(u);
-			for(Node* mul : muls) {
-				Opcode op = mul->getOpcode();
-				I64 k = detail::affineScale(mul, p)->getValue();
-				I64 scaledStep;
-				if(!evalConst(op, ty, ty, step, k, scaledStep))
-					continue;
-				Node* scaledInit = fn.binary(op, init, constant(fn, ty, k));
-				Node* q = fn.make(Opcode::Phi, ty, {region, scaledInit, scaledInit});
-				Node* stepNode = fn.add(q, constant(fn, ty, scaledStep));
-				q->setInput(1 + recIdx, stepNode);
-				mul->replaceAllUsesWith(q);
-				++changed;
-			}
+			if(detail::matchLinearIV(p, step, recIdx))
+				changed += widen(fn, p, step, recIdx);
 		}
 
 		if(changed)

@@ -4,7 +4,7 @@
 - [**gvn**](./opt/gvn.h): global value numbering of pure values
 - [**memoryopt**](./opt/memory_opt.h): store-to-load forwarding, redundant load elimination, loop-carried forwarding
 - [**inline**](./opt/inline.h): inlines small non-recursive callees, turns `sqrt` and `fabs` calls into nodes
-- [**strengthreduce**](./opt/strength_reduce.h): replaces induction variable multiplies with new induction variables, widens i32 ones to i64
+- [**strengthreduce**](./opt/strength_reduce.h): widens counted i32 induction variables to i64
 - [**loadcanon**](./opt/load_canon.h): moves loads to the earliest memory state that holds their bytes, for slp
 - [**slp**](./opt/slp.h): scheduling-free SLP vectorization of adjacent stores and reductions (SSE)
 - [**dfe**](./opt/dead_func_elim.h): removes unreferenced `static` functions
