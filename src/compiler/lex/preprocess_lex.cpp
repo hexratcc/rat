@@ -69,26 +69,6 @@ namespace rat::cc {
 			return 2 + ndig;
 		}
 
-		Pk classify(const String& s) {
-			if(s.empty())
-				return Pk::Punct;
-			if(isIdentStart(s[0]) || ucnLen(s, 0)) {
-				for(U64 i = 0; i < s.size();) {
-					if(U64 u = ucnLen(s, i)) {
-						i += u;
-					} else if(isIdentCont(s[i])) {
-						++i;
-					} else {
-						return Pk::Punct;
-					}
-				}
-				return Pk::Id;
-			}
-			if(isDigit(s[0]) || (s[0] == '.' && s.size() > 1 && isDigit(s[1])))
-				return Pk::Num;
-			return Pk::Punct;
-		}
-
 		U64 decodeTrigraph(const String& src, U64 p, C8& c) {
 			static const C8 kFrom[] = "=(/)'<!>-";
 			static const C8 kTo[] = "#[\\]^{|}~";

@@ -112,7 +112,9 @@ namespace rat::cc {
 			if(r.kind == Pk::Placemarker)
 				return;
 			String s = *dst.text + *r.text;
-			dst.kind = classify(s);
+			// the pasted spelling must lex as one token
+			List<PpToken> lexed = lexFragment(s, dst.file);
+			dst.kind = lexed.size() == 1 && *lexed[0].text == s ? lexed[0].kind : Pk::Punct;
 			dst.text = intern(s);
 			dst.hide = nullptr;
 		}
@@ -321,45 +323,6 @@ namespace rat::cc {
 			return true;
 		}
 
-		AttrArgs Preprocessor::scanAttrArgs(const ArgLists& raw) {
-			AttrArgs attr;
-			for(const List<PpToken>& arg : raw) {
-				for(U32 i = 0; i < arg.size(); ++i) {
-					const PpToken& w = arg[i];
-					if(w.kind != Pk::Id)
-						continue;
-					if(w.text == idNoinline || w.text == idNoinline2)
-						attr.noinline = true;
-					B32 isAlias = (w.text == idAlias || w.text == idAlias2) && i + 2 < arg.size();
-					if(isAlias && isPunct(arg[i + 1], "(") && arg[i + 2].kind == Pk::Str)
-						attr.aliasTarget = &arg[i + 2];
-					B32 isAligned = (w.text == idAligned || w.text == idAligned2) && i + 1 < arg.size();
-					if(!isAligned || !isPunct(arg[i + 1], "("))
-						continue;
-					U32 e = matchParen(arg, i + 1);
-					if(e < arg.size())
-						attr.alignParens = PpSpan(&arg[i + 1], &arg[e] + 1);
-				}
-			}
-			return attr;
-		}
-
-		void Preprocessor::emitAttrMarkers(const PpToken& at, const AttrArgs& attr, List<PpToken>& os) {
-			if(attr.noinline) {
-				PpToken n = at;
-				n.text = idNoinlineMark;
-				os.push_back(n);
-			}
-			if(attr.aliasTarget) {
-				PpToken n = at;
-				n.text = idAliasMark;
-				os.push_back(n);
-				os.push_back(makeTokenAt(Pk::Punct, "(", at));
-				os.push_back(*attr.aliasTarget);
-				os.push_back(makeTokenAt(Pk::Punct, ")", at));
-			}
-		}
-
 		void
 		Preprocessor::requeueExpansion(List<PpToken>& r, const PpToken& invoker, List<PpToken>& work) {
 			if(!r.empty()) {
@@ -373,6 +336,36 @@ namespace rat::cc {
 			}
 			// push first result token last so it is read next
 			work.insert(work.end(), r.rbegin(), r.rend());
+		}
+
+		// the builtin __attribute__ erases its list, but noinline and alias survive as marker keywords
+		// and aligned(n) as the equivalent _Alignas(n), so the parser can honor all three
+		void Preprocessor::requeueAttrs(const PpToken& at, const ArgLists& raw, List<PpToken>& work) {
+			List<PpToken> r;
+			for(const List<PpToken>& arg : raw) {
+				for(U32 i = 0; i < arg.size(); ++i) {
+					if(arg[i].kind != Pk::Id)
+						continue;
+					auto mark = attrMarks.find(arg[i].text);
+					if(mark == attrMarks.end())
+						continue;
+					B32 hasArgs = i + 1 < arg.size() && isPunct(arg[i + 1], "(");
+					B32 isNoinline = mark->second == idNoinlineMark;
+					if(!hasArgs && !isNoinline)
+						continue; // only noinline goes without args
+					PpToken n = at;
+					n.text = mark->second;
+					r.push_back(n);
+					if(!hasArgs)
+						continue;
+					U32 close = matchParen(arg, i + 1); // gatherArgs keeps each arg balanced
+					// noinline drops its list
+					if(!isNoinline)
+						r.insert(r.end(), arg.begin() + i + 1, arg.begin() + close + 1);
+					i = close;
+				}
+			}
+			requeueExpansion(r, at, work);
 		}
 
 		B32 Preprocessor::expandBuiltinName(const PpToken& t, List<PpToken>& os) {
@@ -391,17 +384,6 @@ namespace rat::cc {
 			n.bol = t.bol;
 			os.push_back(n);
 			return true;
-		}
-
-		void Preprocessor::requeueAlignas(const PpToken& at, PpSpan alignParens, List<PpToken>& work) {
-			if(alignParens.empty())
-				return;
-			List<PpToken> r;
-			PpToken n = at;
-			n.text = idAlignas;
-			r.push_back(n);
-			r.insert(r.end(), alignParens.b, alignParens.e);
-			requeueExpansion(r, at, work);
 		}
 
 		List<PpToken> Preprocessor::expand(PpSpan in) {
@@ -446,13 +428,8 @@ namespace rat::cc {
 				ArgLists actuals;
 				if(!mapArgs(m, raw, commas, actuals))
 					return os;
-				// the builtin __attribute__ erases its list, but noinline and alias survive
-				// as marker keywords and aligned(n) as the equivalent _Alignas(n), so the
-				// parser can honor all three
 				if(t.text == idAttr || t.text == idAttr2) {
-					AttrArgs attr = scanAttrArgs(raw);
-					emitAttrMarkers(t, attr, os);
-					requeueAlignas(t, attr.alignParens, work);
+					requeueAttrs(t, raw, work);
 					continue;
 				}
 				const HideSet* hs = hideInsert(hideIntersect(t.hide, rparen.hide), t.text);

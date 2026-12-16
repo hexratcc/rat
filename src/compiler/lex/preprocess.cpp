@@ -36,6 +36,13 @@ namespace rat::cc {
 				// GCC 128-bit integers
 				"__int128 long long",
 		};
+
+		// __attribute__ names the parser honors, see requeueAttrs
+		const C8* const kAttrMarks[][2] = {
+				{"noinline", "__rat_noinline__"}, {"__noinline__", "__rat_noinline__"},
+				{"alias", "__rat_alias__"}, {"__alias__", "__rat_alias__"},
+				{"aligned", "_Alignas"}, {"__aligned__", "_Alignas"},
+		};
 		// clang-format on
 
 		B32 Preprocessor::fail(const String& m) {
@@ -377,6 +384,8 @@ namespace rat::cc {
 			doDefine(lexFragment(String("__TIME__ ") + time, builtin));
 			for(const C8* d : kBuiltinDefs)
 				doDefine(lexFragment(d, builtin));
+			for(const auto& [name, mark] : kAttrMarks)
+				attrMarks[intern(name)] = intern(mark);
 		}
 
 		void Preprocessor::applyCommandLine() {

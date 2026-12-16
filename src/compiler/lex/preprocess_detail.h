@@ -72,7 +72,6 @@ namespace rat::cc {
 		String unquote(const String& s);
 		B32 isAbsPath(const String& s);
 		U64 ucnLen(const String& s, U64 i);
-		Pk classify(const String& s);
 
 		// absolute line correction at an output offset (emitted at splices)
 		struct LineMark {
@@ -143,12 +142,6 @@ namespace rat::cc {
 
 		I32 formalIndex(const Macro& m, const String* s);
 
-		struct AttrArgs {
-			B32 noinline = false;
-			const PpToken* aliasTarget = nullptr;
-			PpSpan alignParens{nullptr, nullptr}; // the (n) of aligned(n)
-		};
-
 		// constexpr evaluator
 		struct Val {
 			U64 u = 0;
@@ -187,6 +180,7 @@ namespace rat::cc {
 		struct Preprocessor {
 			const PpOptions& opts;
 			Map<const String*, Macro> macros;
+			Map<const String*, const String*> attrMarks; // attribute name -> marker keyword
 			List<PpToken> out;
 			Set<String> pragmaOnce;
 			Map<String, List<PpToken>> fileToks;
@@ -204,15 +198,7 @@ namespace rat::cc {
 			const String* idVaArgs = interner.intern("__VA_ARGS__");
 			const String* idAttr = interner.intern("__attribute__");
 			const String* idAttr2 = interner.intern("__attribute");
-			const String* idNoinline = interner.intern("noinline");
-			const String* idNoinline2 = interner.intern("__noinline__");
 			const String* idNoinlineMark = interner.intern("__rat_noinline__");
-			const String* idAligned = interner.intern("aligned");
-			const String* idAligned2 = interner.intern("__aligned__");
-			const String* idAlignas = interner.intern("_Alignas");
-			const String* idAlias = interner.intern("alias");
-			const String* idAlias2 = interner.intern("__alias__");
-			const String* idAliasMark = interner.intern("__rat_alias__");
 			const String* idPragma = interner.intern("_Pragma");
 			String err;
 			B32 ok = true;
@@ -257,10 +243,8 @@ namespace rat::cc {
 			B32 gatherArgs(List<PpToken>& work, ArgLists& raw, List<PpToken>& commas, PpToken& rparen);
 			B32
 			mapArgs(const Macro& m, const ArgLists& raw, const List<PpToken>& commas, ArgLists& actuals);
-			AttrArgs scanAttrArgs(const ArgLists& raw);
-			void emitAttrMarkers(const PpToken& at, const AttrArgs& attr, List<PpToken>& os);
+			void requeueAttrs(const PpToken& at, const ArgLists& raw, List<PpToken>& work);
 			B32 expandBuiltinName(const PpToken& t, List<PpToken>& os);
-			void requeueAlignas(const PpToken& at, PpSpan alignParens, List<PpToken>& work);
 			void requeueExpansion(List<PpToken>& r, const PpToken& invoker, List<PpToken>& work);
 			List<PpToken> expand(PpSpan in);
 
