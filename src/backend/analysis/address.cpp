@@ -7,6 +7,10 @@
 
 namespace rat {
 	namespace detail {
+		I64 constValue(const ConstantNode* c) {
+			return signExtend(c->getValue(), c->getType()->getIntWidth());
+		}
+
 		// add scale * n to constant and terms. With narrow n is an i32 under a sext, so only an nsw op
 		// splits, an add or sub splits off only a constant and a shift stays below 31
 		void refineTerm(const Node* n, I64 scale, B32 narrow, I64& constant, Terms& terms, U32 depth) {
@@ -20,11 +24,11 @@ namespace rat {
 			B32 canSplit = bin && depth < kMaxRefineDepth && (is64 || (narrow && bin->isNsw()));
 			I64 maxShift = 63 - 32 * narrow;
 			B32 shlByConst = op == Opcode::Shl && rhsConst;
-			B32 shlScales = shlByConst && rhsConst->getValue() >= 0 && rhsConst->getValue() < maxShift;
+			B32 shlScales = shlByConst && constValue(rhsConst) >= 0 && constValue(rhsConst) < maxShift;
 			if(scale == 0) // a cancelled var stays in the key, so a group's pointers share their vars
 				terms.push_back({n, 0});
 			else if(const ConstantNode* c = dyn_cast<ConstantNode>(n))
-				constant = wrapAdd(constant, wrapMul(scale, c->getValue()));
+				constant = wrapAdd(constant, wrapMul(scale, constValue(c)));
 			else if(sextOfI32 && !narrow)
 				refineTerm(n->getInput(0), scale, true, constant, terms, depth + 1);
 			else if(canSplit && (op == Opcode::Add || op == Opcode::Sub) && (rhsConst || !narrow)) {
@@ -33,7 +37,7 @@ namespace rat {
 				refineTerm(bin->getLHS(), scale, narrow, constant, terms, depth + 1);
 				refineTerm(bin->getRHS(), rhsScale, narrow, constant, terms, depth + 1);
 			} else if(canSplit && rhsConst && (op == Opcode::Mul || shlScales)) {
-				I64 factor = rhsConst->getValue();
+				I64 factor = constValue(rhsConst);
 				if(op == Opcode::Shl) factor = (I64)1 << factor;
 				I64 lhsScale = wrapMul(scale, factor);
 				refineTerm(bin->getLHS(), lhsScale, narrow, constant, terms, depth + 1);
