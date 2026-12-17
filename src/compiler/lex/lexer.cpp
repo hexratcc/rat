@@ -36,12 +36,10 @@ namespace rat::cc {
 			for(U32 i = 0; i < n; ++i) {
 				C8 c = s[i];
 				if(c == 'f' || c == 'F' || c == 'l' || c == 'L') {
-					if(haveSize)
-						return false;
+					if(haveSize) return false;
 					haveSize = true;
 				} else if(c == 'i' || c == 'I' || c == 'j' || c == 'J') {
-					if(imag)
-						return false;
+					if(imag) return false;
 					imag = true;
 				} else
 					return false;
@@ -75,10 +73,8 @@ namespace rat::cc {
 		// after \ : ucn | simple-escape | ? | x hex-digit... | octal-digit [octal-digit [octal-digit]]
 		// any other character stands for itself
 		const C8* decodeEscape(const String& s, U32& i, U32 end, U32 maxVal, U32& out) {
-			if(ucnAt(s, i, end))
-				return decodeUcn(s, i, end, out);
-			if(i >= end)
-				return "unterminated escape";
+			if(ucnAt(s, i, end)) return decodeUcn(s, i, end, out);
+			if(i >= end) return "unterminated escape";
 			C8 e = s[i++];
 			U8 simple = 0;
 			if(simpleEscape(e, simple)) {
@@ -86,13 +82,10 @@ namespace rat::cc {
 				return nullptr;
 			}
 			if(e == 'x') {
-				if(i >= end || !isHexDigit(s[i]))
-					return "expected hex digits in escape";
+				if(i >= end || !isHexDigit(s[i])) return "expected hex digits in escape";
 				U32 hv = 0;
-				while(i < end && isHexDigit(s[i]))
-					hv = hv * 16 + (U32)hexVal(s[i++]);
-				if(hv > maxVal)
-					return "hex escape out of range";
+				while(i < end && isHexDigit(s[i])) hv = hv * 16 + (U32)hexVal(s[i++]);
+				if(hv > maxVal) return "hex escape out of range";
 				out = hv;
 				return nullptr;
 			}
@@ -103,8 +96,7 @@ namespace rat::cc {
 			U32 ov = (U32)(e - '0');
 			for(U32 k = 0; k < 2 && i < end && isOctalDigit(s[i]); ++k, ++i)
 				ov = ov * 8 + (U32)(s[i] - '0');
-			if(ov > maxVal)
-				return "octal escape out of range";
+			if(ov > maxVal) return "octal escape out of range";
 			out = ov;
 			return nullptr;
 		}
@@ -113,17 +105,14 @@ namespace rat::cc {
 		const C8* decodeUcn(const String& s, U32& i, U32 end, U32& cp) {
 			C8 kind = s[i++]; // 'u' or 'U'
 			U32 ndigits = (kind == 'u') ? 4 : 8;
-			if(i + ndigits > end)
-				return "incomplete universal character name";
+			if(i + ndigits > end) return "incomplete universal character name";
 			U32 v = 0;
 			for(U32 k = 0; k < ndigits; ++k) {
-				if(!isHexDigit(s[i + k]))
-					return "universal character name requires hex digits";
+				if(!isHexDigit(s[i + k])) return "universal character name requires hex digits";
 				v = v * 16 + (U32)hexVal(s[i + k]);
 			}
 			i += ndigits;
-			if((v >= 0xD800 && v <= 0xDFFF) || v > 0x10FFFF)
-				return "invalid universal character name";
+			if((v >= 0xD800 && v <= 0xDFFF) || v > 0x10FFFF) return "invalid universal character name";
 			cp = v;
 			return nullptr;
 		}

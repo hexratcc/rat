@@ -7,16 +7,14 @@
 namespace rat::cc {
 	namespace detail {
 		String withSlash(String dir) {
-			if(!dir.empty() && dir.back() != '/')
-				dir += '/';
+			if(!dir.empty() && dir.back() != '/') dir += '/';
 			return dir;
 		}
 
 		String joinSpelling(PpSpan toks) {
 			String s;
 			for(U64 k = 0; k < toks.size(); ++k) {
-				if(k && toks[k].spaceBefore)
-					s += ' ';
+				if(k && toks[k].spaceBefore) s += ' ';
 				s += *toks[k].text;
 			}
 			return s;
@@ -59,15 +57,13 @@ namespace rat::cc {
 		}
 
 		B32 Preprocessor::includeName(PpSpan toks, String& fname, B32& angled) {
-			if(toks.empty())
-				return false;
+			if(toks.empty()) return false;
 			if(toks[0].kind == Pk::Str) {
 				fname = unquote(*toks[0].text);
 				angled = false;
 				return true;
 			}
-			if(!isPunct(toks[0], "<"))
-				return false;
+			if(!isPunct(toks[0], "<")) return false;
 			for(U64 k = 1; k < toks.size(); ++k) {
 				if(isPunct(toks[k], ">")) {
 					fname = joinSpelling(PpSpan(toks.b + 1, toks.b + k));
@@ -104,8 +100,7 @@ namespace rat::cc {
 				fail("cannot find include file '" + fname + "'");
 				return;
 			}
-			if(pragmaOnce.count(found))
-				return;
+			if(pragmaOnce.count(found)) return;
 			if(includeDepth > kMaxIncludeDepth) {
 				fail("#include nesting too deep");
 				return;
@@ -133,8 +128,7 @@ namespace rat::cc {
 			if(isAbsPath(fname)) {
 				tries.push_back(fname);
 			} else {
-				if(!next && !angled)
-					tries.push_back(curDir + fname);
+				if(!next && !angled) tries.push_back(curDir + fname);
 				for(U64 k = next ? nextIncludeDir(curDir) : 0; k < opts.includeDirs.size(); ++k)
 					tries.push_back(withSlash(opts.includeDirs[k]) + fname);
 			}
@@ -149,8 +143,7 @@ namespace rat::cc {
 			}
 			U64 n = parseNumLit(*rest[0].text).u;
 			lineDelta = (I64)n - (I64)physicalNextLine;
-			if(rest.size() > 1 && rest[1].kind == Pk::Str)
-				fileName = unquote(*rest[1].text);
+			if(rest.size() > 1 && rest[1].kind == Pk::Str) fileName = unquote(*rest[1].text);
 		}
 
 		void Preprocessor::pushPopMacro(PpSpan rest, B32 push) {
@@ -161,19 +154,16 @@ namespace rat::cc {
 					break;
 				}
 			}
-			if(mname.empty())
-				return;
+			if(mname.empty()) return;
 			const String* key = intern(mname);
 			if(push) {
 				auto it = macros.find(key);
 				std::optional<Macro>& saved = macroStack[key].emplace_back();
-				if(it != macros.end())
-					saved = it->second;
+				if(it != macros.end()) saved = it->second;
 				return;
 			}
 			auto it = macroStack.find(key);
-			if(it == macroStack.end() || it->second.empty())
-				return;
+			if(it == macroStack.end() || it->second.empty()) return;
 			std::optional<Macro> saved = std::move(it->second.back());
 			it->second.pop_back();
 			if(saved)
@@ -183,8 +173,7 @@ namespace rat::cc {
 		}
 
 		void Preprocessor::doPragma(PpSpan rest, const String& path) {
-			if(rest.empty() || rest[0].kind != Pk::Id)
-				return;
+			if(rest.empty() || rest[0].kind != Pk::Id) return;
 			const String& what = *rest[0].text;
 			if(what == "once" && rest.size() == 1)
 				pragmaOnce.insert(path);
@@ -194,16 +183,12 @@ namespace rat::cc {
 
 		String Preprocessor::destringize(const String& lit) {
 			U64 b = 0, e = lit.size();
-			while(b < e && lit[b] != '"')
-				++b; // skip optional L prefix
-			if(b < e && lit[b] == '"')
-				++b;
-			if(e > b && lit[e - 1] == '"')
-				--e;
+			while(b < e && lit[b] != '"') ++b; // skip optional L prefix
+			if(b < e && lit[b] == '"') ++b;
+			if(e > b && lit[e - 1] == '"') --e;
 			String out;
 			for(U64 i = b; i < e; ++i) {
-				if(lit[i] == '\\' && i + 1 < e && (lit[i + 1] == '"' || lit[i + 1] == '\\'))
-					++i;
+				if(lit[i] == '\\' && i + 1 < e && (lit[i + 1] == '"' || lit[i + 1] == '\\')) ++i;
 				out += lit[i];
 			}
 			return out;
@@ -220,16 +205,14 @@ namespace rat::cc {
 					i += 3; // the loop steps past the last of the four tokens
 					continue;
 				}
-				if(kept != i)
-					toks[kept] = toks[i];
+				if(kept != i) toks[kept] = toks[i];
 				++kept;
 			}
 			toks.resize(kept);
 		}
 
 		void Preprocessor::flush(PpSpan text) {
-			if(text.empty())
-				return;
+			if(text.empty()) return;
 			List<PpToken> e = expand(text);
 			applyPragmaOperators(e, fileName);
 			const String* file = intern(fileName);
@@ -264,8 +247,7 @@ namespace rat::cc {
 				pushCond(name, rest, stack);
 				return true;
 			}
-			if(name != "elif" && name != "else" && name != "endif")
-				return false;
+			if(name != "elif" && name != "else" && name != "endif") return false;
 			if(stack.empty()) {
 				fail("#" + name + " without #if");
 				return true;
@@ -289,19 +271,16 @@ namespace rat::cc {
 		void Preprocessor::doDirective(PpSpan line, U32 phys, const String& path, List<Cond>& stack) {
 			const PpToken& dir = line[0];
 			if(dir.kind == Pk::Num) {
-				if(condActive(stack))
-					doLine(line, phys);
+				if(condActive(stack)) doLine(line, phys);
 				return;
 			}
 			if(dir.kind != Pk::Id) {
-				if(condActive(stack))
-					fail("invalid preprocessing directive");
+				if(condActive(stack)) fail("invalid preprocessing directive");
 				return;
 			}
 			const String& name = *dir.text;
 			PpSpan rest(line.b + 1, line.e);
-			if(handleConditional(name, rest, stack) || !condActive(stack))
-				return;
+			if(handleConditional(name, rest, stack) || !condActive(stack)) return;
 			if(name == "define")
 				doDefine(rest);
 			else if(name == "undef")
@@ -328,8 +307,7 @@ namespace rat::cc {
 		}
 
 		void Preprocessor::runTokens(const String& path, const List<PpToken>& toks) {
-			if(!ok)
-				return;
+			if(!ok) return;
 
 			I64 savedDelta = lineDelta;
 			String savedFile = fileName;
@@ -343,16 +321,13 @@ namespace rat::cc {
 			while(i < n && ok) {
 				U64 start = i;
 				U64 j = i + 1;
-				while(j < n && !toks[j].bol)
-					++j;
+				while(j < n && !toks[j].bol) ++j;
 				i = j;
 
 				const PpToken& first = toks[start];
-				if(!isPunct(first, "#") || !first.bol)
-					continue;
+				if(!isPunct(first, "#") || !first.bol) continue;
 
-				if(condActive(stack))
-					flush(PpSpan(toks.data() + textStart, toks.data() + start));
+				if(condActive(stack)) flush(PpSpan(toks.data() + textStart, toks.data() + start));
 				textStart = j;
 				if(start + 1 == j) // null directive
 					continue;
@@ -361,11 +336,9 @@ namespace rat::cc {
 				doDirective(PpSpan(toks.data() + start + 1, toks.data() + j), phys, path, stack);
 			}
 
-			if(ok && !stack.empty())
-				fail(path + ": unterminated #if");
+			if(ok && !stack.empty()) fail(path + ": unterminated #if");
 
-			if(condActive(stack))
-				flush(PpSpan(toks.data() + textStart, toks.data() + n));
+			if(condActive(stack)) flush(PpSpan(toks.data() + textStart, toks.data() + n));
 
 			lineDelta = savedDelta;
 			fileName = savedFile;
@@ -382,10 +355,8 @@ namespace rat::cc {
 			const String* builtin = intern("<builtin>");
 			doDefine(lexFragment(String("__DATE__ ") + date, builtin));
 			doDefine(lexFragment(String("__TIME__ ") + time, builtin));
-			for(const C8* d : kBuiltinDefs)
-				doDefine(lexFragment(d, builtin));
-			for(const auto& [name, mark] : kAttrMarks)
-				attrMarks[intern(name)] = intern(mark);
+			for(const C8* d : kBuiltinDefs) doDefine(lexFragment(d, builtin));
+			for(const auto& [name, mark] : kAttrMarks) attrMarks[intern(name)] = intern(mark);
 		}
 
 		void Preprocessor::applyCommandLine() {
@@ -398,17 +369,14 @@ namespace rat::cc {
 				all.insert(all.end(), rt.begin(), rt.end());
 				doDefine(all);
 			}
-			for(const String& u : opts.undefs)
-				macros.erase(intern(u));
+			for(const String& u : opts.undefs) macros.erase(intern(u));
 		}
 
 		B32 Preprocessor::run(const String& path, const String& source, String& errOut) {
 			installBuiltins();
 			applyCommandLine();
-			if(ok)
-				runTokens(path, lexFragment(source, intern(path)));
-			if(!ok)
-				errOut = err;
+			if(ok) runTokens(path, lexFragment(source, intern(path)));
+			if(!ok) errOut = err;
 			return ok;
 		}
 

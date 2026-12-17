@@ -4,41 +4,31 @@ namespace rat::cc {
 	// _Static_assert ( const-expr , string-literal... ) ;
 	B32 Parser::parseStaticAssert() {
 		Token kw = advance(); // _Static_assert
-		if(!expect(TokKind::LParen))
-			return false;
+		if(!expect(TokKind::LParen)) return false;
 		Expr* cond = parseConditional();
 		String msg;
-		if(!cond || !expect(TokKind::Comma) || !parseStrings(msg, "_Static_assert"))
-			return false;
-		if(!expect(TokKind::RParen) || !expect(TokKind::Semicolon))
-			return false;
+		if(!cond || !expect(TokKind::Comma) || !parseStrings(msg, "_Static_assert")) return false;
+		if(!expect(TokKind::RParen) || !expect(TokKind::Semicolon)) return false;
 		I64 v = 0;
-		if(!evalIntConst(cond, v))
-			return false;
-		if(v == 0)
-			return fail(kw, "static assertion failed: " + msg);
+		if(!evalIntConst(cond, v)) return false;
+		if(v == 0) return fail(kw, "static assertion failed: " + msg);
 		return true;
 	}
 
 	// a non-extern object must not have an incomplete struct type, through arrays
 	B32 Parser::checkObjectComplete(const Declarator& d) {
-		if(d.isExtern)
-			return true;
+		if(d.isExtern) return true;
 		CType ult = d.type;
-		while(ult.array != nullptr && ult.ptr == 0)
-			ult = ult.array->elem;
-		if(isStruct(ult) && !ult.strukt->complete)
-			return fail(peek(), "variable has incomplete type");
+		while(ult.array != nullptr && ult.ptr == 0) ult = ult.array->elem;
+		if(isStruct(ult) && !ult.strukt->complete) return fail(peek(), "variable has incomplete type");
 		return true;
 	}
 
 	// ( expr )
 	Expr* Parser::parseParenCond() {
-		if(!expect(TokKind::LParen))
-			return nullptr;
+		if(!expect(TokKind::LParen)) return nullptr;
 		Expr* cond = parseExpression();
-		if(!cond || !expect(TokKind::RParen))
-			return nullptr;
+		if(!cond || !expect(TokKind::RParen)) return nullptr;
 		return cond;
 	}
 
@@ -46,16 +36,13 @@ namespace rat::cc {
 	Stmt* Parser::parseCondStmt(StmtKind kind) {
 		Token kw = advance(); // if / while
 		Expr* cond = parseParenCond();
-		if(!cond)
-			return nullptr;
+		if(!cond) return nullptr;
 		Stmt* body = parseStatement();
-		if(!body)
-			return nullptr;
+		if(!body) return nullptr;
 		Stmt* s = makeStmt(kind, kw.offset, cond, body);
 		if(kind == StmtKind::If && accept(TokKind::KwElse)) {
 			s->elseBody = parseStatement();
-			if(!s->elseBody)
-				return nullptr;
+			if(!s->elseBody) return nullptr;
 		}
 		return s;
 	}
@@ -64,11 +51,9 @@ namespace rat::cc {
 	Stmt* Parser::parseDoWhile() {
 		Token kw = advance(); // do
 		Stmt* body = parseStatement();
-		if(!body || !expect(TokKind::KwWhile))
-			return nullptr;
+		if(!body || !expect(TokKind::KwWhile)) return nullptr;
 		Expr* cond = parseParenCond();
-		if(!cond || !expect(TokKind::Semicolon))
-			return nullptr;
+		if(!cond || !expect(TokKind::Semicolon)) return nullptr;
 		return makeStmt(StmtKind::DoWhile, kw.offset, cond, body);
 	}
 
@@ -77,16 +62,14 @@ namespace rat::cc {
 	// a for-init declaration is scoped to the loop
 	Stmt* Parser::parseFor() {
 		Token kw = advance(); // for
-		if(!expect(TokKind::LParen))
-			return nullptr;
+		if(!expect(TokKind::LParen)) return nullptr;
 		pushScope();
 
 		Stmt* init = nullptr;
 		if(!accept(TokKind::Semicolon)) {
 			B32 isDeclaration = startsType(peek()) || check(TokKind::KwTypedef);
 			init = isDeclaration ? parseDeclaration(nullptr) : parseExprStatement();
-			if(!init)
-				return nullptr;
+			if(!init) return nullptr;
 		}
 
 		Expr* cond = nullptr;
@@ -95,8 +78,7 @@ namespace rat::cc {
 			return nullptr;
 
 		Stmt* body = parseStatement();
-		if(!body)
-			return nullptr;
+		if(!body) return nullptr;
 		popScope();
 		Stmt* s = makeStmt(StmtKind::For, kw.offset, cond, body);
 		s->forInit = init;
@@ -109,14 +91,11 @@ namespace rat::cc {
 	Stmt* Parser::parseSwitch() {
 		Token kw = advance(); // switch
 		Expr* ctrl = parseParenCond();
-		if(!ctrl)
-			return nullptr;
+		if(!ctrl) return nullptr;
 		Stmt* block = nullptr;
-		if(!check(TokKind::LBrace))
-			block = makeStmt(StmtKind::Compound, peek().offset);
+		if(!check(TokKind::LBrace)) block = makeStmt(StmtKind::Compound, peek().offset);
 		Stmt* body = parseStatement();
-		if(!body)
-			return nullptr;
+		if(!body) return nullptr;
 		if(block) {
 			block->body.push_back(body);
 			body = block;
@@ -136,8 +115,7 @@ namespace rat::cc {
 		Token nameTok = advance();
 		advance(); // ':'
 		Stmt* sub = parseStatement();
-		if(!sub)
-			return nullptr;
+		if(!sub) return nullptr;
 		Stmt* s = makeStmt(StmtKind::Label, nameTok.offset);
 		s->label = arena.make<String>(lex.text(nameTok));
 		s->thenBody = sub;
@@ -147,13 +125,11 @@ namespace rat::cc {
 	// goto name ;
 	Stmt* Parser::parseGoto() {
 		Token kw = advance();
-		if(!check(TokKind::Identifier))
-			return fail(peek(), "expected a label name after 'goto'");
+		if(!check(TokKind::Identifier)) return fail(peek(), "expected a label name after 'goto'");
 		Token nameTok = advance();
 		Stmt* s = makeStmt(StmtKind::Goto, kw.offset);
 		s->label = arena.make<String>(lex.text(nameTok));
-		if(!expect(TokKind::Semicolon))
-			return nullptr;
+		if(!expect(TokKind::Semicolon)) return nullptr;
 		return s;
 	}
 
@@ -164,14 +140,11 @@ namespace rat::cc {
 		Expr* value = nullptr;
 		if(isCase) {
 			value = parseConditional();
-			if(!value)
-				return nullptr;
+			if(!value) return nullptr;
 		}
-		if(!expect(TokKind::Colon))
-			return nullptr;
+		if(!expect(TokKind::Colon)) return nullptr;
 		Stmt* sub = parseLabeledSub();
-		if(!sub)
-			return nullptr;
+		if(!sub) return nullptr;
 		return makeStmt(isCase ? StmtKind::Case : StmtKind::Default, kw.offset, value, sub);
 	}
 
@@ -180,8 +153,7 @@ namespace rat::cc {
 		Token kw = advance();
 		StmtKind kind = kw.kind == TokKind::KwBreak ? StmtKind::Break : StmtKind::Continue;
 		Stmt* s = makeStmt(kind, kw.offset);
-		if(!expect(TokKind::Semicolon))
-			return nullptr;
+		if(!expect(TokKind::Semicolon)) return nullptr;
 		return s;
 	}
 
@@ -189,8 +161,7 @@ namespace rat::cc {
 	Stmt* Parser::parseReturn() {
 		Token kw = advance();
 		Stmt* s = makeStmt(StmtKind::Return, kw.offset);
-		if(!parseOptionalExpr(TokKind::Semicolon, s->expr))
-			return nullptr;
+		if(!parseOptionalExpr(TokKind::Semicolon, s->expr)) return nullptr;
 		return s;
 	}
 
@@ -198,8 +169,7 @@ namespace rat::cc {
 	B32 Parser::parseOptionalExpr(TokKind end, Expr*& out) {
 		if(!check(end)) {
 			out = parseExpression();
-			if(!out)
-				return false;
+			if(!out) return false;
 		}
 		return expect(end);
 	}
@@ -208,8 +178,7 @@ namespace rat::cc {
 	Stmt* Parser::parseExprStatement() {
 		Stmt* s = makeStmt(StmtKind::Expr, peek().offset);
 		s->expr = parseExpression();
-		if(!s->expr || !expect(TokKind::Semicolon))
-			return nullptr;
+		if(!s->expr || !expect(TokKind::Semicolon)) return nullptr;
 		return s;
 	}
 
@@ -218,61 +187,43 @@ namespace rat::cc {
 	// | break ; | continue ; | return [expr] ; | ; | expr ;
 	Stmt* Parser::parseStatement() {
 		DepthScope scope(*this);
-		if(!enterDepth())
-			return nullptr;
+		if(!enterDepth()) return nullptr;
 		const Token& tok = peek();
-		if(tok.kind == TokKind::Identifier && peek2().kind == TokKind::Colon)
-			return parseLabel();
+		if(tok.kind == TokKind::Identifier && peek2().kind == TokKind::Colon) return parseLabel();
 		if(startsType(tok) || tok.kind == TokKind::KwTypedef || tok.kind == TokKind::KwStaticAssert)
 			return parseDeclaration(nullptr);
 		switch(tok.kind) {
-		case TokKind::LBrace:
-			return parseCompound();
-		case TokKind::KwAsm:
-			return parseAsmStatement();
-		case TokKind::KwGoto:
-			return parseGoto();
-		case TokKind::KwIf:
-			return parseCondStmt(StmtKind::If);
-		case TokKind::KwWhile:
-			return parseCondStmt(StmtKind::While);
-		case TokKind::KwDo:
-			return parseDoWhile();
-		case TokKind::KwFor:
-			return parseFor();
-		case TokKind::KwSwitch:
-			return parseSwitch();
+		case TokKind::LBrace: return parseCompound();
+		case TokKind::KwAsm: return parseAsmStatement();
+		case TokKind::KwGoto: return parseGoto();
+		case TokKind::KwIf: return parseCondStmt(StmtKind::If);
+		case TokKind::KwWhile: return parseCondStmt(StmtKind::While);
+		case TokKind::KwDo: return parseDoWhile();
+		case TokKind::KwFor: return parseFor();
+		case TokKind::KwSwitch: return parseSwitch();
 		case TokKind::KwCase:
-		case TokKind::KwDefault:
-			return parseCaseLabel();
+		case TokKind::KwDefault: return parseCaseLabel();
 		case TokKind::KwBreak:
-		case TokKind::KwContinue:
-			return parseBreak();
-		case TokKind::KwReturn:
-			return parseReturn();
-		case TokKind::Semicolon:
-			return makeStmt(StmtKind::Empty, advance().offset);
-		default:
-			return parseExprStatement();
+		case TokKind::KwContinue: return parseBreak();
+		case TokKind::KwReturn: return parseReturn();
+		case TokKind::Semicolon: return makeStmt(StmtKind::Empty, advance().offset);
+		default: return parseExprStatement();
 		}
 	}
 
 	// { [stmt]... }
 	Stmt* Parser::parseCompound() {
 		Token open = peek();
-		if(!expect(TokKind::LBrace))
-			return nullptr;
+		if(!expect(TokKind::LBrace)) return nullptr;
 		Stmt* block = makeStmt(StmtKind::Compound, open.offset);
 		pushScope();
 		while(!failed && !check(TokKind::RBrace) && !check(TokKind::Eof)) {
 			Stmt* s = parseStatement();
-			if(!s)
-				return nullptr;
+			if(!s) return nullptr;
 			block->body.push_back(s);
 		}
 		popScope();
-		if(!expect(TokKind::RBrace))
-			return nullptr;
+		if(!expect(TokKind::RBrace)) return nullptr;
 		return block;
 	}
 

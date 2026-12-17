@@ -19,8 +19,7 @@ namespace rat {
 
 	LoadCanonPass::Access LoadCanonPass::accessOf(AddrCache& addrs, U32 ptrBytes, Node* n) {
 		Type* type = n->getType();
-		if(StoreNode* st = dyn_cast<StoreNode>(n))
-			type = st->getValue()->getType();
+		if(StoreNode* st = dyn_cast<StoreNode>(n)) type = st->getValue()->getType();
 		Access access{addrs.get(n->getInput(2)), type->byteSize(ptrBytes)}; // input 2 is the pointer
 		I64 offset = access.addr.offset;
 		if(!access.size || access.size > kVecBytes || offset > kMaxOffset || offset < -kMaxOffset)
@@ -32,8 +31,7 @@ namespace rat {
 	B32 LoadCanonPass::hasInnerReader(const Chain& chain) {
 		for(U32 k = 0; k + 1 < chain.size(); ++k)
 			for(Node* u : chain[k]->getUsers())
-				if(isa<LoadNode>(u))
-					return true;
+				if(isa<LoadNode>(u)) return true;
 		return false;
 	}
 
@@ -41,11 +39,9 @@ namespace rat {
 		List<Chain> chains;
 		for(Node* n : fn) {
 			StoreNode* st = dyn_cast<StoreNode>(n);
-			if(!st || st->isVolatile())
-				continue;
+			if(!st || st->isVolatile()) continue;
 			StoreNode* prev = dyn_cast<StoreNode>(st->getMemory());
-			if(prev && !prev->isVolatile() && chainSuccessor(prev) == st)
-				continue; // not a chain head
+			if(prev && !prev->isVolatile() && chainSuccessor(prev) == st) continue; // not a chain head
 			chains.emplace_back();
 			for(StoreNode* store = st; store; store = chainSuccessor(store))
 				chains.back().push_back(store);
@@ -57,11 +53,9 @@ namespace rat {
 	StoreNode* LoadCanonPass::chainSuccessor(const StoreNode* prev) {
 		StoreNode* next = nullptr;
 		for(Node* u : prev->getUsers()) {
-			if(isa<LoadNode>(u))
-				continue;
+			if(isa<LoadNode>(u)) continue;
 			StoreNode* st = dyn_cast<StoreNode>(u);
-			if(!st || next || st->getControl() != prev->getControl() || st->isVolatile())
-				return nullptr;
+			if(!st || next || st->getControl() != prev->getControl() || st->isVolatile()) return nullptr;
 			next = st;
 		}
 		return next;
@@ -73,8 +67,7 @@ namespace rat {
 		const Chain& chain = h.chains[chainIndex];
 		Node* block = chain[0]->getControl();
 		Conflicts seen;
-		for(U32 k = 1; k <= chain.size(); ++k)
-			stateOf[chain[k - 1]->getId()] = k;
+		for(U32 k = 1; k <= chain.size(); ++k) stateOf[chain[k - 1]->getId()] = k;
 		for(U32 k = 1; k < chain.size(); ++k) { // a hoist of a final state reader only adds an order
 			seen.add(k, accessOf(h.addrs, ptrBytes, chain[k - 1]));
 			SmallList<LoadNode*, 8> readers; // copy first, a hoist changes the store's users
@@ -83,21 +76,17 @@ namespace rat {
 					readers.push_back(l);
 			for(LoadNode* l : readers) {
 				Access access = accessOf(h.addrs, ptrBytes, l);
-				if(!access.addr.group)
-					continue;
+				if(!access.addr.group) continue;
 				U32 target = std::max(seen.lastConflict(access), coneState(l, stateOf));
-				if(target >= k)
-					continue;
+				if(target >= k) continue;
 				Node* state = chain[0]->getMemory(); // the state before the chain
-				if(target)
-					state = chain[target - 1];
+				if(target) state = chain[target - 1];
 				h.hoists.push_back({chainIndex, l, chain[k - 1]});
 				stateOf[l->getId()] = chainIndex + 1; // for slp, see Handoff::movedChains
 				l->setInput(1, state);
 			}
 		}
-		for(StoreNode* st : chain)
-			stateOf[st->getId()] = 0;
+		for(StoreNode* st : chain) stateOf[st->getId()] = 0;
 	}
 
 	// the latest chain state read in l's address cone, ~0u past kMaxCone nodes
@@ -108,14 +97,11 @@ namespace rat {
 		while(!work.empty()) {
 			const Node* n = work.back();
 			work.pop_back();
-			if(++visits > kMaxCone)
-				return ~0u;
+			if(++visits > kMaxCone) return ~0u;
 			U32 state = 0;
-			if(Node* mem = memoryInput(n))
-				state = stateOf[mem->getId()];
+			if(Node* mem = memoryInput(n)) state = stateOf[mem->getId()];
 			latest = std::max(latest, state);
-			if(state || isa<PhiNode>(n))
-				continue;
+			if(state || isa<PhiNode>(n)) continue;
 			for(U32 i = 0; i < n->getInputCount(); ++i)
 				if(const Node* in = n->getInput(i); in && in->getType() && in->getType()->isData())
 					work.push_back(in);
@@ -129,15 +115,13 @@ namespace rat {
 			lastWild = store;
 		else
 			objects[a.addr.object].add(store, a.addr.group);
-		if(!a.addr.group)
-			return;
+		if(!a.addr.group) return;
 		I64 end = a.addr.offset + (I64)a.size;
 		for(I64 from = a.addr.offset; from < end;) { // each 16-byte block
 			I64 to = blockEnd(from, end);
 			U64 blockKey = pairKey(a.addr.group, from >> kVecShift);
 			std::array<U32, kVecBytes>& writers = blocks[blockKey];
-			for(I64 byte = from; byte < to; ++byte)
-				writers[byte & (kVecBytes - 1)] = store;
+			for(I64 byte = from; byte < to; ++byte) writers[byte & (kVecBytes - 1)] = store;
 			from = to;
 		}
 	}
@@ -160,8 +144,7 @@ namespace rat {
 	}
 
 	void LoadCanonPass::LastOutside::add(U32 store, U32 group) {
-		if(group != lastGroup)
-			lastOther = last;
+		if(group != lastGroup) lastOther = last;
 		lastGroup = group;
 		last = store;
 	}
@@ -177,8 +160,7 @@ namespace rat {
 
 	LoadCanonPass::Handoff LoadCanonPass::takeHandoff(Function& fn) {
 		Handoff& h = handoff();
-		if(h.fn != &fn || h.version != fn.getVersion())
-			return Handoff(fn);
+		if(h.fn != &fn || h.version != fn.getVersion()) return Handoff(fn);
 		h.fn = nullptr; // taken
 		return std::move(h);
 	}
@@ -186,8 +168,7 @@ namespace rat {
 	// a chain that keeps no hoists gets its loads back, else they could load long before their use
 	void LoadCanonPass::unhoistLoads(const List<Hoist>& hoists, const List<B32>& keepsHoists) {
 		for(const Hoist& hoist : hoists)
-			if(!keepsHoists[hoist.chain])
-				hoist.load->setInput(1, hoist.state);
+			if(!keepsHoists[hoist.chain]) hoist.load->setInput(1, hoist.state);
 	}
 
 	U32 LoadCanonPass::runOnFunction(Function& fn, const TargetInfo& target) {

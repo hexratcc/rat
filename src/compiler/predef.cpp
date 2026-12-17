@@ -122,8 +122,7 @@ namespace rat::cc {
 			// clang-format on
 			String out;
 			out.reserve(8192);
-			for(const Def& d : kDefs)
-				appendDefine(out, d.name, d.value);
+			for(const Def& d : kDefs) appendDefine(out, d.name, d.value);
 			return out;
 		}
 

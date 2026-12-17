@@ -9,8 +9,7 @@ namespace rat::cc {
 	struct IdentContTable {
 		U8 v[256] = {};
 		constexpr IdentContTable() {
-			for(U32 c = 0; c < 256; ++c)
-				v[c] = isIdentStart((C8)c) || (c >= '0' && c <= '9');
+			for(U32 c = 0; c < 256; ++c) v[c] = isIdentStart((C8)c) || (c >= '0' && c <= '9');
 		}
 	};
 	inline constexpr IdentContTable kIdentCont;
@@ -21,12 +20,9 @@ namespace rat::cc {
 		return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 	}
 	inline I32 hexVal(C8 c) {
-		if(c >= '0' && c <= '9')
-			return c - '0';
-		if(c >= 'a' && c <= 'f')
-			return c - 'a' + 10;
-		if(c >= 'A' && c <= 'F')
-			return c - 'A' + 10;
+		if(c >= '0' && c <= '9') return c - '0';
+		if(c >= 'a' && c <= 'f') return c - 'a' + 10;
+		if(c >= 'A' && c <= 'F') return c - 'A' + 10;
 		return -1;
 	}
 	inline B32 simpleEscape(C8 e, U8& out) {

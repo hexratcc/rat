@@ -386,8 +386,7 @@ namespace rat {
 	template <typename T> List<T*> usersOfType(const Node* n) {
 		List<T*> out;
 		for(Node* u : n->getUsers())
-			if(T* t = dyn_cast<T>(u))
-				out.push_back(t);
+			if(T* t = dyn_cast<T>(u)) out.push_back(t);
 		return out;
 	}
 

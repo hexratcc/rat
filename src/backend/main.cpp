@@ -33,10 +33,8 @@ namespace detail {
 	}
 
 	B32 valueArg(I32 argc, C8** argv, I32& i, Options& o) {
-		if(cli::value(kTool, argc, argv, i, "-passes", o.passSpec))
-			return true;
-		if(cli::value(kTool, argc, argv, i, "-emit", o.emitKind))
-			return true;
+		if(cli::value(kTool, argc, argv, i, "-passes", o.passSpec)) return true;
+		if(cli::value(kTool, argc, argv, i, "-emit", o.emitKind)) return true;
 		return cli::value(kTool, argc, argv, i, "-o", o.outputPath);
 	}
 
@@ -46,8 +44,7 @@ namespace detail {
 		String emitter = o.emitKind == "dot" ? "graph-emitter" : o.emitKind + "-emitter";
 
 		String source;
-		if(!cli::readInput(kTool, o.inputPath, source))
-			return 1;
+		if(!cli::readInput(kTool, o.inputPath, source)) return 1;
 
 		Generic64 target;
 		Module module;
@@ -57,21 +54,17 @@ namespace detail {
 		}
 
 		std::ofstream outFile;
-		if(!o.outputPath.empty() && !cli::openOutput(kTool, o.outputPath, outFile))
-			return 1;
+		if(!o.outputPath.empty() && !cli::openOutput(kTool, o.outputPath, outFile)) return 1;
 		std::ostream& out = o.outputPath.empty() ? std::cout : outFile;
 
 		PassManager pm(target);
 		for(const String& name : splitTokens(o.passSpec))
-			if(!pm.add(createPass(name, out)))
-				return cli::error(kTool, "unknown pass '" + name + "'");
-		if(o.doVerify)
-			pm.add(createPass("verify", std::cerr));
+			if(!pm.add(createPass(name, out))) return cli::error(kTool, "unknown pass '" + name + "'");
+		if(o.doVerify) pm.add(createPass("verify", std::cerr));
 		pm.add(createPass(emitter, out));
 
 		pm.run(module, o.stats ? &std::cerr : nullptr);
-		if(o.stats)
-			pm.printStats(module, std::cerr);
+		if(o.stats) pm.printStats(module, std::cerr);
 		return 0;
 	}
 

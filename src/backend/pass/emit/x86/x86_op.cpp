@@ -68,22 +68,17 @@ namespace rat {
 
 		String operandText(const MachineOperand& operand) {
 			switch(operand.kind) {
-			case MachineOperand::Kind::VReg:
-				return "v" + std::to_string(operand.vreg);
+			case MachineOperand::Kind::VReg: return "v" + std::to_string(operand.vreg);
 			case MachineOperand::Kind::Phys:
 				if(operand.phys >= X86Target::kXmmBase)
 					return "xmm" + std::to_string(operand.phys - X86Target::kXmmBase);
 				return kGpNames[operand.phys - X86Target::kGpBase];
-			case MachineOperand::Kind::Imm:
-				return std::to_string(operand.imm);
+			case MachineOperand::Kind::Imm: return std::to_string(operand.imm);
 			case MachineOperand::Kind::FrameSlot:
 				return "[rbp" + String(operand.slot < 0 ? "" : "+") + std::to_string(operand.slot) + "]";
-			case MachineOperand::Kind::Sym:
-				return operand.sym();
-			case MachineOperand::Kind::Block:
-				return "b" + std::to_string(operand.block);
-			default:
-				return "_";
+			case MachineOperand::Kind::Sym: return operand.sym();
+			case MachineOperand::Kind::Block: return "b" + std::to_string(operand.block);
+			default: return "_";
 			}
 		}
 
@@ -95,23 +90,19 @@ namespace rat {
 
 		// the use holding the index of a memory op, 0 for other ops, see sibBits
 		U32 addressIndexUse(X86Op op) {
-			if(op == X86Op::Load || op == X86Op::FLoad || op == X86Op::Lea)
-				return 1;
-			if(op == X86Op::Store || op == X86Op::FStore)
-				return 2;
+			if(op == X86Op::Load || op == X86Op::FLoad || op == X86Op::Lea) return 1;
+			if(op == X86Op::Store || op == X86Op::FStore) return 2;
 			return 0;
 		}
 
 		String addressText(const MachineInstr& in, U32 indexUse) {
-			if(in.uses[0].isFrameSlot())
-				return operandText(in.uses[0]);
+			if(in.uses[0].isFrameSlot()) return operandText(in.uses[0]);
 			String text = "[" + operandText(in.uses[0]);
 			if(in.imm2 & kSibIndexed) {
 				U32 scale = 1u << sibScaleLog2(in.imm2);
 				text += " + " + operandText(in.uses[indexUse]) + "*" + std::to_string(scale);
 			}
-			if(in.imm)
-				text += (in.imm < 0 ? " - " : " + ") + std::to_string(std::abs(in.imm));
+			if(in.imm) text += (in.imm < 0 ? " - " : " + ") + std::to_string(std::abs(in.imm));
 			return text + "]";
 		}
 
@@ -126,8 +117,7 @@ namespace rat {
 		U32 blockIdBound(const MachineFunc& mf) {
 			I32 maxId = -1;
 			for(const MachineBlock& blk : mf.blocks)
-				if(blk.id > maxId)
-					maxId = blk.id;
+				if(blk.id > maxId) maxId = blk.id;
 			return (U32)(maxId + 1);
 		}
 	} // namespace detail
@@ -143,11 +133,9 @@ namespace rat {
 		if(detail::testsCc(instr)) {
 			parts.push_back(detail::kCcNames[instr.imm & 15]);
 			imm[0] = 0;
-			if(op == X86Op::Br)
-				imm[1] = 0;
+			if(op == X86Op::Br) imm[1] = 0;
 		}
-		for(const MachineOperand& def : instr.defs)
-			parts.push_back(detail::operandText(def));
+		for(const MachineOperand& def : instr.defs) parts.push_back(detail::operandText(def));
 		U32 index = detail::addressIndexUse(op);
 		if(index) {
 			parts.push_back(detail::addressText(instr, index));
@@ -158,8 +146,7 @@ namespace rat {
 							 detail::operandText(instr.defs[0]) == detail::operandText(instr.uses[0]);
 		for(U32 i = 0; i < instr.uses.size(); ++i) {
 			B32 inAddress = index && (i == 0 || (i == index && (instr.imm2 & detail::kSibIndexed)));
-			if(!inAddress && !(i == 0 && tied))
-				parts.push_back(detail::operandText(instr.uses[i]));
+			if(!inAddress && !(i == 0 && tied)) parts.push_back(detail::operandText(instr.uses[i]));
 		}
 		String text = x86OpInfo(op).mnemonic;
 		B32 mnInImm =
@@ -169,12 +156,9 @@ namespace rat {
 			imm[0] = 0;
 		}
 		for(I64 v : imm)
-			if(v)
-				parts.push_back("#" + std::to_string(v));
-		if(!parts.empty())
-			text.resize(std::max((U32)text.size() + 1, detail::kMnemonicColumn), ' ');
-		for(U32 i = 0; i < parts.size(); ++i)
-			text += (i ? ", " : "") + parts[i];
+			if(v) parts.push_back("#" + std::to_string(v));
+		if(!parts.empty()) text.resize(std::max((U32)text.size() + 1, detail::kMnemonicColumn), ' ');
+		for(U32 i = 0; i < parts.size(); ++i) text += (i ? ", " : "") + parts[i];
 		return text;
 	}
 } // namespace rat

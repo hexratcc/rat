@@ -6,23 +6,18 @@ namespace rat::cc {
 	namespace detail {
 		U32 bitBuiltinWidth(const String& name, const C8* stem, U32 longBits) {
 			String prefix = String("__builtin_") + stem;
-			if(name.rfind(prefix, 0) != 0)
-				return 0;
+			if(name.rfind(prefix, 0) != 0) return 0;
 			String suffix = name.substr(prefix.size());
-			if(suffix.empty())
-				return 32;
-			if(suffix == "l")
-				return longBits;
-			if(suffix == "ll")
-				return 64;
+			if(suffix.empty()) return 32;
+			if(suffix == "l") return longBits;
+			if(suffix == "ll") return 64;
 			return 0;
 		}
 
 		// true for __builtin_<stem> with no suffix or the f or l suffix
 		B32 fpBuiltinSuffix(const String& name, const C8* stem) {
 			String prefix = String("__builtin_") + stem;
-			if(name.rfind(prefix, 0) != 0)
-				return false;
+			if(name.rfind(prefix, 0) != 0) return false;
 			String suffix = name.substr(prefix.size());
 			return suffix.empty() || suffix == "f" || suffix == "l";
 		}
@@ -52,25 +47,21 @@ namespace rat::cc {
 	} // namespace detail
 
 	String builtinLibcName(const String& name) {
-		if(name.rfind("__builtin_", 0) != 0)
-			return String();
+		if(name.rfind("__builtin_", 0) != 0) return String();
 		String stem = name.substr(10);
 		const C8* const* libcEnd = std::end(detail::kLibcBuiltins);
-		if(std::find(detail::kLibcBuiltins, libcEnd, stem) != libcEnd)
-			return stem;
+		if(std::find(detail::kLibcBuiltins, libcEnd, stem) != libcEnd) return stem;
 		return String();
 	}
 
 	B32 Emitter::oneArg(const Expr* e) {
-		if(e->args.size() == 1)
-			return true;
+		if(e->args.size() == 1) return true;
 		return diag.fail("'" + *e->call.callee + "' expects one argument");
 	}
 
 	// the single argument of e, a null node after a diagnostic
 	Emitter::Value Emitter::emitOneArg(Function& fn, const Expr* e) {
-		if(!oneArg(e))
-			return {};
+		if(!oneArg(e)) return {};
 		return emitExpr(fn, e->args[0]);
 	}
 
@@ -84,8 +75,7 @@ namespace rat::cc {
 		List<Node*> args;
 		for(U32 i = 0; i < e->args.size(); ++i) {
 			Node* n = emitExpr(fn, e->args[i]).node;
-			if(!n)
-				return true;
+			if(!n) return true;
 			args.push_back(n);
 		}
 		fn.call(*e->call.callee, nullptr, args);
@@ -94,14 +84,11 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::emitVaCopyBuiltin(Function& fn, const Expr* e, Value& out) {
-		if(e->args.size() != 2)
-			return failBuiltin("__builtin_va_copy expects two arguments");
+		if(e->args.size() != 2) return failBuiltin("__builtin_va_copy expects two arguments");
 		Node* dst = emitExpr(fn, e->args[0]).node;
-		if(!dst)
-			return true;
+		if(!dst) return true;
 		Value src = emitExpr(fn, e->args[1]);
-		if(!src.node)
-			return true;
+		if(!src.node) return true;
 		emitMemCopy(fn, dst, src.node, lay.ptrBytes * 3);
 		out = voidValue(fn);
 		return true;
@@ -109,8 +96,7 @@ namespace rat::cc {
 
 	B32 Emitter::emitAllocaBuiltin(Function& fn, const Expr* e, Value& out) {
 		Value n = emitOneArg(fn, e);
-		if(!n.node)
-			return true;
+		if(!n.node) return true;
 		func.sawAlloca = true;
 		out = {fn.stackAlloc(convert(fn, n.node, n.type, sizeType(lay))), ctVoidPtr()};
 		return true;
@@ -121,11 +107,9 @@ namespace rat::cc {
 		B32 isSet = name == "__builtin_setjmp";
 		U32 argCount = isSet ? 1 : 2;
 		const C8* expected = isSet ? "one argument" : "two arguments";
-		if(e->args.size() != argCount)
-			return failBuiltin("'" + name + "' expects " + expected);
+		if(e->args.size() != argCount) return failBuiltin("'" + name + "' expects " + expected);
 		Value buf = emitExpr(fn, e->args[0]);
-		if(!buf.node)
-			return true;
+		if(!buf.node) return true;
 		if(isSet) {
 			out = {fn.call(name, i32, {buf.node}, false), ctInt()};
 			return true;
@@ -136,21 +120,17 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::emitExpectBuiltin(Function& fn, const Expr* e, Value& out) {
-		if(e->args.size() != 2)
-			return failBuiltin("__builtin_expect expects two arguments");
+		if(e->args.size() != 2) return failBuiltin("__builtin_expect expects two arguments");
 		Value exp = emitExpr(fn, e->args[0]);
-		if(!exp.node)
-			return true;
+		if(!exp.node) return true;
 		Value hint = emitExpr(fn, e->args[1]);
-		if(!hint.node)
-			return true;
+		if(!hint.node) return true;
 		out = {convert(fn, exp.node, exp.type, ctInt64()), ctInt64()};
 		return true;
 	}
 
 	B32 Emitter::emitConstantPBuiltin(Function& fn, const Expr* e, Value& out) {
-		if(e->args.size() != 1)
-			return failBuiltin("__builtin_constant_p expects one argument");
+		if(e->args.size() != 1) return failBuiltin("__builtin_constant_p expects one argument");
 		I64 v = 0;
 		B32 isConst = e->args[0]->kind == ExprKind::StrLit || folder.evalInt(e->args[0], v);
 		out = {fn.constInt(i32, isConst ? 1 : 0), ctInt()};
@@ -159,8 +139,7 @@ namespace rat::cc {
 
 	// __builtin_trap and __builtin_unreachable
 	B32 Emitter::emitTrapBuiltin(Function& fn, const Expr* e, Value& out) {
-		if(*e->call.callee == "__builtin_trap")
-			fn.call(*e->call.callee, nullptr, {}, false);
+		if(*e->call.callee == "__builtin_trap") fn.call(*e->call.callee, nullptr, {}, false);
 		out = voidValue(fn);
 		return true;
 	}
@@ -183,11 +162,9 @@ namespace rat::cc {
 			op = kProbes[i].op;
 			isFfs = i == 3 && bits != 0; // ffs is the last probe
 		}
-		if(bits == 0)
-			return false;
+		if(bits == 0) return false;
 		Value a = emitOneArg(fn, e);
-		if(!a.node)
-			return true;
+		if(!a.node) return true;
 		CType ut = ctUnsigned(bits);
 		Type* ty = irType(ut);
 		Node* x = convert(fn, a.node, a.type, ut);
@@ -204,11 +181,9 @@ namespace rat::cc {
 
 	// false when the operand is not an integer, the call then goes to libc
 	B32 Emitter::emitAbsBuiltin(Function& fn, const Expr* e, Value& out) {
-		if(e->args.size() != 1 || !isInteger(valueType(e->args[0]->type)))
-			return false;
+		if(e->args.size() != 1 || !isInteger(valueType(e->args[0]->type))) return false;
 		Value v = emitExpr(fn, e->args[0]);
-		if(!v.node)
-			return true;
+		if(!v.node) return true;
 		CType rt = e->type; // see builtinReturnType
 		Type* ty = irType(rt);
 		Node* x = convert(fn, v.node, v.type, rt);
@@ -222,19 +197,16 @@ namespace rat::cc {
 		String widthDigits = e->call.callee->substr(sizeof("__builtin_bswap") - 1);
 		U32 bits = (U32)std::stoul(widthDigits);
 		Value a = emitOneArg(fn, e);
-		if(!a.node)
-			return true;
+		if(!a.node) return true;
 		CType wt = ctUnsigned(bits == 16 ? 32 : bits);
 		Node* r = fn.unary(Opcode::Bswap, convert(fn, a.node, a.type, wt));
-		if(bits == 16)
-			r = fn.lshr(r, fn.constInt(irType(wt), 16));
+		if(bits == 16) r = fn.lshr(r, fn.constInt(irType(wt), 16));
 		out = {convert(fn, r, wt, e->type), e->type};
 		return true;
 	}
 
 	B32 Emitter::emitClassifyBuiltin(Function& fn, const Expr* e, Value& out) {
-		if(!oneArg(e))
-			return true;
+		if(!oneArg(e)) return true;
 		out = {fn.constInt(i32, typeClassOf(valueType(e->args[0]->type))), ctInt()};
 		return true;
 	}
@@ -258,8 +230,7 @@ namespace rat::cc {
 		else
 			return false;
 		Value a = emitOneArg(fn, e);
-		if(!a.node)
-			return true;
+		if(!a.node) return true;
 		CType ft = isFloating(a.type) ? a.type : ctDouble();
 		Node* x = convert(fn, a.node, a.type, ft);
 		Type* ty = irType(ft);
@@ -296,8 +267,7 @@ namespace rat::cc {
 	// __builtin_frame_address and __builtin_return_address
 	B32 Emitter::emitFrameBuiltin(Function& fn, const Expr* e, Value& out) {
 		const String& name = *e->call.callee;
-		if(!oneArg(e))
-			return true;
+		if(!oneArg(e)) return true;
 		I64 level = 0;
 		if(!folder.evalInt(e->args[0], level))
 			return failBuiltin("'" + name + "' expects a constant level");
@@ -313,13 +283,10 @@ namespace rat::cc {
 		if(e->args.empty())
 			return failBuiltin("'" + *e->call.callee + "' expects at least one argument");
 		Value a = emitExpr(fn, e->args[0]);
-		if(!a.node)
-			return true;
+		if(!a.node) return true;
 		I64 rw = 0, loc = 3;
-		if(e->args.size() > 1)
-			folder.evalInt(e->args[1], rw);
-		if(e->args.size() > 2)
-			folder.evalInt(e->args[2], loc);
+		if(e->args.size() > 1) folder.evalInt(e->args[1], rw);
+		if(e->args.size() > 2) folder.evalInt(e->args[2], loc);
 		Node* addr = convert(fn, a.node, a.type, ctVoidPtr());
 		List<Node*> args = {addr, fn.constInt(i32, rw), fn.constInt(i32, loc)};
 		fn.call(*e->call.callee, nullptr, args, false);
@@ -328,8 +295,7 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::emitBuiltinCall(Function& fn, const Expr* e, Value& out) {
-		if(!e->call.callee)
-			return false;
+		if(!e->call.callee) return false;
 		static const Map<String, BuiltinEmitter> kEmitters = {
 				{"__builtin_va_start", &Emitter::emitVaBuiltin},
 				{"__builtin_va_end", &Emitter::emitVaBuiltin},
@@ -358,15 +324,12 @@ namespace rat::cc {
 		};
 		const String& name = *e->call.callee;
 		auto found = kEmitters.find(name);
-		if(found != kEmitters.end() && (this->*found->second)(fn, e, out))
-			return true;
-		if(name.rfind("__builtin_", 0) != 0)
-			return false;
+		if(found != kEmitters.end() && (this->*found->second)(fn, e, out)) return true;
+		if(name.rfind("__builtin_", 0) != 0) return false;
 		if(emitBitCountBuiltin(fn, e, out) || emitOverflowBuiltin(fn, e, out) ||
 			 emitFpClassBuiltin(fn, e, out))
 			return true;
-		if(!detail::isKnownBuiltin(name))
-			return failBuiltin("unsupported builtin '" + name + "'");
+		if(!detail::isKnownBuiltin(name)) return failBuiltin("unsupported builtin '" + name + "'");
 		return false;
 	}
 } // namespace rat::cc

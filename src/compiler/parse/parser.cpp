@@ -2,8 +2,7 @@
 
 namespace rat::cc {
 	B32 Parser::enterDepth() {
-		if(++parseDepth > kMaxParseDepth)
-			return fail(peek(), "nesting too deep");
+		if(++parseDepth > kMaxParseDepth) return fail(peek(), "nesting too deep");
 		return true;
 	}
 
@@ -19,8 +18,7 @@ namespace rat::cc {
 	}
 
 	Failed Parser::fail(const Token& at, const String& msg) {
-		if(failed)
-			return {};
+		if(failed) return {};
 		errMsg = lex.file() + ":" + std::to_string(at.line) + ":" + std::to_string(at.col) + ": " + msg;
 		failed = true;
 		return {};
@@ -36,8 +34,7 @@ namespace rat::cc {
 
 	// what defaults to the quoted spelling of kind
 	B32 Parser::expect(TokKind kind, const C8* what) {
-		if(accept(kind))
-			return true;
+		if(accept(kind)) return true;
 		String expected = what ? String(what) : "'" + String(tokKindName(kind)) + "'";
 		return fail(peek(), "expected " + expected + ", found '" + tokKindName(peek().kind) + "'");
 	}
@@ -83,16 +80,14 @@ namespace rat::cc {
 	// an unsized array an initializer completes gets its own ArrayType, see completeArray
 	// an object with linkage keeps the bound of an earlier declaration a later one lacks
 	void Parser::declareObject(Declarator& d, B32 hasInit) {
-		if(hasInit && isUnsizedArray(d.type))
-			d.type.array = arena.make<ArrayType>(*d.type.array);
+		if(hasInit && isUnsizedArray(d.type)) d.type.array = arena.make<ArrayType>(*d.type.array);
 		B32 hasLinkage = scopeDepth == 0 || d.isExtern;
 		if(!hasLinkage) {
 			declare(*d.name, d.type);
 			return;
 		}
 		auto [linked, fresh] = linkedObjects.try_emplace(*d.name, d.type);
-		if(!fresh && !(isUnsizedArray(d.type) && !hasInit))
-			linked->second = d.type;
+		if(!fresh && !(isUnsizedArray(d.type) && !hasInit)) linked->second = d.type;
 		declare(*d.name, linked->second);
 	}
 
@@ -100,19 +95,16 @@ namespace rat::cc {
 	void Parser::keepParamEnumerators(const FuncType* ft) {
 		for(const Param& p : ft->params) {
 			const NamedType* named = p.type.named;
-			if(!named || !named->isEnum)
-				continue;
+			if(!named || !named->isEnum) continue;
 			for(const auto& [name, value] : named->enumerators)
-				if(!idents.get(name))
-					idents.set(name, {Ident::Kind::EnumConst, ctInt(), value});
+				if(!idents.get(name)) idents.set(name, {Ident::Kind::EnumConst, ctInt(), value});
 		}
 	}
 
 	// the type a typedef name stands for, null for any other name
 	const CType* Parser::typedefType(const String& name) {
 		const Ident* id = idents.get(name);
-		if(!id || id->kind != Ident::Kind::Typedef)
-			return nullptr;
+		if(!id || id->kind != Ident::Kind::Typedef) return nullptr;
 		return &id->type;
 	}
 
@@ -120,8 +112,7 @@ namespace rat::cc {
 	B32 Parser::checkParamNames(const FuncDef* fn) {
 		const List<Param>& params = fn->type->params;
 		for(U32 i = 0; i < params.size(); i++) {
-			if(!params[i].name)
-				continue;
+			if(!params[i].name) continue;
 			for(U32 j = 0; j < i; j++) {
 				if(params[j].name && *params[j].name == *params[i].name)
 					return fail(peek(), "redefinition of parameter");
@@ -148,14 +139,11 @@ namespace rat::cc {
 	B32 Parser::parseOldStyleDecls(FuncDef* fn) {
 		while(startsType(peek())) {
 			CType base;
-			if(!parseTypeSpec(base))
-				return fail(peek(), "expected parameter type");
+			if(!parseTypeSpec(base)) return fail(peek(), "expected parameter type");
 			for(;;) {
 				DeclResult r;
-				if(!parseDeclarator(base, r))
-					return false;
-				if(!r.name)
-					return fail(peek(), "expected parameter name");
+				if(!parseDeclarator(base, r)) return false;
+				if(!r.name) return fail(peek(), "expected parameter name");
 				adjustParamType(r.type);
 				B32 matched = false;
 				for(Param& p : fn->type->params) {
@@ -168,11 +156,9 @@ namespace rat::cc {
 				}
 				if(!matched)
 					return fail(peek(), "parameter named in declaration is not in the identifier list");
-				if(!accept(TokKind::Comma))
-					break;
+				if(!accept(TokKind::Comma)) break;
 			}
-			if(!expect(TokKind::Semicolon))
-				return false;
+			if(!expect(TokKind::Semicolon)) return false;
 		}
 		return true;
 	}
@@ -181,10 +167,8 @@ namespace rat::cc {
 	B32 Parser::parseFunctionDef(FuncDef* fn, B32 oldStyle) {
 		idents.push(); // the parameters, an old-style declaration may name an earlier one
 		for(const Param& p : fn->type->params)
-			if(p.name)
-				declare(*p.name, p.type);
-		if((oldStyle && !parseOldStyleDecls(fn)) || !checkParamNames(fn))
-			return false;
+			if(p.name) declare(*p.name, p.type);
+		if((oldStyle && !parseOldStyleDecls(fn)) || !checkParamNames(fn)) return false;
 		curFuncName = fn->name;
 		fn->body = parseCompound();
 		idents.pop();
@@ -197,15 +181,13 @@ namespace rat::cc {
 	B32 Parser::parseFunctionDeclarator(
 			const DeclResult& r, const Token& start, const DeclSpecs& ds, TransUnit* unit, B32& defined) {
 		FuncDef* fn = makeFuncDef(r, start, ds);
-		if(!parseDeclAttributes(fn->aliasOf, fn->isNoInline, fn->align))
-			return false;
+		if(!parseDeclAttributes(fn->aliasOf, fn->isNoInline, fn->align)) return false;
 		B32 oldStyle = r.type.func->oldStyle;
 		defined = check(TokKind::LBrace) || (oldStyle && startsType(peek()));
 		if(oldStyle && !defined)
 			return fail(peek(), "parameter names (without types) in function declaration");
 		if(defined) {
-			if(!parseFunctionDef(fn, oldStyle))
-				return false;
+			if(!parseFunctionDef(fn, oldStyle)) return false;
 			if(unit && !funcDefs.try_emplace(fn->name, fn).second) // one body per unit
 				return fail(peek(), "redefinition of function");
 		}
@@ -223,18 +205,15 @@ namespace rat::cc {
 		d.isStatic = ds.has(TokKind::KwStatic);
 		bindDeclarator(d, r);
 		B32 noInline = false;
-		if(!parseDeclAttributes(d.aliasOf, noInline, d.align))
-			return false;
+		if(!parseDeclAttributes(d.aliasOf, noInline, d.align)) return false;
 		declareObject(d, check(TokKind::Assign));
 		if(accept(TokKind::Assign)) {
 			if(!fileScope && d.isExtern)
 				return fail(start, "'extern' variable cannot have an initializer");
 			d.init = parseInitializer();
-			if(!d.init)
-				return false;
+			if(!d.init) return false;
 		}
-		if(!checkObjectComplete(d))
-			return false;
+		if(!checkObjectComplete(d)) return false;
 		s->decls.push_back(d);
 		return true;
 	}
@@ -249,17 +228,13 @@ namespace rat::cc {
 			DeclResult r;
 			r.allowOldStyle = true;
 			r.align = ds.align;
-			if(!parseDeclarator(base, r))
-				return false;
-			if(!r.name)
-				return fail(peek(), "expected declarator name");
+			if(!parseDeclarator(base, r)) return false;
+			if(!r.name) return fail(peek(), "expected declarator name");
 			if(r.type.func && r.type.ptr == 0) {
 				declare(*r.name, r.type);
 				B32 defined = false;
-				if(!parseFunctionDeclarator(r, start, ds, unit, defined))
-					return false;
-				if(defined)
-					return true;
+				if(!parseFunctionDeclarator(r, start, ds, unit, defined)) return false;
+				if(defined) return true;
 				if(!unit) {
 					Declarator d;
 					bindDeclarator(d, r);
@@ -268,8 +243,7 @@ namespace rat::cc {
 			} else if(!parseObjectDeclarator(r, start, ds, s, unit != nullptr)) {
 				return false;
 			}
-			if(!accept(TokKind::Comma))
-				break;
+			if(!accept(TokKind::Comma)) break;
 		}
 		return expect(TokKind::Semicolon);
 	}
@@ -279,24 +253,19 @@ namespace rat::cc {
 	Stmt* Parser::parseDeclaration(TransUnit* unit) {
 		Token start = peek();
 		if(check(TokKind::KwStaticAssert)) {
-			if(!parseStaticAssert())
-				return nullptr;
+			if(!parseStaticAssert()) return nullptr;
 			return makeStmt(StmtKind::Empty, start.offset);
 		}
 		if(check(TokKind::KwTypedef)) {
 			Stmt* s = makeStmt(StmtKind::Empty, start.offset);
-			if(!parseTypedef(s))
-				return nullptr;
+			if(!parseTypedef(s)) return nullptr;
 			return s;
 		}
 		CType base;
-		if(!parseTypeSpec(base))
-			return fail(peek(), "expected type specifier");
+		if(!parseTypeSpec(base)) return fail(peek(), "expected type specifier");
 		Stmt* s = makeStmt(StmtKind::Decl, start.offset);
-		if(accept(TokKind::Semicolon))
-			return s;
-		if(!parseDeclarators(base, start, s, unit))
-			return nullptr;
+		if(accept(TokKind::Semicolon)) return s;
+		if(!parseDeclarators(base, start, s, unit)) return nullptr;
 		return s;
 	}
 
@@ -314,8 +283,7 @@ namespace rat::cc {
 				if(d.init || d.isExtern || d.isTypedef || !isUnsizedArray(d.type) || defined.count(*d.name))
 					continue;
 				auto linked = linkedObjects.find(*d.name);
-				if(linked != linkedObjects.end())
-					d.type = linked->second;
+				if(linked != linkedObjects.end()) d.type = linked->second;
 			}
 	}
 
@@ -324,21 +292,16 @@ namespace rat::cc {
 	TransUnit* Parser::parseUnit() {
 		TransUnit* unit = arena.make<TransUnit>();
 		while(!failed && !check(TokKind::Eof)) {
-			if(accept(TokKind::Semicolon))
-				continue;
+			if(accept(TokKind::Semicolon)) continue;
 			if(check(TokKind::KwAsm)) {
-				if(!parseAsmStatement())
-					return nullptr;
+				if(!parseAsmStatement()) return nullptr;
 				continue;
 			}
 			Stmt* s = parseDeclaration(unit);
-			if(!s)
-				return nullptr;
-			if(!s->decls.empty())
-				unit->globals.push_back(s);
+			if(!s) return nullptr;
+			if(!s->decls.empty()) unit->globals.push_back(s);
 		}
-		if(failed)
-			return nullptr;
+		if(failed) return nullptr;
 		boundTentativeArrays(unit);
 		unit->functions.insert(unit->functions.end(), blockProtos.begin(), blockProtos.end());
 		return unit;

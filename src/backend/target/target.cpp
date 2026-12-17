@@ -18,8 +18,7 @@ namespace rat {
 			// caller-saved first
 			for(U32 wantCalleeSaved = 0; wantCalleeSaved < 2; ++wantCalleeSaved)
 				for(Reg r : kCandidates)
-					if(((calleeSavedBits >> r) & 1) == wantCalleeSaved)
-						c.allocatable.push_back(gp + r);
+					if(((calleeSavedBits >> r) & 1) == wantCalleeSaved) c.allocatable.push_back(gp + r);
 			c.scratch = {gp + R10, gp + R11};
 			return c;
 		}
@@ -27,8 +26,7 @@ namespace rat {
 		RegClass fpRegClass(const X86CallConv& conv) {
 			PhysReg xmm = X86Target::kXmmBase;
 			RegClass c;
-			for(U32 i = 0; i + 2 < conv.sseVolatileCount; ++i)
-				c.allocatable.push_back(xmm + i);
+			for(U32 i = 0; i + 2 < conv.sseVolatileCount; ++i) c.allocatable.push_back(xmm + i);
 			c.scratch = {xmm + conv.sseVolatileCount - 2, xmm + conv.sseVolatileCount - 1};
 			c.spillBytes = 16; // an xmm vreg may hold a full 128-bit vector
 			return c;

@@ -20,20 +20,16 @@ namespace rat {
 														const List<U32>& shIndex) const {
 		List<U32> order;
 		for(U32 i = 0; i < syms.size(); ++i)
-			if(!syms[i].global)
-				order.push_back(i);
+			if(!syms[i].global) order.push_back(i);
 		U32 firstGlobal = (U32)order.size();
 		for(U32 i = 0; i < syms.size(); ++i)
-			if(syms[i].global)
-				order.push_back(i);
+			if(syms[i].global) order.push_back(i);
 
 		remap.assign(syms.size(), 0);
-		for(U32 i = 0; i < order.size(); ++i)
-			remap[order[i]] = i;
+		for(U32 i = 0; i < order.size(); ++i) remap[order[i]] = i;
 
 		List<U32> nameOff(syms.size(), 0);
-		for(U32 i = 0; i < syms.size(); ++i)
-			nameOff[i] = elf::appendName(strtab, syms[i].name);
+		for(U32 i = 0; i < syms.size(); ++i) nameOff[i] = elf::appendName(strtab, syms[i].name);
 
 		for(U32 oi : order) {
 			const Sym& s = syms[oi];
@@ -75,15 +71,13 @@ namespace rat {
 			Section sec = (Section)s;
 			const elf::SectionInfo& info = detail::kElfSections[s];
 			B32 optional = sec >= EhFrame;
-			if(optional && raw[s].empty())
-				continue;
+			if(optional && raw[s].empty()) continue;
 			shIndex[s] = (U32)secs.size();
 			elf::SectionHeader header = elf::headerOf(info, shstr);
 			header.size = sectionSize(sec);
 			header.align = std::max<U64>(info.align, requestedAlign[s]);
 			secs.push_back({header, sec == Bss ? nullptr : &raw[s]});
-			if(sec == Bss || (optional && relBySec[s].empty()))
-				continue;
+			if(sec == Bss || (optional && relBySec[s].empty())) continue;
 			relaIndex[s] = (U32)secs.size();
 			String relaName = String(".rela") + info.name;
 			elf::SectionInfo relaInfo = detail::kRela;
@@ -99,8 +93,7 @@ namespace rat {
 		U32 firstGlobal = elfSymtab(symtab, strtab, remap, shIndex);
 		List<U8> rela[SectionCount];
 		for(U32 s = 0; s < SectionCount; ++s) {
-			if(!relaIndex[s])
-				continue;
+			if(!relaIndex[s]) continue;
 			rela[s] = elfRela(relBySec[s], remap);
 			secs[relaIndex[s]].bytes = &rela[s];
 			secs[relaIndex[s]].header.link = shSymtab;

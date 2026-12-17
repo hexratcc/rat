@@ -30,8 +30,7 @@ namespace rat {
 		m.imm2 = imm2;
 		m.loc = curLoc;
 		// the encoder stages x87 sequences through r10 and r11
-		if(op >= X86Op::X87LoadMem && op <= X86Op::X87Cmp)
-			m.clobbers = detail::scratchBits();
+		if(op >= X86Op::X87LoadMem && op <= X86Op::X87Cmp) m.clobbers = detail::scratchBits();
 		return m;
 	}
 
@@ -41,15 +40,13 @@ namespace rat {
 
 	void X86LowerPass::load(X86Op op, VReg d, U32 w, const AddrParts& a, B32 sign) {
 		Ops uses = {addrBase(a)};
-		if(a.index != kNoVReg)
-			uses.push_back(vr(a.index));
+		if(a.index != kNoVReg) uses.push_back(vr(a.index));
 		put(op, {vr(d, w)}, std::move(uses), a.disp, sibBits(sign, a));
 	}
 
 	void X86LowerPass::store(X86Op op, const AddrParts& a, MachineOperand src) {
 		Ops uses = {addrBase(a), src};
-		if(a.index != kNoVReg)
-			uses.push_back(vr(a.index));
+		if(a.index != kNoVReg) uses.push_back(vr(a.index));
 		put(op, {}, std::move(uses), a.disp, sibBits(false, a));
 	}
 

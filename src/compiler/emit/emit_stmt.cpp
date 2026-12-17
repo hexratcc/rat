@@ -8,16 +8,14 @@ namespace rat::cc {
 			Block* rhsB = fn.createBlock(isAnd ? "and.rhs" : "or.rhs");
 			Block* lhsTrueB = isAnd ? rhsB : trueB;
 			Block* lhsFalseB = isAnd ? falseB : rhsB;
-			if(!emitCondBranch(fn, e->binary.lhs, lhsTrueB, lhsFalseB))
-				return false;
+			if(!emitCondBranch(fn, e->binary.lhs, lhsTrueB, lhsFalseB)) return false;
 			fn.enterBlock(rhsB);
 			return emitCondBranch(fn, e->binary.rhs, trueB, falseB);
 		}
 		if(e->kind == ExprKind::Unary && e->unary.op == ExprOp::Not)
 			return emitCondBranch(fn, e->unary.operand, falseB, trueB);
 		Value v = emitExpr(fn, e);
-		if(!v.node)
-			return false;
+		if(!v.node) return false;
 		fn.jumpif(toBool(fn, v), trueB);
 		fn.jmp(falseB);
 		return true;
@@ -26,17 +24,14 @@ namespace rat::cc {
 	B32 Emitter::emitIf(Function& fn, const Stmt* s) {
 		Block* thenB = fn.createBlock("if.then");
 		Block* elseB = nullptr;
-		if(s->elseBody)
-			elseB = fn.createBlock("if.else");
+		if(s->elseBody) elseB = fn.createBlock("if.else");
 		Block* endB = fn.createBlock("if.end");
 		B32 reaches = !elseB;
 
-		if(!emitCondBranch(fn, s->expr, thenB, elseB ? elseB : endB))
-			return false;
+		if(!emitCondBranch(fn, s->expr, thenB, elseB ? elseB : endB)) return false;
 
 		fn.enterBlock(thenB);
-		if(!emitStmt(fn, s->thenBody))
-			return false;
+		if(!emitStmt(fn, s->thenBody)) return false;
 		if(!fn.blockFinished()) {
 			fn.jmp(endB);
 			reaches = true;
@@ -44,8 +39,7 @@ namespace rat::cc {
 
 		if(elseB) {
 			fn.enterBlock(elseB);
-			if(!emitStmt(fn, s->elseBody))
-				return false;
+			if(!emitStmt(fn, s->elseBody)) return false;
 			if(!fn.blockFinished()) {
 				fn.jmp(endB);
 				reaches = true;
@@ -53,8 +47,7 @@ namespace rat::cc {
 		}
 
 		fn.seal(endB);
-		if(reaches)
-			fn.setInsertBlock(endB);
+		if(reaches) fn.setInsertBlock(endB);
 		return true;
 	}
 
@@ -65,13 +58,11 @@ namespace rat::cc {
 
 		fn.jmp(header);
 		fn.setInsertBlock(header);
-		if(!emitCondBranch(fn, s->expr, bodyB, exitB))
-			return false;
+		if(!emitCondBranch(fn, s->expr, bodyB, exitB)) return false;
 
 		fn.enterBlock(bodyB);
 		LoopFrame frame{exitB, header, true, false, func.sp};
-		if(!emitLoopBody(fn, s->thenBody, frame, header))
-			return false;
+		if(!emitLoopBody(fn, s->thenBody, frame, header)) return false;
 
 		fn.seal(header);
 		fn.enterBlock(exitB);
@@ -100,13 +91,11 @@ namespace rat::cc {
 		fn.jmp(bodyB);
 		fn.setInsertBlock(bodyB);
 		LoopFrame frame{exitB, condB, true, false, func.sp};
-		if(!emitLoopBody(fn, s->thenBody, frame, condB))
-			return false;
+		if(!emitLoopBody(fn, s->thenBody, frame, condB)) return false;
 
 		fn.enterBlock(condB);
 		debugSetLoc(fn, s->expr->offset);
-		if(!emitCondBranch(fn, s->expr, bodyB, exitB))
-			return false;
+		if(!emitCondBranch(fn, s->expr, bodyB, exitB)) return false;
 
 		fn.seal(bodyB);
 		fn.enterBlock(exitB);
@@ -123,8 +112,7 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::emitForScoped(Function& fn, const Stmt* s) {
-		if(s->forInit && !emitStmt(fn, s->forInit))
-			return false;
+		if(s->forInit && !emitStmt(fn, s->forInit)) return false;
 
 		Block* header = fn.createLoopHeader("for.header");
 		Block* bodyB = fn.createBlock("for.body");
@@ -135,8 +123,7 @@ namespace rat::cc {
 		fn.setInsertBlock(header);
 		B32 exitReachable = false;
 		if(s->expr) {
-			if(!emitCondBranch(fn, s->expr, bodyB, exitB))
-				return false;
+			if(!emitCondBranch(fn, s->expr, bodyB, exitB)) return false;
 			exitReachable = true;
 		} else {
 			fn.jmp(bodyB);
@@ -144,36 +131,29 @@ namespace rat::cc {
 
 		fn.enterBlock(bodyB);
 		LoopFrame frame{exitB, postB, exitReachable, false, func.sp};
-		if(!emitLoopBody(fn, s->thenBody, frame, postB))
-			return false;
+		if(!emitLoopBody(fn, s->thenBody, frame, postB)) return false;
 
 		fn.enterBlock(postB);
-		if(s->forPost)
-			debugSetLoc(fn, s->forPost->offset); // not the last body line
-		if(s->forPost && !emitExpr(fn, s->forPost).node)
-			return false;
-		if(!fn.blockFinished())
-			fn.jmp(header);
+		if(s->forPost) debugSetLoc(fn, s->forPost->offset); // not the last body line
+		if(s->forPost && !emitExpr(fn, s->forPost).node) return false;
+		if(!fn.blockFinished()) fn.jmp(header);
 
 		fn.seal(header);
 		fn.seal(exitB);
-		if(frame.exitReachable)
-			fn.setInsertBlock(exitB);
+		if(frame.exitReachable) fn.setInsertBlock(exitB);
 		return true;
 	}
 
 	B32 Emitter::emitSwitch(Function& fn, const Stmt* s) {
 		Value ctrl = emitExpr(fn, s->expr);
-		if(!ctrl.node)
-			return false;
+		if(!ctrl.node) return false;
 		if(!isInteger(ctrl.type))
 			return diag.fail("switch controlling expression must have integer type");
 		CType ct = promote(ctrl.type);
 		Node* val = convert(fn, ctrl.node, ctrl.type, ct);
 
 		const Stmt* body = s->thenBody;
-		if(body->kind != StmtKind::Compound)
-			return diag.fail("switch body must be a block");
+		if(body->kind != StmtKind::Compound) return diag.fail("switch body must be a block");
 
 		Block* exitB = fn.createBlock("switch.exit");
 		List<const Stmt*> caseStmts;
@@ -189,8 +169,7 @@ namespace rat::cc {
 				return diag.fail("case label is not an integer constant expression");
 			U64 key = (U64)folder.wrapTo(v, ct) ^ bias; // a label converts to the promoted type
 			for(const auto& [seenKey, block] : keyed)
-				if(seenKey == key)
-					return diag.fail("duplicate case value in switch");
+				if(seenKey == key) return diag.fail("duplicate case value in switch");
 			Block* caseB = fn.createBlock("switch.case");
 			keyed.push_back({key, caseB});
 			blocks[c] = caseB;
@@ -209,51 +188,42 @@ namespace rat::cc {
 		}
 		// a table jump mispredicts in hot loops, so a switch inside a loop stays a compare tree
 		B32 inLoop = false;
-		for(const LoopFrame& lf : func.loops)
-			inLoop |= !lf.isSwitch;
-		if(inLoop || !emitCaseTable(fn, cs))
-			emitCaseTree(fn, cs, 0, (U32)cs.values.size());
+		for(const LoopFrame& lf : func.loops) inLoop |= !lf.isSwitch;
+		if(inLoop || !emitCaseTable(fn, cs)) emitCaseTree(fn, cs, 0, (U32)cs.values.size());
 		func.switches.push_back(std::move(blocks));
 		// without a default the dispatch jumps to exit
 		LoopFrame frame{exitB, nullptr, !defaultStmt, true, func.sp};
 		B32 ok = emitLoopBody(fn, body, frame, exitB);
 		func.switches.pop_back();
-		if(!ok)
-			return false;
+		if(!ok) return false;
 
 		fn.seal(exitB);
-		if(frame.exitReachable)
-			fn.setInsertBlock(exitB);
+		if(frame.exitReachable) fn.setInsertBlock(exitB);
 		return true;
 	}
 
 	B32 Emitter::emitCaseTable(Function& fn, const CaseSet& cs) {
 		U32 n = (U32)cs.values.size();
-		if(n < 6)
-			return false;
+		if(n < 6) return false;
 		I64 minV = cs.values[0];
 		U64 range = (U64)cs.values[n - 1] - (U64)minV; // a full 64 bit span wraps to 0
-		if(range >= 512 || range >= 4ull * n)
-			return false;
+		if(range >= 512 || range >= 4ull * n) return false;
 		U64 span = range + 1;
 		Type* selTy = irType(cs.ct);
 		Type* i64t = mod.getInt(64);
 		Node* idx = fn.binary(Opcode::Sub, cs.val, fn.constInt(selTy, minV));
 		Node* idx64 = idx;
-		if(cs.ct.bits < 64)
-			idx64 = fn.zext(idx, i64t);
+		if(cs.ct.bits < 64) idx64 = fn.zext(idx, i64t);
 		Block* tableB = fn.createBlock("switch.table");
 		fn.jumpif(fn.compare(Opcode::Ult, idx64, fn.constInt(i64t, (I64)span)), tableB);
 		fn.jmp(cs.miss);
 		fn.enterBlock(tableB);
 
 		List<Block*> slotTarget(span, cs.miss);
-		for(U32 i = 0; i < n; ++i)
-			slotTarget[(U64)cs.values[i] - (U64)minV] = cs.blocks[i];
+		for(U32 i = 0; i < n; ++i) slotTarget[(U64)cs.values[i] - (U64)minV] = cs.blocks[i];
 		List<Block*> edges;
 		edges.reserve(span);
-		for(U64 sl = 0; sl < span; ++sl)
-			edges.push_back(fn.createBlock("switch.slot"));
+		for(U64 sl = 0; sl < span; ++sl) edges.push_back(fn.createBlock("switch.slot"));
 		fn.switchJump(idx64, edges);
 		for(U64 sl = 0; sl < span; ++sl) {
 			fn.enterBlock(edges[sl]);
@@ -281,10 +251,8 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::declMayBeVla(const Declarator& d) {
-		if(!isArrayType(d.type))
-			return false;
-		if(hasVlaDim(arrayElem(d.type)))
-			return true;
+		if(!isArrayType(d.type)) return false;
+		if(hasVlaDim(arrayElem(d.type))) return true;
 		DryRunDiag dryRun(diag);
 		I64 count;
 		return !arrayBound(d.type, count);
@@ -295,36 +263,30 @@ namespace rat::cc {
 		DryRunDiag dryRun(diag);
 		I64 count;
 		for(const ArrayType* dim = t.array; dim != nullptr; dim = dim->elem.array)
-			if(dim->count == 0 && dim->countExpr && !folder.evalInt(dim->countExpr, count))
-				return true;
+			if(dim->count == 0 && dim->countExpr && !folder.evalInt(dim->countExpr, count)) return true;
 		return false;
 	}
 
 	B32 Emitter::stmtHasVla(const Stmt* s) {
-		if(!s)
-			return false;
+		if(!s) return false;
 		if(s->kind == StmtKind::Decl) {
 			for(const Declarator& d : s->decls)
-				if(!d.isStatic && declMayBeVla(d))
-					return true;
+				if(!d.isStatic && declMayBeVla(d)) return true;
 			return false;
 		}
 		for(const Stmt* c : s->body)
-			if(stmtHasVla(c))
-				return true;
+			if(stmtHasVla(c)) return true;
 		return stmtHasVla(s->thenBody) || stmtHasVla(s->elseBody) || stmtHasVla(s->forInit);
 	}
 
 	B32 Emitter::blockDeclaresVla(const Stmt* s) {
 		for(const Stmt* c : s->body)
-			if(c->kind == StmtKind::Decl && stmtHasVla(c))
-				return true;
+			if(c->kind == StmtKind::Decl && stmtHasVla(c)) return true;
 		return false;
 	}
 
 	Node* Emitter::restoreStack(Function& fn, Node* sp) {
-		if(sp && sp != func.sp && !func.sawAlloca && !fn.blockFinished())
-			return fn.stackRestore(sp);
+		if(sp && sp != func.sp && !func.sawAlloca && !fn.blockFinished()) return fn.stackRestore(sp);
 		return nullptr;
 	}
 
@@ -338,12 +300,10 @@ namespace rat::cc {
 			func.sp = mark;
 		}
 		Node* gotoMark = nullptr;
-		if(mark && gotoMayRestoreTo(s))
-			gotoMark = mark;
+		if(mark && gotoMayRestoreTo(s)) gotoMark = mark;
 		func.blocks.push_back({s, gotoMark});
 		for(const Stmt* child : s->body)
-			if(!emitBlockItem(fn, child))
-				return false;
+			if(!emitBlockItem(fn, child)) return false;
 		func.blocks.pop_back();
 		restoreStack(fn, mark);
 		func.sp = mark ? mark : outerSp;
@@ -356,12 +316,10 @@ namespace rat::cc {
 		B32 unreachable = fn.blockFinished() && !detail::isLabeledStmt(item);
 		B32 inSwitch = !func.switches.empty();
 		if(unreachable && !containsLabel(item) && !(inSwitch && containsSwitchCase(item))) {
-			if(item->kind == StmtKind::Decl)
-				return emitDecls(fn, item, false);
+			if(item->kind == StmtKind::Decl) return emitDecls(fn, item, false);
 			return true;
 		}
-		if(unreachable)
-			fn.enterBlock(fn.createBlock("dead"));
+		if(unreachable) fn.enterBlock(fn.createBlock("dead"));
 		return emitStmt(fn, item);
 	}
 
@@ -369,13 +327,10 @@ namespace rat::cc {
 		Block* lbl = nullptr;
 		if(!func.switches.empty()) {
 			auto it = func.switches.back().find(s);
-			if(it != func.switches.back().end())
-				lbl = it->second;
+			if(it != func.switches.back().end()) lbl = it->second;
 		}
-		if(!lbl)
-			return diag.fail("'case'/'default' label not within a switch");
-		if(!fn.blockFinished())
-			fn.jmp(lbl);
+		if(!lbl) return diag.fail("'case'/'default' label not within a switch");
+		if(!fn.blockFinished()) fn.jmp(lbl);
 		fn.enterBlock(lbl);
 		return emitStmt(fn, s->thenBody);
 	}
@@ -384,52 +339,35 @@ namespace rat::cc {
 		diag.offset = s->offset;
 		debugSetLoc(fn, s->offset);
 		switch(s->kind) {
-		case StmtKind::Compound:
-			return emitCompound(fn, s);
-		case StmtKind::Decl:
-			return emitDecls(fn, s, true);
-		case StmtKind::If:
-			return emitIf(fn, s);
-		case StmtKind::While:
-			return emitWhile(fn, s);
-		case StmtKind::DoWhile:
-			return emitDoWhile(fn, s);
-		case StmtKind::For:
-			return emitFor(fn, s);
-		case StmtKind::Switch:
-			return emitSwitch(fn, s);
+		case StmtKind::Compound: return emitCompound(fn, s);
+		case StmtKind::Decl: return emitDecls(fn, s, true);
+		case StmtKind::If: return emitIf(fn, s);
+		case StmtKind::While: return emitWhile(fn, s);
+		case StmtKind::DoWhile: return emitDoWhile(fn, s);
+		case StmtKind::For: return emitFor(fn, s);
+		case StmtKind::Switch: return emitSwitch(fn, s);
 		case StmtKind::Case:
-		case StmtKind::Default:
-			return emitCaseLabel(fn, s);
+		case StmtKind::Default: return emitCaseLabel(fn, s);
 		case StmtKind::Break:
-			if(func.loops.empty())
-				return diag.fail("'break' statement not in a loop or switch");
+			if(func.loops.empty()) return diag.fail("'break' statement not in a loop or switch");
 			func.loops.back().exitReachable = true;
 			restoreStack(fn, func.loops.back().sp);
 			fn.jmp(func.loops.back().breakBlock);
 			return true;
 		case StmtKind::Continue:
 			for(auto it = func.loops.rbegin(); it != func.loops.rend(); ++it) {
-				if(it->isSwitch)
-					continue;
+				if(it->isSwitch) continue;
 				restoreStack(fn, it->sp);
 				fn.jmp(it->continueBlock);
 				return true;
 			}
 			return diag.fail("'continue' statement not in a loop");
-		case StmtKind::Return:
-			return emitReturn(fn, s->expr);
-		case StmtKind::Expr:
-			return emitExpr(fn, s->expr).node != nullptr;
-		case StmtKind::Empty:
-			return true;
-		case StmtKind::Label:
-			return enterLabel(fn, s) && emitStmt(fn, s->thenBody);
-		case StmtKind::Goto:
-			return emitGoto(fn, s);
-		case StmtKind::Asm:
-			fn.inlineAsm(String(), {});
-			return true;
+		case StmtKind::Return: return emitReturn(fn, s->expr);
+		case StmtKind::Expr: return emitExpr(fn, s->expr).node != nullptr;
+		case StmtKind::Empty: return true;
+		case StmtKind::Label: return enterLabel(fn, s) && emitStmt(fn, s->thenBody);
+		case StmtKind::Goto: return emitGoto(fn, s);
+		case StmtKind::Asm: fn.inlineAsm(String(), {}); return true;
 		}
 		return diag.fail("unsupported statement");
 	}
@@ -438,8 +376,7 @@ namespace rat::cc {
 		Value v;
 		if(value) {
 			v = emitExpr(fn, value);
-			if(!v.node)
-				return false;
+			if(!v.node) return false;
 		}
 		if(func.sretSlot) {
 			if(v.node) {
@@ -472,8 +409,7 @@ namespace rat::cc {
 		if(it == func.labels.end())
 			return diag.fail("internal: missing block for label '" + *s->label + "'");
 		Block* lbl = it->second.block;
-		if(!fn.blockFinished())
-			fn.jmp(lbl);
+		if(!fn.blockFinished()) fn.jmp(lbl);
 		fn.setInsertBlock(lbl);
 		it->second.sp = func.sp;
 		return true;
@@ -481,8 +417,7 @@ namespace rat::cc {
 
 	B32 Emitter::emitGoto(Function& fn, const Stmt* s) {
 		auto it = func.labels.find(*s->label);
-		if(it == func.labels.end())
-			return diag.fail("use of undeclared label '" + *s->label + "'");
+		if(it == func.labels.end()) return diag.fail("use of undeclared label '" + *s->label + "'");
 		const Label& label = it->second;
 		if(label.sp || !func.sp)
 			restoreStack(fn, label.sp);
@@ -494,8 +429,7 @@ namespace rat::cc {
 
 	// an alloca may run after a mark, so in a function with alloca a forward goto restores nothing
 	void Emitter::finishGotoRestores(Function& fn) {
-		if(!func.sawAlloca)
-			return;
+		if(!func.sawAlloca) return;
 		for(Node* restore : func.gotoRestores) {
 			restore->replaceAllUsesWith(cast<StackRestoreNode>(restore)->getMemory());
 			fn.removeNode(restore);
@@ -507,10 +441,8 @@ namespace rat::cc {
 		Node* sp = nullptr;
 		for(auto it = func.blocks.rbegin(); it != func.blocks.rend(); ++it) {
 			const auto& [block, mark] = *it;
-			if(labelsIn(block).count(label))
-				return sp;
-			if(mark)
-				sp = mark;
+			if(labelsIn(block).count(label)) return sp;
+			if(mark) sp = mark;
 		}
 		return sp;
 	}

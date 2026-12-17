@@ -13,8 +13,7 @@ namespace rat {
 	} // namespace detail
 
 	String nextArg(const C8* tool, const List<String>& args, U64& i, const C8* what) {
-		if(++i >= args.size())
-			cli::die(tool, String(what) + " expects an argument");
+		if(++i >= args.size()) cli::die(tool, String(what) + " expects an argument");
 		return args[i];
 	}
 

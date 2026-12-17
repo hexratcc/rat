@@ -5,8 +5,7 @@
 namespace rat {
 	U32 X86PeepholePass::slotKey(I32 s) const {
 		U32 last = (U32)slots.size() - 1;
-		if(s >= 0 || (s & 7))
-			return last;
+		if(s >= 0 || (s & 7)) return last;
 		return std::min((U32)(-(I64)s >> 3), last);
 	}
 
@@ -19,14 +18,12 @@ namespace rat {
 	}
 
 	void X86PeepholePass::setReg(PhysReg p, U32 v) {
-		if(p < X86Target::kRegEnd)
-			reg[p] = v;
+		if(p < X86Target::kRegEnd) reg[p] = v;
 	}
 
 	U32 X86PeepholePass::slotValue(I32 s, U32 width) const {
 		U32 k = slotKey(s);
-		if(k + 1 == slots.size() || slots[k].value < validFrom || slots[k].width != width)
-			return 0;
+		if(k + 1 == slots.size() || slots[k].value < validFrom || slots[k].width != width) return 0;
 		return slots[k].value;
 	}
 
@@ -39,8 +36,7 @@ namespace rat {
 	}
 
 	void X86PeepholePass::killAllRegs() {
-		for(U32& v : reg)
-			v = nextValue++;
+		for(U32& v : reg) v = nextValue++;
 	}
 
 	void X86PeepholePass::forgetAll() {
@@ -52,8 +48,7 @@ namespace rat {
 	X86PeepholePass::Fold X86PeepholePass::foldCopy(const MachineInstr& in) {
 		PhysReg d = in.defs[0].phys;
 		PhysReg s = in.uses[0].phys;
-		if(d == s || regValue(d) == regValue(s))
-			return Fold::Dropped;
+		if(d == s || regValue(d) == regValue(s)) return Fold::Dropped;
 		setReg(d, regValue(s));
 		return Fold::None;
 	}
@@ -62,8 +57,7 @@ namespace rat {
 		I32 slot = in.uses[0].slot;
 		U32 width = in.uses[1].width;
 		U32 v = regValue(in.uses[1].phys);
-		if(slotValue(slot, width) == v)
-			return Fold::Dropped;
+		if(slotValue(slot, width) == v) return Fold::Dropped;
 		setSlot(slot, width, v);
 		return Fold::None;
 	}
@@ -79,15 +73,12 @@ namespace rat {
 			setSlot(slot, width, v);
 			return Fold::None;
 		}
-		if(regValue(d) == v)
-			return Fold::Dropped;
+		if(regValue(d) == v) return Fold::Dropped;
 		PhysReg src = kNoReg;
 		for(PhysReg p = 1; p < X86Target::kRegEnd && src == kNoReg; ++p)
-			if(reg[p] == v && p != d)
-				src = p;
+			if(reg[p] == v && p != d) src = p;
 		setReg(d, v);
-		if(src == kNoReg)
-			return Fold::None;
+		if(src == kNoReg) return Fold::None;
 		in.op = (MachineOpcode)X86Op::Copy;
 		in.uses[0] = MachineOperand::fixed(src, width);
 		return Fold::Rewritten;
@@ -97,26 +88,19 @@ namespace rat {
 	X86PeepholePass::Fold X86PeepholePass::fold(MachineInstr& in) {
 		X86Op op = (X86Op)in.op;
 		B32 copy = op == X86Op::Copy && in.defs.size() == 1 && in.uses.size() == 1;
-		if(copy && in.defs[0].isPhys() && in.uses[0].isPhys())
-			return foldCopy(in);
-		if(op == X86Op::Store && detail::isAnySlotStore(in))
-			return foldSpill(in);
-		if(op == X86Op::Load && isAnySlotLoad(in))
-			return foldReload(in);
+		if(copy && in.defs[0].isPhys() && in.uses[0].isPhys()) return foldCopy(in);
+		if(op == X86Op::Store && detail::isAnySlotStore(in)) return foldSpill(in);
+		if(op == X86Op::Load && isAnySlotLoad(in)) return foldReload(in);
 		B32 writesSlot = false; // other than through the spill shape
-		for(const MachineOperand& d : in.defs)
-			writesSlot |= d.isFrameSlot();
+		for(const MachineOperand& d : in.defs) writesSlot |= d.isFrameSlot();
 		if(!x86OpInfo(op).transparent || writesSlot) {
 			forgetAll();
 			return Fold::None;
 		}
-		if(op == X86Op::Call)
-			killAllRegs(); // hidden scratch use in the argument shuffle
+		if(op == X86Op::Call) killAllRegs(); // hidden scratch use in the argument shuffle
 		for(const MachineOperand& d : in.defs)
-			if(d.isPhys())
-				setReg(d.phys, nextValue++);
-		for(U64 m = in.clobbers; m; m &= m - 1)
-			setReg((PhysReg)countTrailingZeros64(m), nextValue++);
+			if(d.isPhys()) setReg(d.phys, nextValue++);
+		for(U64 m = in.clobbers; m; m &= m - 1) setReg((PhysReg)countTrailingZeros64(m), nextValue++);
 		return Fold::None;
 	}
 
@@ -128,15 +112,12 @@ namespace rat {
 		for(U32 i = 0; i < (U32)b.insts.size(); ++i) {
 			MachineInstr& in = b.insts[i];
 			Fold folded = fold(in);
-			if(folded != Fold::Dropped && noteSlots(in))
-				touches[(U32)b.id] = true;
-			if(folded == Fold::None)
-				continue;
+			if(folded != Fold::Dropped && noteSlots(in)) touches[(U32)b.id] = true;
+			if(folded == Fold::None) continue;
 			++changed;
 			drop[i] = folded == Fold::Dropped;
 		}
-		if(changed)
-			detail::eraseMarked(mf, b, drop, false);
+		if(changed) detail::eraseMarked(mf, b, drop, false);
 		return changed;
 	}
 
@@ -150,14 +131,12 @@ namespace rat {
 				MachineInstr& in = b.insts[i];
 				if(drop[i]) {
 					dbg = mf.joinDbg(dbg, in.dbg);
-					if(kill)
-						mf.addDbg(dbg, kDbgKill, in.uses[0]);
+					if(kill) mf.addDbg(dbg, kDbgKill, in.uses[0]);
 					continue;
 				}
 				in.dbg = mf.joinDbg(dbg, in.dbg);
 				dbg = 0;
-				if(kept != i)
-					b.insts[kept] = std::move(in);
+				if(kept != i) b.insts[kept] = std::move(in);
 				++kept;
 			}
 			b.dbgEnd = mf.joinDbg(dbg, b.dbgEnd);
@@ -182,16 +161,14 @@ namespace rat {
 			const MachineBlock& b = mf.blocks[bi];
 			blockOut(b, liveIn, cur);
 			if(touches[bi])
-				for(U32 i = (U32)b.insts.size(); i-- > 0;)
-					slotStep(b.insts[i], cur);
+				for(U32 i = (U32)b.insts.size(); i-- > 0;) slotStep(b.insts[i], cur);
 			U64* in = &liveIn[(U64)bi * cur.size()];
 			U64 grew = 0;
 			for(U32 i = 0; i < (U32)cur.size(); ++i) {
 				grew |= cur[i] & ~in[i];
 				in[i] |= cur[i];
 			}
-			if(!grew)
-				continue;
+			if(!grew) continue;
 			for(I32 p : b.preds) // a grown live-in reaches the predecessors
 				if(!queued[(U32)p]) {
 					work.push_back((U32)p);
@@ -213,8 +190,7 @@ namespace rat {
 		for(I32 s : b.succs)
 			if(s >= 0 && (U64)s * stride < liveIn.size()) {
 				const U64* in = liveIn.data() + (U64)s * stride;
-				for(U64 i = 0; i < stride; ++i)
-					out[i] |= in[i];
+				for(U64 i = 0; i < stride; ++i) out[i] |= in[i];
 			}
 	}
 
@@ -225,8 +201,7 @@ namespace rat {
 		if(load || detail::isAnySlotStore(in)) {
 			Slot& slot = slots[slotKey(in.uses[0].slot)];
 			slot.seen = true;
-			if(load)
-				slot.readWidth = std::max(slot.readWidth, (U32)in.defs[0].width);
+			if(load) slot.readWidth = std::max(slot.readWidth, (U32)in.defs[0].width);
 			return true;
 		}
 		B32 reaches = false;
@@ -242,8 +217,7 @@ namespace rat {
 				}
 			}
 		for(const MachineOperand& d : in.defs)
-			if(d.isFrameSlot())
-				slots[slotKey(d.slot)].untracked = true;
+			if(d.isFrameSlot()) slots[slotKey(d.slot)].untracked = true;
 		return reaches;
 	}
 
@@ -254,8 +228,7 @@ namespace rat {
 				cur[slot.bit >> 6] &= ~((U64)1 << (slot.bit & 63)); // full overwrite
 			return;
 		}
-		if(!isAnySlotLoad(in) && !in.isCall)
-			return;
+		if(!isAnySlotLoad(in) && !in.isCall) return;
 		for(const MachineOperand& u : in.uses)
 			if(u.isFrameSlot())
 				if(U32 bit = slots[slotKey(u.slot)].bit; bit != kNoBit)
@@ -265,10 +238,8 @@ namespace rat {
 	U32 X86PeepholePass::elimDeadSlotStores(MachineFunc& mf) {
 		U32 count = 0;
 		for(U32 k = 0; k + 1 < (U32)slots.size(); ++k)
-			if(slots[k].seen && !slots[k].untracked)
-				slots[k].bit = count++;
-		if(!count)
-			return 0;
+			if(slots[k].seen && !slots[k].untracked) slots[k].bit = count++;
+		if(!count) return 0;
 
 		U32 nb = (U32)mf.blocks.size();
 		U32 words = (count + 63) / 64;
@@ -280,12 +251,10 @@ namespace rat {
 		List<B32> drop;
 		for(U32 bi = 0; bi < nb; ++bi) {
 			MachineBlock& b = mf.blocks[bi];
-			if(!touches[bi])
-				continue;
+			if(!touches[bi]) continue;
 			blockOut(b, liveIn, cur);
 			U32 dead = markDeadStores(b, cur, drop);
-			if(dead)
-				detail::eraseMarked(mf, b, drop, mf.dbg.size() > 1);
+			if(dead) detail::eraseMarked(mf, b, drop, mf.dbg.size() > 1);
 			removed += dead;
 		}
 		return removed;
@@ -315,8 +284,7 @@ namespace rat {
 		touches.assign(mf.blocks.size(), false);
 		List<B32> drop; // per instruction of the swept block
 		for(MachineBlock& b : mf.blocks)
-			if(b.id >= 0)
-				changed += foldBlock(mf, b, drop);
+			if(b.id >= 0) changed += foldBlock(mf, b, drop);
 		changed += elimDeadSlotStores(mf);
 		return changed != 0;
 	}

@@ -34,8 +34,7 @@ namespace rat {
 				refineTerm(bin->getRHS(), rhsScale, narrow, constant, terms, depth + 1);
 			} else if(canSplit && rhsConst && (op == Opcode::Mul || shlScales)) {
 				I64 factor = rhsConst->getValue();
-				if(op == Opcode::Shl)
-					factor = (I64)1 << factor;
+				if(op == Opcode::Shl) factor = (I64)1 << factor;
 				I64 lhsScale = wrapMul(scale, factor);
 				refineTerm(bin->getLHS(), lhsScale, narrow, constant, terms, depth + 1);
 			} else
@@ -62,11 +61,9 @@ namespace rat {
 
 	Addr AddrCache::get(Node* ptr) {
 		U32 id = ptr->getId();
-		if(id < slotOf.size() && slotOf[id])
-			return cached[slotOf[id] - 1];
+		if(id < slotOf.size() && slotOf[id]) return cached[slotOf[id] - 1];
 		Addr a = decompose(ptr);
-		if(id >= slotOf.size())
-			slotOf.resize(2 * id + 2);
+		if(id >= slotOf.size()) slotOf.resize(2 * id + 2);
 		cached.push_back(a);
 		slotOf[id] = (U32)cached.size();
 		return a;
@@ -78,11 +75,9 @@ namespace rat {
 		Node* base = ptr;
 		for(U32 hops = 0; hops < detail::kMaxPtrHops; ++hops) {
 			BinaryNode* step = dyn_cast<BinaryNode>(base);
-			if(!step)
-				break;
+			if(!step) break;
 			Opcode op = step->getOpcode();
-			if((op != Opcode::Add && op != Opcode::Sub) || !step->getLHS()->getType()->isPtr())
-				break;
+			if((op != Opcode::Add && op != Opcode::Sub) || !step->getLHS()->getType()->isPtr()) break;
 			I64 sign = op == Opcode::Sub ? -1 : 1;
 			detail::refineTerm(step->getRHS(), sign, false, offset, key, 0);
 			base = step->getLHS();
@@ -102,8 +97,7 @@ namespace rat {
 		if(!entry->group) {
 			*entry = classifyBase(key);
 			entry->group = (U32)(termGroups.size() + baseGroups.size());
-			if(!hasTerms)
-				entry->base = base;
+			if(!hasTerms) entry->base = base;
 		}
 		Addr a = *entry;
 		a.offset = offset;
@@ -136,10 +130,8 @@ namespace rat {
 	B32 disjoint(const Addr& a, U32 sizeA, const Addr& b, U32 sizeB) {
 		if(a.group == b.group)
 			return a.group && (a.offset + (I64)sizeA <= b.offset || b.offset + (I64)sizeB <= a.offset);
-		if(a.object == b.object)
-			return false; // one object, or two bases without one
-		if(a.object && b.object)
-			return true;
+		if(a.object == b.object) return false; // one object, or two bases without one
+		if(a.object && b.object) return true;
 		return a.param && b.param; // one side has an object, and a parameter with one is restrict
 	}
 } // namespace rat

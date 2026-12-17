@@ -88,8 +88,7 @@ namespace rat {
 		}
 
 		void push_back(const T& x) {
-			if(n == cap)
-				reserve(2 * cap);
+			if(n == cap) reserve(2 * cap);
 			begin()[n++] = x;
 		}
 
@@ -101,8 +100,7 @@ namespace rat {
 		}
 
 		void reserve(U32 c) {
-			if(c <= cap)
-				return;
+			if(c <= cap) return;
 			T* p = new T[c];
 			std::copy(begin(), end(), p);
 			release();
@@ -124,8 +122,7 @@ namespace rat {
 		}
 
 		void release() {
-			if(cap != N)
-				delete[] heap();
+			if(cap != N) delete[] heap();
 			cap = N;
 		}
 
@@ -135,8 +132,7 @@ namespace rat {
 	};
 
 	inline I64 signExtend(I64 v, U32 w) {
-		if(w == 0 || w >= 64)
-			return v;
+		if(w == 0 || w >= 64) return v;
 		U32 shift = 64 - w;
 		return (I64)((U64)v << shift) >> shift;
 	}
@@ -156,22 +152,18 @@ namespace rat {
 		template <typename T>
 		void groupBy(const List<Pair<U32, T>>& in, U32 nk, List<U32>& first, List<T>& out) {
 			first.assign(nk + 1, 0);
-			for(const auto& [k, x] : in)
-				++first[k + 1];
-			for(U32 k = 0; k < nk; ++k)
-				first[k + 1] += first[k];
+			for(const auto& [k, x] : in) ++first[k + 1];
+			for(U32 k = 0; k < nk; ++k) first[k + 1] += first[k];
 			List<U32> pos(first.begin(), first.end() - 1);
 			out.resize(in.size());
-			for(const auto& [k, x] : in)
-				out[pos[k]++] = x;
+			for(const auto& [k, x] : in) out[pos[k]++] = x;
 		}
 	} // namespace detail
 
 	struct Arena {
 		Arena() = default;
 		~Arena() {
-			for(auto it = dtors.rbegin(); it != dtors.rend(); ++it)
-				it->run(it->obj);
+			for(auto it = dtors.rbegin(); it != dtors.rend(); ++it) it->run(it->obj);
 		}
 
 		Arena(const Arena&) = delete;
@@ -180,22 +172,19 @@ namespace rat {
 		template <typename T, typename... Args> T* make(Args&&... args) {
 			void* mem = allocate(sizeof(T), alignof(T));
 			T* obj = ::new (mem) T(std::forward<Args>(args)...);
-			if constexpr(!std::is_trivially_destructible_v<T>)
-				dtors.push_back({obj, detail::destroy<T>});
+			if constexpr(!std::is_trivially_destructible_v<T>) dtors.push_back({obj, detail::destroy<T>});
 			return obj;
 		}
 
 		template <typename T> T* makeArray(U64 count) {
 			static_assert(std::is_trivially_destructible_v<T>, "arena arrays are never destroyed");
-			if(count == 0)
-				return nullptr;
+			if(count == 0) return nullptr;
 			return static_cast<T*>(allocate(sizeof(T) * count, alignof(T)));
 		}
 
 		const C8* internString(const C8* s, U64 len) {
 			C8* p = makeArray<C8>(len + 1);
-			if(len)
-				std::memcpy(p, s, len);
+			if(len) std::memcpy(p, s, len);
 			p[len] = '\0';
 			return p;
 		}

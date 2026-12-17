@@ -83,16 +83,12 @@ namespace rat::x86 {
 		const Operand& rm = *ops[form.en.rm];
 		U32 regField = form.digit | reg.reg; // one of them is 0
 		U32 immBytes = 0;
-		if(form.en.imm < 3)
-			immBytes = detail::immSize(form.specs[form.en.imm]);
+		if(form.en.imm < 3) immBytes = detail::immSize(form.specs[form.en.imm]);
 		U32 rex = (regField >> 3) << 2 | rmRex(rm) | opcodeReg.reg >> 3;
-		if(needsRex8(*ops[0]) || needsRex8(*ops[1]))
-			rex |= 0x40;
+		if(needsRex8(*ops[0]) || needsRex8(*ops[1])) rex |= 0x40;
 		opcode(form.opcode, rex, opcodeReg.reg & 7);
-		if(rm.kind != OperandKind::None)
-			modrm(regField, rm, immBytes);
-		if(immBytes)
-			immediate(*ops[form.en.imm], immBytes);
+		if(rm.kind != OperandKind::None) modrm(regField, rm, immBytes);
+		if(immBytes) immediate(*ops[form.en.imm], immBytes);
 	}
 
 	// spl, bpl, sil and dil need a rex, else they mean ah, ch, dh and bh
@@ -101,16 +97,14 @@ namespace rat::x86 {
 	}
 
 	U32 Asm::rmRex(const Operand& rm) {
-		if(rm.kind != OperandKind::Mem)
-			return rm.reg >> 3;
+		if(rm.kind != OperandKind::Mem) return rm.reg >> 3;
 		return rm.mem.base >> 3 | (rm.mem.index >> 3) << 1;
 	}
 
 	// prefix -> rex -> opcode bytes, see x86_forms.inc
 	void Asm::opcode(U64 bytes, U32 rex, U32 lowReg) {
 		U32 shift = 0;
-		while(bytes >> shift > 0xff)
-			shift += 8;
+		while(bytes >> shift > 0xff) shift += 8;
 		U8 top = (U8)(bytes >> shift);
 		if(shift && (top == 0x66 || top == 0xf2 || top == 0xf3)) {
 			b(top);
@@ -121,18 +115,14 @@ namespace rat::x86 {
 			rex |= top;
 			shift -= 8;
 		}
-		if(rex)
-			b((U8)(0x40 | rex));
-		for(; shift; shift -= 8)
-			b((U8)(bytes >> shift));
+		if(rex) b((U8)(0x40 | rex));
+		for(; shift; shift -= 8) b((U8)(bytes >> shift));
 		b((U8)(bytes + lowReg));
 	}
 
 	void Asm::modrm(U32 regField, const Operand& rm, U32 immBytes) {
-		if(rm.kind != OperandKind::Mem)
-			return b((U8)(0xc0 | ((regField & 7) << 3) | (rm.reg & 7)));
-		if(!rm.mem.rip)
-			return modrmMem(regField, rm.mem);
+		if(rm.kind != OperandKind::Mem) return b((U8)(0xc0 | ((regField & 7) << 3) | (rm.reg & 7)));
+		if(!rm.mem.rip) return modrmMem(regField, rm.mem);
 		b((U8)(0x05 | ((regField & 7) << 3)));
 		assert((rm.symbol || !immBytes) && "a patched rip disp must end the instr");
 		if(rm.symbol) // the disp counts from the end of the instr
@@ -148,8 +138,7 @@ namespace rat::x86 {
 			mod = 1;
 		B32 sib = mem.index != RSP || (mem.base & 7) == 4;
 		b((U8)((mod << 6) | ((reg & 7) << 3) | (sib ? 4 : (mem.base & 7))));
-		if(sib)
-			b((U8)(((mem.scaleLog2 & 3) << 6) | ((mem.index & 7) << 3) | (mem.base & 7)));
+		if(sib) b((U8)(((mem.scaleLog2 & 3) << 6) | ((mem.index & 7) << 3) | (mem.base & 7)));
 		if(mod == 1)
 			b((U8)mem.disp);
 		else if(mod == 2)
@@ -160,8 +149,7 @@ namespace rat::x86 {
 		U32 at = here();
 		code.resize(at + bytes);
 		le::wr(&code[at], (U64)o.value, bytes); // a rel32 starts as 0
-		if(o.symbol)
-			relocs.push_back({at, *o.symbol, RelocKind::Plt32, -4});
+		if(o.symbol) relocs.push_back({at, *o.symbol, RelocKind::Plt32, -4});
 	}
 
 	void Asm::patchRel32(U32 dispAt, U32 target) {

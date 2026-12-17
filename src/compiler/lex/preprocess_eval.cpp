@@ -30,14 +30,12 @@ namespace rat::cc {
 				return v;
 			}
 			fail("unexpected token in #if expression");
-			if(c.kind != Pk::Eof)
-				++i;
+			if(c.kind != Pk::Eof) ++i;
 			return {};
 		}
 
 		Val Eval::parseUnary() {
-			if(!isOp("+") && !isOp("-") && !isOp("!") && !isOp("~"))
-				return parsePrimary();
+			if(!isOp("+") && !isOp("-") && !isOp("!") && !isOp("~")) return parsePrimary();
 			C8 op = (*cur().text)[0];
 			++i;
 			Val v = parseUnary();
@@ -63,8 +61,7 @@ namespace rat::cc {
 			};
 			// clang-format on
 			for(const auto& [spelling, p] : kPrec)
-				if(op == spelling)
-					return p;
+				if(op == spelling) return p;
 			return -1;
 		}
 
@@ -72,56 +69,38 @@ namespace rat::cc {
 
 		Val Eval::apply(const String& op, Val a, Val b) {
 			B32 u = a.isU || b.isU;
-			if(op == "*")
-				return Val{a.u * b.u, u};
-			if(op == "+")
-				return Val{a.u + b.u, u};
-			if(op == "-")
-				return Val{a.u - b.u, u};
+			if(op == "*") return Val{a.u * b.u, u};
+			if(op == "+") return Val{a.u + b.u, u};
+			if(op == "-") return Val{a.u - b.u, u};
 			if(op == "/" || op == "%") {
 				if(b.u == 0) {
-					if(live)
-						fail("division by zero in #if expression");
+					if(live) fail("division by zero in #if expression");
 					return {};
 				}
 				if(!u && (I64)a.u == INT64_MIN && (I64)b.u == -1) {
-					if(live)
-						fail("signed overflow in #if expression");
+					if(live) fail("signed overflow in #if expression");
 					return {};
 				}
-				if(op == "/")
-					return u ? Val{a.u / b.u, true} : Val{(U64)((I64)a.u / (I64)b.u), false};
+				if(op == "/") return u ? Val{a.u / b.u, true} : Val{(U64)((I64)a.u / (I64)b.u), false};
 				return u ? Val{a.u % b.u, true} : Val{(U64)((I64)a.u % (I64)b.u), false};
 			}
 			constexpr U64 kShiftMask = 63;
-			if(op == "<<")
-				return Val{a.u << (b.u & kShiftMask), a.isU};
+			if(op == "<<") return Val{a.u << (b.u & kShiftMask), a.isU};
 			if(op == ">>") {
 				U64 shift = b.u & kShiftMask;
 				return a.isU ? Val{a.u >> shift, true} : Val{(U64)((I64)a.u >> shift), false};
 			}
-			if(op == "<")
-				return truthVal(u ? a.u < b.u : (I64)a.u < (I64)b.u);
-			if(op == "<=")
-				return truthVal(u ? a.u <= b.u : (I64)a.u <= (I64)b.u);
-			if(op == ">")
-				return truthVal(u ? a.u > b.u : (I64)a.u > (I64)b.u);
-			if(op == ">=")
-				return truthVal(u ? a.u >= b.u : (I64)a.u >= (I64)b.u);
-			if(op == "==")
-				return truthVal(a.u == b.u);
-			if(op == "!=")
-				return truthVal(a.u != b.u);
-			if(op == "&")
-				return Val{a.u & b.u, u};
-			if(op == "^")
-				return Val{a.u ^ b.u, u};
-			if(op == "|")
-				return Val{a.u | b.u, u};
-			if(op == "&&")
-				return truthVal(a.truth() && b.truth());
-			if(op == "||")
-				return truthVal(a.truth() || b.truth());
+			if(op == "<") return truthVal(u ? a.u < b.u : (I64)a.u < (I64)b.u);
+			if(op == "<=") return truthVal(u ? a.u <= b.u : (I64)a.u <= (I64)b.u);
+			if(op == ">") return truthVal(u ? a.u > b.u : (I64)a.u > (I64)b.u);
+			if(op == ">=") return truthVal(u ? a.u >= b.u : (I64)a.u >= (I64)b.u);
+			if(op == "==") return truthVal(a.u == b.u);
+			if(op == "!=") return truthVal(a.u != b.u);
+			if(op == "&") return Val{a.u & b.u, u};
+			if(op == "^") return Val{a.u ^ b.u, u};
+			if(op == "|") return Val{a.u | b.u, u};
+			if(op == "&&") return truthVal(a.truth() && b.truth());
+			if(op == "||") return truthVal(a.truth() || b.truth());
 			return {};
 		}
 
@@ -129,8 +108,7 @@ namespace rat::cc {
 			Val left = parseUnary();
 			while(cur().kind == Pk::Punct) {
 				I32 p = prec(*cur().text);
-				if(p < minPrec || p < 0)
-					break;
+				if(p < minPrec || p < 0) break;
 				String op = *cur().text;
 				++i;
 				// short-circuit: the dead operand is parsed but not diagnosed
@@ -169,8 +147,7 @@ namespace rat::cc {
 
 		Val Eval::run() {
 			Val v = parseExpr();
-			if(ok && !atEnd())
-				fail("trailing tokens in #if expression");
+			if(ok && !atEnd()) fail("trailing tokens in #if expression");
 			return v;
 		}
 
@@ -200,15 +177,12 @@ namespace rat::cc {
 
 		B32 Preprocessor::evalExpr(PpSpan toks) {
 			List<PpToken> e = replaceDefined(toks);
-			if(!ok)
-				return false;
+			if(!ok) return false;
 			e = expand(PpSpan(e));
 			for(PpToken& t : e)
-				if(t.kind == Pk::Id)
-					t = makeToken(Pk::Num, "0");
+				if(t.kind == Pk::Id) t = makeToken(Pk::Num, "0");
 			e.emplace_back(); // Eof
-			if(e.size() == 1)
-				return fail("#if with no expression");
+			if(e.size() == 1) return fail("#if with no expression");
 			Eval ev{e, *this};
 			return ev.run().truth();
 		}

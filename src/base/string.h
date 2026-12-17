@@ -28,12 +28,10 @@ namespace rat {
 	// comma/whitespace separated tokens
 	inline List<String> splitTokens(String s) {
 		for(C8& c : s)
-			if(c == ',')
-				c = ' ';
+			if(c == ',') c = ' ';
 		std::istringstream ss(s);
 		List<String> out;
-		for(String t; ss >> t;)
-			out.push_back(t);
+		for(String t; ss >> t;) out.push_back(t);
 		return out;
 	}
 
@@ -43,10 +41,8 @@ namespace rat {
 		for(U32 i = 0; i < s.size();) {
 			if(s[i] == '\033' && i + 1 < s.size() && s[i + 1] == '[') {
 				i += 2;
-				while(i < s.size() && s[i] != 'm')
-					++i;
-				if(i < s.size())
-					++i;
+				while(i < s.size() && s[i] != 'm') ++i;
+				if(i < s.size()) ++i;
 			} else {
 				out.push_back(s[i++]);
 			}

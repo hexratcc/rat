@@ -4,14 +4,10 @@ namespace rat::cc {
 	namespace detail {
 		// memory beats integer, integer beats x87 and sse, x87 with sse is memory
 		AbiClass mergeAbiClass(AbiClass a, AbiClass b) {
-			if(a == AbiClass::None || a == b)
-				return b;
-			if(b == AbiClass::None)
-				return a;
-			if(a == AbiClass::Memory || b == AbiClass::Memory)
-				return AbiClass::Memory;
-			if(a == AbiClass::Integer || b == AbiClass::Integer)
-				return AbiClass::Integer;
+			if(a == AbiClass::None || a == b) return b;
+			if(b == AbiClass::None) return a;
+			if(a == AbiClass::Memory || b == AbiClass::Memory) return AbiClass::Memory;
+			if(a == AbiClass::Integer || b == AbiClass::Integer) return AbiClass::Integer;
 			return AbiClass::Memory;
 		}
 
@@ -25,32 +21,26 @@ namespace rat::cc {
 	AbiRegs Emitter::classify(CType t) const {
 		U64 size = byteSize(t);
 		AbiRegs regs;
-		if(size > 16)
-			return regs;
+		if(size > 16) return regs;
 		classifyEightbytes(t, 0, regs.cls);
 		regs.count = (U8)((size + 7) / 8);
-		while(regs.count && regs.cls[regs.count - 1] == AbiClass::None)
-			--regs.count;
+		while(regs.count && regs.cls[regs.count - 1] == AbiClass::None) --regs.count;
 		// an earlier one holds an unnamed bitfield, which is not a field
-		if(regs.cls[0] == AbiClass::None && regs.count)
-			regs.cls[0] = AbiClass::Integer;
+		if(regs.cls[0] == AbiClass::None && regs.count) regs.cls[0] = AbiClass::Integer;
 		return regs;
 	}
 
 	AbiRegs Emitter::argRegs(CType t) const {
 		AbiRegs regs = classify(t);
-		if(regs.countOf(AbiClass::Memory) || regs.countOf(AbiClass::X87))
-			return {};
+		if(regs.countOf(AbiClass::Memory) || regs.countOf(AbiClass::X87)) return {};
 		return regs;
 	}
 
 	// a long double, alone or as the parts of a complex, returns on the x87 stack
 	// an empty aggregate returns in no register
 	AbiRegs Emitter::returnRegs(CType t) const {
-		if(isComplexType(t) && complexElem(t).bits == 128)
-			return {2, {AbiClass::X87, AbiClass::X87}};
-		if(!byteSize(t))
-			return {1, {}};
+		if(isComplexType(t) && complexElem(t).bits == 128) return {2, {AbiClass::X87, AbiClass::X87}};
+		if(!byteSize(t)) return {1, {}};
 		AbiRegs regs = classify(t);
 		if(regs.cls[0] == AbiClass::X87 && regs.cls[1] == AbiClass::X87)
 			regs.count = 1;
@@ -61,8 +51,7 @@ namespace rat::cc {
 
 	void Emitter::classifyEightbytes(CType t, U64 offset, AbiClass (&cls)[2]) const {
 		U64 size = byteSize(t);
-		if(size == 0)
-			return;
+		if(size == 0) return;
 		if(offset % alignOf(t) != 0) {
 			cls[0] = AbiClass::Memory;
 			return;
@@ -111,8 +100,7 @@ namespace rat::cc {
 		} else if(t.bits != 128) {
 			sse = 1;
 		}
-		if(gp > free.gp || sse > free.sse)
-			return {};
+		if(gp > free.gp || sse > free.sse) return {};
 		free.gp -= gp;
 		free.sse -= sse;
 		return regs;
@@ -121,8 +109,7 @@ namespace rat::cc {
 	// a memory class aggregate return takes a register for the hidden pointer
 	Emitter::ArgRegs Emitter::freeArgRegs(CType ret) const {
 		ArgRegs free;
-		if(isAggregate(ret) && returnRegs(ret).count == 0)
-			--free.gp;
+		if(isAggregate(ret) && returnRegs(ret).count == 0) --free.gp;
 		return free;
 	}
 
@@ -133,15 +120,13 @@ namespace rat::cc {
 
 	// sysv clang callees read an unsigned char or short as zero extended to 32 bits
 	void Emitter::markZeroExt(CallAbi& abi, U32 index, CType t) const {
-		if(!isInteger(t) || !t.isUnsigned() || (t.bits != 8 && t.bits != 16))
-			return;
+		if(!isInteger(t) || !t.isUnsigned() || (t.bits != 8 && t.bits != 16)) return;
 		abi.zeroExt.resize(index + 1);
 		abi.zeroExt[index] = true;
 	}
 
 	Type* Emitter::eightbyteType(AbiClass c) {
-		if(c == AbiClass::Sse)
-			return mod.getFloat(64);
+		if(c == AbiClass::Sse) return mod.getFloat(64);
 		return mod.getInt(64);
 	}
 } // namespace rat::cc

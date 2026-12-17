@@ -10,20 +10,17 @@ namespace rat {
 		reach.assign(fn.idBound(), 0);
 		reach[fn.getStart()->getId()] = 1;
 		stack.clear();
-		if(Node* e = fn.getStart()->projection(StartNode::controlProjIndex()))
-			stack.push_back(e);
+		if(Node* e = fn.getStart()->projection(StartNode::controlProjIndex())) stack.push_back(e);
 		while(!stack.empty()) {
 			Node* n = stack.back();
 			stack.pop_back();
-			if(reach[n->getId()])
-				continue;
+			if(reach[n->getId()]) continue;
 			reach[n->getId()] = 1;
 			for(Node* u : n->getUsers()) {
 				if(isControlNode(u))
 					stack.push_back(u);
 				else if((isa<CallNode>(u) || isa<AsmNode>(u)) && u->getControlInput() == n)
-					if(Node* cp = u->projection(CallNode::controlProjIndex()))
-						stack.push_back(cp);
+					if(Node* cp = u->projection(CallNode::controlProjIndex())) stack.push_back(cp);
 			}
 		}
 	}
@@ -33,8 +30,7 @@ namespace rat {
 	}
 
 	void SimplifyCFGPass::removePred(RegionNode* r, U32 i) {
-		for(PhiNode* p : usersOfType<PhiNode>(r))
-			p->removeInput(1 + i);
+		for(PhiNode* p : usersOfType<PhiNode>(r)) p->removeInput(1 + i);
 		r->removeInput(i);
 	}
 
@@ -42,10 +38,8 @@ namespace rat {
 	void SimplifyCFGPass::foldIf(Function& fn, IfNode* iff, B32 thenTaken) {
 		ProjNode* taken = iff->projection(IfNode::thenProjIndex());
 		ProjNode* dead = iff->projection(IfNode::elseProjIndex());
-		if(!thenTaken)
-			std::swap(taken, dead);
-		if(taken)
-			taken->replaceAllUsesWith(iff->getControl());
+		if(!thenTaken) std::swap(taken, dead);
+		if(taken) taken->replaceAllUsesWith(iff->getControl());
 		for(U32 k = 0; dead && k < dead->getUsers().size();) {
 			RegionNode* r = dyn_cast<RegionNode>(dead->getUsers()[k]);
 			if(!r) {
@@ -53,21 +47,17 @@ namespace rat {
 				continue;
 			}
 			for(U32 i = r->getPredecessorCount(); i-- > 0;)
-				if(r->getPredecessor(i) == dead)
-					removePred(r, i);
+				if(r->getPredecessor(i) == dead) removePred(r, i);
 		}
 		fn.removeNode(iff);
-		if(taken)
-			fn.removeNode(taken);
-		if(dead)
-			fn.removeNode(dead);
+		if(taken) fn.removeNode(taken);
+		if(dead) fn.removeNode(dead);
 	}
 
 	// already materialized, or anchored to control this rewrite does not touch
 	B32 SimplifyCFGPass::freeValue(Node* v) {
 		B32 materialized = isa<ConstantNode>(v) || isa<GlobalNode>(v) || isa<AllocNode>(v);
-		if(materialized || isa<ProjNode>(v) || isa<PhiNode>(v))
-			return true;
+		if(materialized || isa<ProjNode>(v) || isa<PhiNode>(v)) return true;
 		return !v->hasSideEffects() && v->getControlInput() != nullptr;
 	}
 
@@ -82,23 +72,19 @@ namespace rat {
 
 	// the if whose two arms r merges, null for other regions
 	IfNode* SimplifyCFGPass::diamondIf(RegionNode* r) {
-		if(r->isLoopHeader() || r->getPredecessorCount() != 2)
-			return nullptr;
+		if(r->isLoopHeader() || r->getPredecessorCount() != 2) return nullptr;
 		ProjNode* a = dyn_cast<ProjNode>(r->getPredecessor(0));
 		ProjNode* b = dyn_cast<ProjNode>(r->getPredecessor(1));
 		IfNode* iff = a ? dyn_cast<IfNode>(a->getProducer()) : nullptr;
-		if(!iff || !b || b->getProducer() != iff)
-			return nullptr;
+		if(!iff || !b || b->getProducer() != iff) return nullptr;
 		return iff;
 	}
 
 	Node* SimplifyCFGPass::nextStepPredicate(Node* u, RegionNode* r) {
 		PhiNode* phi = dyn_cast<PhiNode>(u);
-		if(!phi || phi->getValueCount() != 2)
-			return nullptr;
+		if(!phi || phi->getValueCount() != 2) return nullptr;
 		IfNode* iff = diamondIf(phi->getRegion());
-		if(!iff || iff->getControl() != r)
-			return nullptr;
+		if(!iff || iff->getControl() != r) return nullptr;
 		Node* pred = iff->getPredicate();
 		B32 minMax = floatMinMax(phi->getType(), pred, phi->getValue(0), phi->getValue(1));
 		return minMax ? pred : nullptr;
@@ -116,8 +102,7 @@ namespace rat {
 			B32 stored = isa<StoreNode>(u) && cast<StoreNode>(u)->getValue() == phi && atMerge;
 			B32 nextStep = std::count(nextSteps.begin(), nextSteps.end(), u);
 			B32 stepPredicate = std::count(stepPredicates.begin(), stepPredicates.end(), u);
-			if(!stored && !nextStep && !stepPredicate)
-				return false;
+			if(!stored && !nextStep && !stepPredicate) return false;
 		}
 		return true;
 	}
@@ -129,12 +114,10 @@ namespace rat {
 		while(!stack.empty()) {
 			Node* n = stack.back();
 			stack.pop_back();
-			if(!coneSeen.insert(n).second || freeValue(n))
-				continue;
+			if(!coneSeen.insert(n).second || freeValue(n)) continue;
 			trap |= Schedule::mayTrap(n);
 			for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
-				if(Node* in = n->getInput(i))
-					stack.push_back(in);
+				if(Node* in = n->getInput(i)) stack.push_back(in);
 		}
 		return trap;
 	}
@@ -146,21 +129,16 @@ namespace rat {
 	}
 
 	I32 SimplifyCFGPass::speculationCost(Node* v, Node* phi, U32 depth) {
-		if(freeValue(v))
-			return 0;
-		if(depth == 0 || !cheapOp(v->getOpcode()))
-			return -1;
+		if(freeValue(v)) return 0;
+		if(depth == 0 || !cheapOp(v->getOpcode())) return -1;
 		for(Node* u : v->getUsers())
-			if(u != phi)
-				return 0;
+			if(u != phi) return 0;
 		I32 total = 1;
 		for(U32 i = 0, e = v->getInputCount(); i < e; ++i) {
 			Node* in = v->getInput(i);
-			if(!in)
-				return -1;
+			if(!in) return -1;
 			I32 c = speculationCost(in, phi, depth - 1);
-			if(c < 0)
-				return -1;
+			if(c < 0) return -1;
 			total += c;
 		}
 		return total;
@@ -169,8 +147,7 @@ namespace rat {
 	// try to rewrite one empty-armed diamond as selects
 	B32 SimplifyCFGPass::regionToSelect(Function& fn, RegionNode* r) {
 		IfNode* iff = diamondIf(r);
-		if(!iff)
-			return false;
+		if(!iff) return false;
 		ProjNode* a = cast<ProjNode>(r->getPredecessor(0));
 		ProjNode* b = cast<ProjNode>(r->getPredecessor(1));
 		// nothing may be anchored to the projections
@@ -184,26 +161,21 @@ namespace rat {
 		List<PhiNode*> phis = usersOfType<PhiNode>(r);
 		I32 cost = 0;
 		for(PhiNode* phi : phis) {
-			if(phi->getValueCount() != 2)
-				return false;
+			if(phi->getValueCount() != 2) return false;
 			Node* tv = phi->getValue(thenSlot);
 			Node* fv = phi->getValue(1 - thenSlot);
-			if(tv == fv)
-				continue; // degenerate
+			if(tv == fv) continue; // degenerate
 			// an arm the predicate reads is computed before the branch anyway
 			I32 c0 = listsAsInput(pred, tv) ? 0 : speculationCost(tv, phi, kSpeculationDepth);
 			I32 c1 = listsAsInput(pred, fv) ? 0 : speculationCost(fv, phi, kSpeculationDepth);
 			Type* t = phi->getType();
 			B32 minMax = floatMinMax(t, pred, tv, fv) && packableUses(phi, r);
 			B32 typed = t->isInt() || t->isPtr() || minMax;
-			if(!typed || c0 < 0 || c1 < 0)
-				return false;
-			if(coneMayTrap(tv, pred) || coneMayTrap(fv, pred))
-				return false;
+			if(!typed || c0 < 0 || c1 < 0) return false;
+			if(coneMayTrap(tv, pred) || coneMayTrap(fv, pred)) return false;
 			cost += c0 + c1;
 		}
-		if(phis.empty() || cost > kSpeculationBudget)
-			return false;
+		if(phis.empty() || cost > kSpeculationBudget) return false;
 
 		for(PhiNode* phi : phis) {
 			Node* merged = phi->getValue(0);
@@ -220,8 +192,7 @@ namespace rat {
 			dbg->mergeArm(b, iff->getControl());
 		}
 		for(PhiNode* phi : phis)
-			if(!phi->hasUsers())
-				fn.removeNode(phi);
+			if(!phi->hasUsers()) fn.removeNode(phi);
 		fn.removeNode(r);
 		fn.removeNode(a);
 		fn.removeNode(b);
@@ -255,8 +226,7 @@ namespace rat {
 				}
 			}
 		for(Node* n : fn) {
-			if(n == fn.getStart() || n == fn.getStop())
-				continue;
+			if(n == fn.getStart() || n == fn.getStop()) continue;
 			B32 dead = false;
 			if(isControlNode(n))
 				dead = !reached(n);
@@ -273,8 +243,7 @@ namespace rat {
 	U32 SimplifyCFGPass::dropDeadPreds() {
 		U32 changed = 0;
 		for(RegionNode* r : regions) {
-			if(!reached(r))
-				continue;
+			if(!reached(r)) continue;
 			for(U32 i = r->getPredecessorCount(); i-- > 0;)
 				if(!reached(r->getPredecessor(i))) {
 					removePred(r, i);
@@ -292,8 +261,7 @@ namespace rat {
 			ProjNode* elseP = iff->projection(IfNode::elseProjIndex());
 			B32 thenLive = thenP && thenP->hasUsers();
 			B32 elseLive = elseP && elseP->hasUsers();
-			if(thenLive == elseLive)
-				continue;
+			if(thenLive == elseLive) continue;
 			foldIf(fn, iff, thenLive);
 			++changed;
 		}
@@ -303,10 +271,8 @@ namespace rat {
 	U32 SimplifyCFGPass::collapseRegions() {
 		U32 changed = 0;
 		for(RegionNode* r : regions) {
-			if(!reached(r) || r->getPredecessorCount() != 1)
-				continue;
-			for(PhiNode* phi : usersOfType<PhiNode>(r))
-				phi->replaceAllUsesWith(phi->getValue(0));
+			if(!reached(r) || r->getPredecessorCount() != 1) continue;
+			for(PhiNode* phi : usersOfType<PhiNode>(r)) phi->replaceAllUsesWith(phi->getValue(0));
 			r->replaceAllUsesWith(r->getPredecessor(0));
 			++changed;
 		}
@@ -330,12 +296,10 @@ namespace rat {
 			sweep += dropDeadPreds();
 			sweep += foldDegenerateIfs(fn);
 			sweep += collapseRegions();
-			for(RegionNode* r : regions)
-				sweep += regionToSelect(fn, r);
+			for(RegionNode* r : regions) sweep += regionToSelect(fn, r);
 			fn.eliminateDeadNodes(true);
 			changed += sweep;
-			if(!sweep)
-				return changed;
+			if(!sweep) return changed;
 		}
 	}
 } // namespace rat

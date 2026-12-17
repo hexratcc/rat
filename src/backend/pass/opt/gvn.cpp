@@ -10,17 +10,12 @@ namespace rat {
 			k.op = (U32)n->getOpcode();
 			k.type = n->getType()->getUid();
 			k.payload = n->getImm(); // 0 unless Constant, Extract or Shuffle
-			if(GlobalNode* g = dyn_cast<GlobalNode>(n))
-				k.sym = &g->getSymbol();
+			if(GlobalNode* g = dyn_cast<GlobalNode>(n)) k.sym = &g->getSymbol();
 			U32 e = n->getInputCount();
-			if(e > 2)
-				return false;
-			if(e > 0 && n->getInput(0))
-				k.in0 = n->getInput(0)->getId();
-			if(e > 1 && n->getInput(1))
-				k.in1 = n->getInput(1)->getId();
-			if(n->isCommutative() && k.in1 < k.in0)
-				std::swap(k.in0, k.in1);
+			if(e > 2) return false;
+			if(e > 0 && n->getInput(0)) k.in0 = n->getInput(0)->getId();
+			if(e > 1 && n->getInput(1)) k.in1 = n->getInput(1)->getId();
+			if(n->isCommutative() && k.in1 < k.in0) std::swap(k.in0, k.in1);
 			return true;
 		}
 	} // namespace detail
@@ -34,18 +29,15 @@ namespace rat {
 
 	B32 GVNPass::hasKeyedUser(Node* n) const {
 		for(Node* u : n->getUsers())
-			if(keyed[u->getId()])
-				return true;
+			if(keyed[u->getId()]) return true;
 		return false;
 	}
 
 	U32 GVNPass::runOnFunction(Function& fn, const TargetInfo&) {
 		U32 removed = 0;
 		U32 cap = 16;
-		while(cap < fn.size() * 2)
-			cap <<= 1;
-		if(slots.size() < cap)
-			slots.resize(cap);
+		while(cap < fn.size() * 2) cap <<= 1;
+		if(slots.size() < cap) slots.resize(cap);
 		const U32 mask = cap - 1;
 		detail::GVNKeyHash hasher;
 
@@ -53,20 +45,16 @@ namespace rat {
 		while(changed) {
 			U32 before = removed;
 			changed = false;
-			for(U32 i = 0; i < cap; ++i)
-				slots[i].val = nullptr;
+			for(U32 i = 0; i < cap; ++i) slots[i].val = nullptr;
 			keyed.assign(fn.idBound(), 0);
 			U32 filled = 0;
 			for(Node* n : fn) {
-				if(!isPureValue(n) || !n->hasUsers())
-					continue;
+				if(!isPureValue(n) || !n->hasUsers()) continue;
 				detail::GVNKey key;
-				if(!detail::makeKey(n, key))
-					continue;
+				if(!detail::makeKey(n, key)) continue;
 				keyed[n->getId()] = 1;
 				U32 i = (U32)hasher(key) & mask;
-				while(slots[i].val && !(slots[i].key == key))
-					i = (i + 1) & mask;
+				while(slots[i].val && !(slots[i].key == key)) i = (i + 1) & mask;
 				if(!slots[i].val) {
 					slots[i].key = key;
 					slots[i].val = n;
@@ -79,16 +67,14 @@ namespace rat {
 					// a duplicate, redirect its uses to the representative
 					changed = changed || hasKeyedUser(n);
 					// the kept node has nsw only when both have it
-					if(!n->hasFlag(NodeFlag::Nsw))
-						slots[i].val->setFlag(NodeFlag::Nsw, false);
+					if(!n->hasFlag(NodeFlag::Nsw)) slots[i].val->setFlag(NodeFlag::Nsw, false);
 					n->replaceAllUsesWith(slots[i].val);
 					++removed;
 				}
 			}
 		}
 
-		if(removed)
-			fn.eliminateDeadNodes();
+		if(removed) fn.eliminateDeadNodes();
 		return removed;
 	}
 } // namespace rat

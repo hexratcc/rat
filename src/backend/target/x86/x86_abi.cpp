@@ -2,12 +2,10 @@
 
 namespace rat {
 	X86ArgAssigner::Loc X86ArgAssigner::next(Kind k) {
-		if(k == Kind::X87)
-			return nextMem(16, 16);
+		if(k == Kind::X87) return nextMem(16, 16);
 		U32& used = k == Kind::Sse ? sseUsed : gpUsed;
 		U32 cap = k == Kind::Sse ? conv.sseArgCount : conv.gpArgCount;
-		if(used < cap)
-			return {(I32)used++, 0};
+		if(used < cap) return {(I32)used++, 0};
 		return nextMem(8, 8);
 	}
 

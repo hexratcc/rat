@@ -17,8 +17,7 @@ namespace rat {
 		for(U32 i = 0; i < funcs.size(); ++i)
 			for(Node* n : *funcs[i])
 				if(CallNode* c = dyn_cast<CallNode>(n))
-					if(Function* callee = lookup(c->getCallee()))
-						callees[i].push_back(slot[callee]);
+					if(Function* callee = lookup(c->getCallee())) callees[i].push_back(slot[callee]);
 		findComponents();
 	}
 
@@ -29,16 +28,14 @@ namespace rat {
 
 	void CallGraph::popComponent(U32 v) {
 		U32 first = (U32)stack.size() - 1;
-		while(stack[first] != v)
-			--first;
+		while(stack[first] != v) --first;
 		B32 selfCall = std::count(callees[v].begin(), callees[v].end(), v) != 0;
 		B32 loops = stack.size() - first > 1 || selfCall;
 		for(U32 i = first; i < stack.size(); ++i) {
 			Function* fn = funcs[stack[i]];
 			onStack[stack[i]] = 0;
 			order.push_back(fn);
-			if(loops)
-				cyclic.insert(fn);
+			if(loops) cyclic.insert(fn);
 		}
 		stack.resize(first);
 	}
@@ -52,8 +49,7 @@ namespace rat {
 		order.clear();
 		List<Pair<U32, U32>> dfs; // (function, next callee slot)
 		for(U32 r = 0; r < n; ++r) {
-			if(index[r] != ~0u)
-				continue;
+			if(index[r] != ~0u) continue;
 			dfs.push_back({r, 0});
 			while(!dfs.empty()) {
 				auto [v, e] = dfs.back();
@@ -73,10 +69,8 @@ namespace rat {
 					continue;
 				}
 				dfs.pop_back();
-				if(low[v] == index[v])
-					popComponent(v);
-				if(!dfs.empty())
-					low[dfs.back().first] = std::min(low[dfs.back().first], low[v]);
+				if(low[v] == index[v]) popComponent(v);
+				if(!dfs.empty()) low[dfs.back().first] = std::min(low[dfs.back().first], low[v]);
 			}
 		}
 	}

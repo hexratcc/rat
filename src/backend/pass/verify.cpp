@@ -28,14 +28,12 @@ namespace rat {
 
 	void VerifyPass::FunctionVerifier::err(const Node* n, const String& msg) {
 		os << fn.getName() << ": ";
-		if(n)
-			os << vref(n) << ": ";
+		if(n) os << vref(n) << ": ";
 		os << msg << "\n";
 	}
 
 	B32 VerifyPass::FunctionVerifier::require(B32 ok, const Node* n, const C8* msg) {
-		if(!ok)
-			err(n, msg);
+		if(!ok) err(n, msg);
 		return ok;
 	}
 
@@ -46,8 +44,7 @@ namespace rat {
 		const OpcodeInfo& info = getOpcodeInfo(n->getOpcode());
 		U32 count = n->getInputCount();
 		B32 variadic = info.maxInputs < 0;
-		if(count >= (U32)info.minInputs && (variadic || count <= (U32)info.maxInputs))
-			return true;
+		if(count >= (U32)info.minInputs && (variadic || count <= (U32)info.maxInputs)) return true;
 		String range = std::to_string(info.minInputs);
 		if(variadic)
 			range += "+";
@@ -72,51 +69,36 @@ namespace rat {
 				err(n, "broken reverse edge: input " + vref(in) + " slot " + std::to_string(i));
 		}
 		for(Node* u : n->getUsers()) {
-			if(!require(u != nullptr, n, "has a null user"))
-				continue;
+			if(!require(u != nullptr, n, "has a null user")) continue;
 			if(!listsAsInput(u, n))
 				err(n, "broken forward edge: user " + vref(u) + " does not use " + vref(n));
 		}
 	}
 
 	void VerifyPass::FunctionVerifier::checkNode(Node* n) {
-		if(!checkArity(n))
-			return;
+		if(!checkArity(n)) return;
 
 		for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
-			if(!n->getInput(i))
-				return;
+			if(!n->getInput(i)) return;
 
 		const Type* t = n->getType();
 		switch(n->getOpcode()) {
-		case Opcode::Start:
-			return checkStart(n);
-		case Opcode::Return:
-			return checkReturn(n);
-		case Opcode::Region:
-			return checkRegion(n);
-		case Opcode::If:
-			return checkIf(n);
-		case Opcode::Switch:
-			return checkSwitch(n);
-		case Opcode::Proj:
-			return checkProj(n);
-		case Opcode::Phi:
-			return checkPhi(n);
+		case Opcode::Start: return checkStart(n);
+		case Opcode::Return: return checkReturn(n);
+		case Opcode::Region: return checkRegion(n);
+		case Opcode::If: return checkIf(n);
+		case Opcode::Switch: return checkSwitch(n);
+		case Opcode::Proj: return checkProj(n);
+		case Opcode::Phi: return checkPhi(n);
 		case Opcode::Splat:
 		case Opcode::Extract:
 		case Opcode::Pack:
-		case Opcode::Shuffle:
-			return checkLaneOp(n);
-		case Opcode::Select:
-			return checkSelect(n);
+		case Opcode::Shuffle: return checkLaneOp(n);
+		case Opcode::Select: return checkSelect(n);
 		case Opcode::Load:
-		case Opcode::Store:
-			return checkMemoryOp(n);
-		case Opcode::Call:
-			return checkCall(n);
-		case Opcode::Asm:
-			return checkAsm(n);
+		case Opcode::Store: return checkMemoryOp(n);
+		case Opcode::Call: return checkCall(n);
+		case Opcode::Asm: return checkAsm(n);
 		case Opcode::Stop:
 			require(n == fn.getStop(), n, "duplicate Stop node");
 			require(t->isControl(), n, "Stop type must be control");
@@ -134,20 +116,14 @@ namespace rat {
 			require(cast<AllocNode>(n)->getAllocType() != nullptr, n, "Alloc has no allocated type");
 			break;
 		case Opcode::StackAlloc:
-		case Opcode::StackSave:
-			require(t->isPtr(), n, "stack op type must be a pointer");
-			break;
-		case Opcode::StackRestore:
-			require(t->isMemory(), n, "StackRestore type must be memory");
-			break;
-		default:
-			return checkArithmetic(n);
+		case Opcode::StackSave: require(t->isPtr(), n, "stack op type must be a pointer"); break;
+		case Opcode::StackRestore: require(t->isMemory(), n, "StackRestore type must be memory"); break;
+		default: return checkArithmetic(n);
 		}
 	}
 
 	void VerifyPass::FunctionVerifier::checkCtrlMem(const Node* n, const C8* what) {
-		if(!isCtrl(n->getInput(0)))
-			err(n, String(what) + " input 0 (control) is not control-typed");
+		if(!isCtrl(n->getInput(0))) err(n, String(what) + " input 0 (control) is not control-typed");
 		if(!n->getInput(1)->getType()->isMemory())
 			err(n, String(what) + " input 1 (memory) is not memory-typed");
 	}
@@ -162,18 +138,15 @@ namespace rat {
 			err(n, String(op) + " tuple arity does not match " + by);
 			return false;
 		}
-		if(!t->getTupleElement(0)->isControl())
-			err(n, String(op) + " tuple element 0 must be control");
-		if(!t->getTupleElement(1)->isMemory())
-			err(n, String(op) + " tuple element 1 must be memory");
+		if(!t->getTupleElement(0)->isControl()) err(n, String(op) + " tuple element 0 must be control");
+		if(!t->getTupleElement(1)->isMemory()) err(n, String(op) + " tuple element 1 must be memory");
 		return true;
 	}
 
 	void VerifyPass::FunctionVerifier::checkStart(const Node* n) {
 		require(n == fn.getStart(), n, "duplicate Start node");
 		U32 np = fn.getParamCount();
-		if(!checkTuple(n, "Start", 2 + np, "(control, memory, params)"))
-			return;
+		if(!checkTuple(n, "Start", 2 + np, "(control, memory, params)")) return;
 		for(U32 i = 0; i < np; ++i)
 			if(n->getType()->getTupleElement(2 + i) != fn.getParamType(i))
 				err(n, "Start tuple param " + std::to_string(i) + " does not match the function signature");
@@ -252,8 +225,7 @@ namespace rat {
 		const PhiNode* phi = cast<PhiNode>(n);
 		const Type* t = n->getType();
 		const RegionNode* r = dyn_cast<RegionNode>(phi->getInput(0));
-		if(!require(r != nullptr, n, "Phi input 0 must be a Region"))
-			return;
+		if(!require(r != nullptr, n, "Phi input 0 must be a Region")) return;
 		if(phi->getValueCount() != r->getPredecessorCount()) {
 			String preds = vref(r) + " has " + std::to_string(r->getPredecessorCount()) + " predecessors";
 			err(n, "Phi has " + std::to_string(phi->getValueCount()) + " values but its region " + preds);
@@ -275,15 +247,13 @@ namespace rat {
 				err(n, "Splat scalar type does not match the vector element");
 			break;
 		case Opcode::Extract:
-			if(!require(in->isVec(), n, "Extract operand must be a vector"))
-				break;
+			if(!require(in->isVec(), n, "Extract operand must be a vector")) break;
 			require(t == in->getVecElement(), n, "Extract type does not match the vector element");
 			if(cast<ExtractNode>(n)->getLane() >= in->getVecLanes())
 				err(n, "Extract lane is out of range");
 			break;
 		case Opcode::Pack:
-			if(!require(t->isVec(), n, "Pack type must be a vector"))
-				break;
+			if(!require(t->isVec(), n, "Pack type must be a vector")) break;
 			if(n->getInputCount() != t->getVecLanes())
 				err(n, "Pack operand count does not match the lane count");
 			for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
@@ -334,8 +304,7 @@ namespace rat {
 		B32 load = n->getOpcode() == Opcode::Load;
 		const C8* what = load ? "Load" : "Store";
 		checkCtrlMem(n, what);
-		if(!n->getInput(2)->getType()->isPtr())
-			err(n, String(what) + " address is not a pointer");
+		if(!n->getInput(2)->getType()->isPtr()) err(n, String(what) + " address is not a pointer");
 		if(load) {
 			require(n->getType()->isData(), n, "Load result type must be a data type");
 			return;
@@ -348,8 +317,7 @@ namespace rat {
 		const CallNode* c = cast<CallNode>(n);
 		checkCtrlMem(n, "Call");
 		U32 want = c->returnsValue() ? 3 : 2;
-		if(!checkTuple(n, "Call", want, "returnsValue"))
-			return;
+		if(!checkTuple(n, "Call", want, "returnsValue")) return;
 		if(c->returnsValue() && !n->getType()->getTupleElement(2)->isData())
 			err(n, "Call return slot must be a data type");
 	}
@@ -416,8 +384,7 @@ namespace rat {
 		if(!et->isInt())
 			return op == Opcode::FAdd || op == Opcode::FSub || op == Opcode::FMul || op == Opcode::FDiv;
 		// Mul and AShr lower at 8, 16 and 32-bit lanes, see emitByteMul and emitByteShift
-		if(op == Opcode::Mul || op == Opcode::AShr)
-			return et->getIntWidth() <= 32;
+		if(op == Opcode::Mul || op == Opcode::AShr) return et->getIntWidth() <= 32;
 		B32 bitwise = op == Opcode::And || op == Opcode::Or || op == Opcode::Xor;
 		B32 shift = op == Opcode::Shl || op == Opcode::LShr;
 		return bitwise || shift || op == Opcode::Add || op == Opcode::Sub;
@@ -443,8 +410,7 @@ namespace rat {
 		const Type* src = c->getOperand()->getType();
 		if(t->isVec() || src->isVec()) {
 			B32 sameLanes = t->isVec() && src->isVec() && t->getVecLanes() == src->getVecLanes();
-			if(!require(sameLanes, n, "vector conversion changes the lane count"))
-				return;
+			if(!require(sameLanes, n, "vector conversion changes the lane count")) return;
 			t = t->getVecElement(); // the rules below hold per lane
 			src = src->getVecElement();
 		}
@@ -457,8 +423,7 @@ namespace rat {
 				break;
 			}
 			U32 sw = src->getIntWidth(), dw = t->getIntWidth();
-			if(op == Opcode::Trunc && dw > sw)
-				err(n, "trunc widens its operand");
+			if(op == Opcode::Trunc && dw > sw) err(n, "trunc widens its operand");
 			if((op == Opcode::SExt || op == Opcode::ZExt) && dw < sw)
 				err(n, "extension narrows its operand");
 			break;
@@ -480,21 +445,17 @@ namespace rat {
 				break;
 			}
 			U32 sw = src->getFloatWidth(), dw = t->getFloatWidth();
-			if(op == Opcode::FPTrunc && dw > sw)
-				err(n, "fptrunc widens its operand");
-			if(op == Opcode::FPExt && dw < sw)
-				err(n, "fpext narrows its operand");
+			if(op == Opcode::FPTrunc && dw > sw) err(n, "fptrunc widens its operand");
+			if(op == Opcode::FPExt && dw < sw) err(n, "fpext narrows its operand");
 			break;
 		}
-		default:
-			break;
+		default: break;
 		}
 	}
 
 	void VerifyPass::FunctionVerifier::checkStopReturns() {
 		Node* stop = fn.getStop();
-		if(!stop)
-			return;
+		if(!stop) return;
 		for(U32 i = 0, e = stop->getInputCount(); i < e; ++i) {
 			Node* in = stop->getInput(i);
 			if(in && in->getOpcode() != Opcode::Return)
@@ -507,8 +468,7 @@ namespace rat {
 	: os(&os) {}
 
 	B32 VerifyPass::run(Module& module, const TargetInfo&) {
-		for(const Function* fn : module)
-			FunctionVerifier{*fn, *os, {}}.run();
+		for(const Function* fn : module) FunctionVerifier{*fn, *os, {}}.run();
 		return false;
 	}
 } // namespace rat

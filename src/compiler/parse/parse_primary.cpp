@@ -8,13 +8,10 @@ namespace rat::cc {
 	// ( type-spec , name [ . name | '[' const-expr ']' ]... )
 	// folded to an integer
 	Expr* Parser::parseBuiltinOffsetof(const Token& kw) {
-		if(!expect(TokKind::LParen))
-			return nullptr;
+		if(!expect(TokKind::LParen)) return nullptr;
 		CType ty;
-		if(!parseTypeSpec(ty))
-			return fail(peek(), "expected a type in __builtin_offsetof");
-		if(!expect(TokKind::Comma))
-			return nullptr;
+		if(!parseTypeSpec(ty)) return fail(peek(), "expected a type in __builtin_offsetof");
+		if(!expect(TokKind::Comma)) return nullptr;
 		I64 off = 0;
 		CType cur = ty;
 		for(B32 first = true;; first = false) {
@@ -22,11 +19,9 @@ namespace rat::cc {
 				if(!check(TokKind::Identifier))
 					return fail(peek(), "expected a member name in __builtin_offsetof");
 				Token m = advance();
-				if(!isStruct(cur))
-					return fail(m, "__builtin_offsetof of a member of a non-struct type");
+				if(!isStruct(cur)) return fail(m, "__builtin_offsetof of a member of a non-struct type");
 				const Field* f = cur.strukt->find(lex.text(m));
-				if(!f)
-					return fail(m, "no such member in __builtin_offsetof");
+				if(!f) return fail(m, "no such member in __builtin_offsetof");
 				off += f->offset;
 				cur = f->type;
 			} else if(accept(TokKind::LBracket)) {
@@ -34,17 +29,14 @@ namespace rat::cc {
 				I64 v = 0;
 				if(!ix || !evalIntConst(ix, v))
 					return fail(peek(), "array index in __builtin_offsetof must be constant");
-				if(!expect(TokKind::RBracket))
-					return nullptr;
-				if(isArrayType(cur))
-					cur = arrayElem(cur);
+				if(!expect(TokKind::RBracket)) return nullptr;
+				if(isArrayType(cur)) cur = arrayElem(cur);
 				off += v * (I64)typeSizeBytes(cur);
 			} else {
 				break;
 			}
 		}
-		if(!expect(TokKind::RParen))
-			return nullptr;
+		if(!expect(TokKind::RParen)) return nullptr;
 		CType size = sizeType(lay);
 		return makeInt(kw, off, size.bits, size.mods);
 	}
@@ -53,10 +45,8 @@ namespace rat::cc {
 	B32 Parser::parseTypeName(CType& out) {
 		CType ty;
 		DeclResult r;
-		if(!parseTypeSpec(ty) || !parseDeclarator(ty, r))
-			return false;
-		if(r.name)
-			return fail(peek(), "unexpected name in a type name");
+		if(!parseTypeSpec(ty) || !parseDeclarator(ty, r)) return false;
+		if(r.name) return fail(peek(), "unexpected name in a type name");
 		out = r.type;
 		return true;
 	}
@@ -66,13 +56,10 @@ namespace rat::cc {
 	B32 Parser::parseGenericAssoc(CType control, Expr*& selected, Expr*& fallback) {
 		B32 isDefault = accept(TokKind::KwDefault);
 		CType type;
-		if(!isDefault && !parseTypeName(type))
-			return false;
-		if(!expect(TokKind::Colon))
-			return false;
+		if(!isDefault && !parseTypeName(type)) return false;
+		if(!expect(TokKind::Colon)) return false;
 		Expr* result = parseAssignment();
-		if(!result)
-			return false;
+		if(!result) return false;
 		if(isDefault)
 			fallback = result;
 		else if(!selected && typesCompatible(control, type))
@@ -84,31 +71,24 @@ namespace rat::cc {
 	// resolved here, the selected expression stands for the whole
 	Expr* Parser::parseGeneric() {
 		Token kw = advance(); // _Generic
-		if(!expect(TokKind::LParen))
-			return nullptr;
+		if(!expect(TokKind::LParen)) return nullptr;
 		Expr* control = parseAssignment();
-		if(!control)
-			return nullptr;
+		if(!control) return nullptr;
 		CType controlType = rvalueType(control->type);
 		Expr* selected = nullptr;
 		Expr* fallback = nullptr;
 		while(accept(TokKind::Comma))
-			if(!parseGenericAssoc(controlType, selected, fallback))
-				return nullptr;
-		if(!expect(TokKind::RParen))
-			return nullptr;
-		if(!selected)
-			selected = fallback;
-		if(!selected)
-			return fail(kw, "no _Generic association matches the controlling type");
+			if(!parseGenericAssoc(controlType, selected, fallback)) return nullptr;
+		if(!expect(TokKind::RParen)) return nullptr;
+		if(!selected) selected = fallback;
+		if(!selected) return fail(kw, "no _Generic association matches the controlling type");
 		return selected;
 	}
 
 	// string-literal...
 	Expr* Parser::parsePrimaryString() {
 		List<Token> parts;
-		while(check(TokKind::StringLiteral))
-			parts.push_back(advance());
+		while(check(TokKind::StringLiteral)) parts.push_back(advance());
 		U32 unitBytes = 1;
 		for(const Token& t : parts) {
 			const String& h = lex.text(t);
@@ -121,8 +101,7 @@ namespace rat::cc {
 		}
 		String bytes;
 		for(const Token& t : parts) {
-			if(!parseStringLiteral(t, unitBytes, bytes))
-				return nullptr;
+			if(!parseStringLiteral(t, unitBytes, bytes)) return nullptr;
 		}
 		Expr* e = makeExpr(ExprKind::StrLit, parts[0].offset);
 		e->str = {arena.make<String>(std::move(bytes)), unitBytes != 1, unitBytes};
@@ -174,31 +153,26 @@ namespace rat::cc {
 			e->str = {arena.make<String>(curFuncName), false, 1};
 			return typed(e);
 		}
-		if(name == "__builtin_offsetof")
-			return parseBuiltinOffsetof(tok);
+		if(name == "__builtin_offsetof") return parseBuiltinOffsetof(tok);
 		const Ident* id = idents.get(name);
 		if(id && id->kind == Ident::Kind::EnumConst && id->value > INT32_MAX)
 			return makeInt(tok, id->value, 32, CType::Unsigned); // as gcc
-		if(id && id->kind == Ident::Kind::EnumConst)
-			return makeInt(tok, id->value, 32);
+		if(id && id->kind == Ident::Kind::EnumConst) return makeInt(tok, id->value, 32);
 		B32 declared = id && id->kind == Ident::Kind::Object;
 		if(!declared && !check(TokKind::LParen))
 			return fail(tok, "use of undeclared identifier '" + name + "'");
 		Expr* e = makeExpr(ExprKind::Ident, tok.offset);
 		e->ident.name = arena.make<String>(name);
-		if(declared)
-			e->type = id->type;
+		if(declared) e->type = id->type;
 		return e;
 	}
 
 	// ( expr ) | ( compound )
 	Expr* Parser::parsePrimaryParen() {
-		if(peek2().kind != TokKind::LBrace)
-			return parseParenCond();
+		if(peek2().kind != TokKind::LBrace) return parseParenCond();
 		Token open = advance(); // ( of a GNU statement expression
 		Stmt* body = parseCompound();
-		if(!body || !expect(TokKind::RParen))
-			return nullptr;
+		if(!body || !expect(TokKind::RParen)) return nullptr;
 		Expr* e = makeExpr(ExprKind::StmtExpr, open.offset);
 		e->stmtExpr.body = body;
 		return typed(e);
@@ -209,15 +183,12 @@ namespace rat::cc {
 	Expr* Parser::parsePrimary() {
 		const Token& tok = peek();
 		switch(tok.kind) {
-		case TokKind::KwGeneric:
-			return parseGeneric();
-		case TokKind::StringLiteral:
-			return parsePrimaryString();
+		case TokKind::KwGeneric: return parseGeneric();
+		case TokKind::StringLiteral: return parsePrimaryString();
 		case TokKind::CharConstant: {
 			Token lit = advance();
 			I64 value;
-			if(!parseCharLiteral(lit, value))
-				return nullptr;
+			if(!parseCharLiteral(lit, value)) return nullptr;
 			return makeInt(lit, value, 32);
 		}
 		case TokKind::IntConstant: {
@@ -225,18 +196,13 @@ namespace rat::cc {
 			I64 value;
 			U32 bits;
 			U8 mods;
-			if(!parseIntLiteral(lit, value, bits, mods))
-				return nullptr;
+			if(!parseIntLiteral(lit, value, bits, mods)) return nullptr;
 			return makeInt(lit, value, bits, mods);
 		}
-		case TokKind::FloatConstant:
-			return parsePrimaryFloat();
-		case TokKind::Identifier:
-			return parsePrimaryName();
-		case TokKind::LParen:
-			return parsePrimaryParen();
-		default:
-			return fail(tok, String("expected expression, found '") + tokKindName(tok.kind) + "'");
+		case TokKind::FloatConstant: return parsePrimaryFloat();
+		case TokKind::Identifier: return parsePrimaryName();
+		case TokKind::LParen: return parsePrimaryParen();
+		default: return fail(tok, String("expected expression, found '") + tokKindName(tok.kind) + "'");
 		}
 	}
 
@@ -244,13 +210,10 @@ namespace rat::cc {
 	Expr* Parser::parseVaArg() {
 		Token lp = advance(); // (
 		Expr* ap = parseAssignment();
-		if(!ap || !expect(TokKind::Comma))
-			return nullptr;
+		if(!ap || !expect(TokKind::Comma)) return nullptr;
 		CType ty;
-		if(!parseTypeName(ty))
-			return fail(peek(), "expected a type in __builtin_va_arg");
-		if(!expect(TokKind::RParen))
-			return nullptr;
+		if(!parseTypeName(ty)) return fail(peek(), "expected a type in __builtin_va_arg");
+		if(!expect(TokKind::RParen)) return nullptr;
 		Expr* va = makeExpr(ExprKind::VaArg, lp.offset);
 		va->vaArg = {ap, ty};
 		return typed(va);
@@ -267,15 +230,12 @@ namespace rat::cc {
 		if(!check(TokKind::RParen)) {
 			for(;;) {
 				Expr* arg = parseAssignment();
-				if(!arg)
-					return nullptr;
+				if(!arg) return nullptr;
 				callE->args.push_back(arg);
-				if(!accept(TokKind::Comma))
-					break;
+				if(!accept(TokKind::Comma)) break;
 			}
 		}
-		if(!expect(TokKind::RParen))
-			return nullptr;
+		if(!expect(TokKind::RParen)) return nullptr;
 		return typed(callE);
 	}
 
@@ -292,8 +252,7 @@ namespace rat::cc {
 			} else if(k == TokKind::LBracket) {
 				Token lb = advance();
 				Expr* idx = parseExpression();
-				if(!idx || !expect(TokKind::RBracket))
-					return nullptr;
+				if(!idx || !expect(TokKind::RBracket)) return nullptr;
 				Expr* sum = makeBinary(lb.offset, ExprOp::Add, e, idx);
 				e = makeUnary(lb.offset, ExprOp::Deref, sum);
 			} else if(k == TokKind::Dot || k == TokKind::Arrow) {
@@ -312,8 +271,7 @@ namespace rat::cc {
 			} else {
 				break;
 			}
-			if(!e)
-				return nullptr;
+			if(!e) return nullptr;
 		}
 		return e;
 	}

@@ -183,8 +183,7 @@ namespace rat {
 		void Die::srcLoc(U32 fileAttr, SrcLoc loc) {
 			udata(fileAttr, loc.file);
 			udata(fileAttr + 1, loc.line);
-			if(loc.col)
-				udata(fileAttr - 1, loc.col);
+			if(loc.col) udata(fileAttr - 1, loc.col);
 		}
 
 		void describeVar(Die& d, const DebugVar& v) {
@@ -197,10 +196,8 @@ namespace rat {
 			d.string(DW_AT_name, name);
 			d.srcLoc(DW_AT_decl_file, f.decl);
 			d.attr(DW_AT_prototyped, DW_FORM_flag_present);
-			if(f.ret)
-				d.type(DW_AT_type, f.ret);
-			if(external)
-				d.attr(DW_AT_external, DW_FORM_flag_present);
+			if(f.ret) d.type(DW_AT_type, f.ret);
+			if(external) d.attr(DW_AT_external, DW_FORM_flag_present);
 		}
 
 		List<U8> locExpr(const VarLoc& loc, B32 indirect) {
@@ -208,13 +205,11 @@ namespace rat {
 			if(loc.kind == VarLoc::Kind::Const) { // a constant address names memory
 				out.push_back(DW_OP_consts);
 				le::sleb(out, loc.value);
-				if(!indirect)
-					out.push_back(DW_OP_stack_value);
+				if(!indirect) out.push_back(DW_OP_stack_value);
 			} else if(loc.kind == VarLoc::Kind::Frame) {
 				out.push_back(DW_OP_fbreg);
 				le::sleb(out, loc.value);
-				if(indirect)
-					out.push_back(DW_OP_deref);
+				if(indirect) out.push_back(DW_OP_deref);
 			} else if(indirect) { // a register holding the address names the memory it points at
 				out.insert(out.end(), {DW_OP_bregx, (U8)loc.reg, 0});
 			} else {
@@ -247,11 +242,9 @@ namespace rat {
 			U32 at = (U32)info.size();
 			le::uleb(info, it->second);
 			U32 bodyAt = (U32)info.size();
-			for(const auto& [off, target] : d.refs)
-				refs.push_back({bodyAt + off, target});
+			for(const auto& [off, target] : d.refs) refs.push_back({bodyAt + off, target});
 			for(const DebugType* t : d.types)
-				if(dieOff.emplace(t, 0).second)
-					pendingTypes.push_back(t);
+				if(dieOff.emplace(t, 0).second) pendingTypes.push_back(t);
 			for(const AsmReloc& r : d.relocs)
 				obj.addReloc(ObjectFile::DebugInfo, bodyAt + r.offset, r.symbol, r.kind, r.addend);
 			info.insert(info.end(), d.body.begin(), d.body.end());
@@ -268,8 +261,7 @@ namespace rat {
 			}
 			String listSym = obj.sectionSymbol(ObjectFile::DebugRnglists);
 			d.reloc(DW_AT_ranges, DW_FORM_sec_offset, listSym, (I64)rnglists.size());
-			for(const PcRange& p : r)
-				offsetPair(rnglists, textOff, p.start, p.end);
+			for(const PcRange& p : r) offsetPair(rnglists, textOff, p.start, p.end);
 			rnglists.push_back(DW_LE_end_of_list);
 		}
 
@@ -277,8 +269,7 @@ namespace rat {
 			using Kind = DebugType::Kind;
 			Kind k = t->kind;
 			Die d;
-			if(!t->name.empty())
-				d.string(DW_AT_name, t->name);
+			if(!t->name.empty()) d.string(DW_AT_name, t->name);
 			U32 tag = DW_TAG_base_type;
 			if(k <= Kind::ComplexFloat)
 				d.udata(DW_AT_encoding, kBaseEncoding[(U32)k]);
@@ -288,19 +279,15 @@ namespace rat {
 				d.attr(DW_AT_declaration, DW_FORM_flag_present);
 			else if(k <= Kind::Union || k == Kind::Enum)
 				d.udata(DW_AT_byte_size, t->size);
-			if(k == Kind::Function)
-				d.attr(DW_AT_prototyped, DW_FORM_flag_present);
-			if(k == Kind::Typedef || k == Kind::Enum)
-				d.srcLoc(DW_AT_decl_file, t->decl);
-			if(t->elem)
-				d.type(DW_AT_type, t->elem);
+			if(k == Kind::Function) d.attr(DW_AT_prototyped, DW_FORM_flag_present);
+			if(k == Kind::Typedef || k == Kind::Enum) d.srcLoc(DW_AT_decl_file, t->decl);
+			if(t->elem) d.type(DW_AT_type, t->elem);
 			B32 hasChildLists = !t->members.empty() || !t->params.empty() || !t->enumerators.empty();
 			B32 children = hasChildLists || k == Kind::Array || t->variadic;
 			dieOff[t] = emit(tag, children, d);
 			for(const DebugType::Member& m : t->members) {
 				Die member;
-				if(!m.name.empty())
-					member.string(DW_AT_name, m.name);
+				if(!m.name.empty()) member.string(DW_AT_name, m.name);
 				member.type(DW_AT_type, m.type);
 				if(m.bitSize) {
 					member.udata(DW_AT_data_bit_offset, (U64)m.offset * 8 + m.bitOffset);
@@ -312,8 +299,7 @@ namespace rat {
 			}
 			if(k == Kind::Array) {
 				Die range;
-				if(t->count)
-					range.udata(DW_AT_count, t->count);
+				if(t->count) range.udata(DW_AT_count, t->count);
 				emit(DW_TAG_subrange_type, false, range);
 			}
 			for(const DebugType* p : t->params) {
@@ -333,10 +319,8 @@ namespace rat {
 
 		// ends the children of a function or type
 		void DieWriter::endChildren(B32 variadic, B32 children) {
-			if(variadic)
-				emit(DW_TAG_unspecified_parameters, false, {});
-			if(children)
-				info.push_back(0);
+			if(variadic) emit(DW_TAG_unspecified_parameters, false, {});
+			if(children) info.push_back(0);
 		}
 
 		// a static whose storage was never emitted gets no die
@@ -346,12 +330,10 @@ namespace rat {
 
 		void DieWriter::globalDie(const DebugVar& v) {
 			const Global* g = mod.getGlobal(v.symbol);
-			if(!g)
-				return;
+			if(!g) return;
 			Die d;
 			describeVar(d, v);
-			if(!g->isInternal())
-				d.attr(DW_AT_external, DW_FORM_flag_present);
+			if(!g->isInternal()) d.attr(DW_AT_external, DW_FORM_flag_present);
 			d.reloc(DW_AT_location, DW_FORM_exprloc, v.symbol, 0);
 			emit(DW_TAG_variable, false, d);
 		}
@@ -361,8 +343,7 @@ namespace rat {
 		void DieWriter::instDie(const ScopeTree& tree, U32 inst) {
 			const DebugVarInst& vi = tree.body.vars[inst];
 			const DebugVar& v = *vi.var;
-			if(!hasStorage(v))
-				return;
+			if(!hasStorage(v)) return;
 			Die d;
 			if(tree.inlinedIn[vi.scope])
 				d.ref(DW_AT_abstract_origin, &v);
@@ -392,11 +373,9 @@ namespace rat {
 		void DieWriter::scopeDie(const ScopeTree& tree, U32 scope) {
 			const DebugScope& s = tree.body.scopes[scope];
 			Die d;
-			if(s.inlined)
-				d.ref(DW_AT_abstract_origin, s.inlined);
+			if(s.inlined) d.ref(DW_AT_abstract_origin, s.inlined);
 			pcRanges(d, tree.func.scopes[scope], tree.func.textOff);
-			if(s.inlined)
-				d.srcLoc(DW_AT_call_file, tree.body.locs[s.callLoc].src);
+			if(s.inlined) d.srcLoc(DW_AT_call_file, tree.body.locs[s.callLoc].src);
 			B32 children = hasDies(tree, scope);
 			emit(s.inlined ? DW_TAG_inlined_subroutine : DW_TAG_lexical_block, children, d);
 			scopeChildren(tree, scope);
@@ -406,13 +385,11 @@ namespace rat {
 		// lexical blocks without code hand their vars and children to the parent, an inlined call
 		// without code shows nothing
 		void DieWriter::scopeChildren(const ScopeTree& tree, U32 scope) {
-			for(U32 inst : tree.vars[scope])
-				instDie(tree, inst);
+			for(U32 inst : tree.vars[scope]) instDie(tree, inst);
 			for(U32 kid : tree.kids[scope]) {
 				B32 hasCode = !tree.func.scopes[kid].empty();
 				if(tree.body.scopes[kid].inlined) {
-					if(hasCode)
-						scopeDie(tree, kid);
+					if(hasCode) scopeDie(tree, kid);
 				} else if(hasCode && hasDies(tree, kid)) {
 					scopeDie(tree, kid);
 				} else {
@@ -424,8 +401,7 @@ namespace rat {
 		// whether scopeChildren emits anything
 		B32 DieWriter::hasDies(const ScopeTree& tree, U32 scope) {
 			for(U32 inst : tree.vars[scope])
-				if(hasStorage(*tree.body.vars[inst].var))
-					return true;
+				if(hasStorage(*tree.body.vars[inst].var)) return true;
 			for(U32 kid : tree.kids[scope])
 				if(tree.body.scopes[kid].inlined ? !tree.func.scopes[kid].empty() : hasDies(tree, kid))
 					return true;
@@ -441,11 +417,9 @@ namespace rat {
 				tree.kids[sc.parent].push_back(s);
 				tree.inlinedIn[s] = sc.inlined ? s : tree.inlinedIn[sc.parent]; // parents come first
 				// every inlined func gets its abstract die
-				if(sc.inlined && dieOff.emplace(sc.inlined, 0).second)
-					pendingFuncs.push_back(sc.inlined);
+				if(sc.inlined && dieOff.emplace(sc.inlined, 0).second) pendingFuncs.push_back(sc.inlined);
 			}
-			for(U32 i = 0; i < body.vars.size(); ++i)
-				tree.vars[body.vars[i].scope].push_back(i);
+			for(U32 i = 0; i < body.vars.size(); ++i) tree.vars[body.vars[i].scope].push_back(i);
 			return tree;
 		}
 
@@ -495,21 +469,16 @@ namespace rat {
 
 			unitHeader(rnglists);
 			unitHeader(loclists);
-			for(const DebugVar& g : di.globals)
-				globalDie(g);
+			for(const DebugVar& g : di.globals) globalDie(g);
 			for(const EncodedFunc& func : funcs)
-				if(func.fn->getDebug())
-					funcDie(func);
-			for(U32 i = 0; i < pendingFuncs.size(); ++i)
-				abstractDie(pendingFuncs[i]);
+				if(func.fn->getDebug()) funcDie(func);
+			for(U32 i = 0; i < pendingFuncs.size(); ++i) abstractDie(pendingFuncs[i]);
 			// types last, emitting one may queue more
-			for(U32 i = 0; i < pendingTypes.size(); ++i)
-				typeDie(pendingTypes[i]);
+			for(U32 i = 0; i < pendingTypes.size(); ++i) typeDie(pendingTypes[i]);
 			info.push_back(0);
 			abbrev.push_back(0);
 
-			for(const auto& [at, target] : refs)
-				le::patch32(info, at, dieOff[target]);
+			for(const auto& [at, target] : refs) le::patch32(info, at, dieOff[target]);
 			le::patch32(info, 0, (U32)info.size() - 4);
 			le::patch32(rnglists, 0, (U32)rnglists.size() - 4);
 			le::patch32(loclists, 0, (U32)loclists.size() - 4);
@@ -565,8 +534,7 @@ namespace rat {
 			le::patch32(out, headerStart - 4, (U32)out.size() - headerStart);
 			U32 base = obj.sectionSize(ObjectFile::DebugLine);
 			for(const EncodedFunc& func : funcs)
-				if(func.fn->getDebug() && !func.lines.empty())
-					writeLineSequence(out, base, func, obj);
+				if(func.fn->getDebug() && !func.lines.empty()) writeLineSequence(out, base, func, obj);
 			le::patch32(out, 0, (U32)out.size() - 4);
 			obj.append(ObjectFile::DebugLine, out.data(), (U32)out.size());
 		}
@@ -626,11 +594,9 @@ namespace rat {
 	} // namespace detail
 
 	void writeDwarf(const Module& mod, const List<EncodedFunc>& funcs, ObjectFile& obj) {
-		if(!funcs.empty())
-			detail::writeEhFrame(funcs, obj);
+		if(!funcs.empty()) detail::writeEhFrame(funcs, obj);
 		const DebugInfo* di = mod.getDebugInfo();
-		if(!di)
-			return;
+		if(!di) return;
 		detail::DieWriter w(mod, obj);
 		w.unit(funcs);
 		obj.append(ObjectFile::DebugInfo, w.info.data(), (U32)w.info.size());

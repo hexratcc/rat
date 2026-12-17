@@ -9,8 +9,7 @@ namespace rat::cc {
 			Node* ra = fn.convert(Opcode::SExt, rhs.node, irType(pd));
 			Node* diff = fn.sub(la, ra); // byte difference
 			Node* stride = elemStride(fn, lhs.type);
-			if(!stride)
-				return {};
+			if(!stride) return {};
 			return {fn.binary(Opcode::SDiv, diff, stride), pd};
 		}
 		if(op != ExprOp::Add && op != ExprOp::Sub)
@@ -22,12 +21,10 @@ namespace rat::cc {
 		// pointer + integer in either order, or pointer - integer
 		Value p = isPointer(lhs.type) ? lhs : rhs;
 		Value i = isPointer(lhs.type) ? rhs : lhs;
-		if(!isInteger(i.type))
-			return diag.fail("pointer arithmetic requires an integer operand");
+		if(!isInteger(i.type)) return diag.fail("pointer arithmetic requires an integer operand");
 		Node* idx = convert(fn, i.node, i.type, sizeType(lay));
 		Node* stride = elemStride(fn, p.type);
-		if(!stride)
-			return {};
+		if(!stride) return {};
 		Opcode arith = op == ExprOp::Add ? Opcode::Add : Opcode::Sub;
 		return {fn.binary(arith, p.node, fn.mul(idx, stride)), p.type};
 	}
@@ -71,12 +68,9 @@ namespace rat::cc {
 
 	Emitter::Value Emitter::emitIncDec(Function& fn, const Expr* e) {
 		LValue lv;
-		if(!emitLValue(fn, e->unary.operand, lv))
-			return {};
-		if(isArrayType(lv.type))
-			return failArrayAssign(e->unary.operand);
-		if(isTopConst(lv.type))
-			return diag.fail("cannot modify a const-qualified lvalue");
+		if(!emitLValue(fn, e->unary.operand, lv)) return {};
+		if(isArrayType(lv.type)) return failArrayAssign(e->unary.operand);
+		if(isTopConst(lv.type)) return diag.fail("cannot modify a const-qualified lvalue");
 		CType type = lv.type;
 		ExprOp op = e->unary.op;
 		B32 isInc = op == ExprOp::PreInc || op == ExprOp::PostInc;
@@ -89,8 +83,7 @@ namespace rat::cc {
 			Node* newRe = fn.binary(isInc ? Opcode::FAdd : Opcode::FSub, re, one);
 			Value updated = makeComplex(fn, type, newRe, im);
 			storeComplex(fn, lv.addr, type, updated);
-			if(isPre)
-				return {lv.addr, type};
+			if(isPre) return {lv.addr, type};
 			return makeComplex(fn, type, re, im);
 		}
 		Node* old = loadLValue(fn, lv);
@@ -136,8 +129,7 @@ namespace rat::cc {
 			if(!isCompound || base > ExprOp::Div) // complex takes Add..Div only
 				return diag.fail("invalid compound assignment to a complex operand");
 			stored = emitComplexBinary(fn, base, {lv.addr, ct}, rhs);
-			if(!stored.node)
-				return {};
+			if(!stored.node) return {};
 		}
 		storeComplex(fn, lv.addr, ct, stored);
 		return {lv.addr, ct};
@@ -145,22 +137,16 @@ namespace rat::cc {
 
 	Emitter::Value Emitter::emitAssign(Function& fn, const Expr* e) {
 		LValue lv;
-		if(!emitLValue(fn, e->binary.lhs, lv))
-			return {};
-		if(isArrayType(lv.type))
-			return failArrayAssign(e->binary.lhs);
-		if(isTopConst(lv.type))
-			return diag.fail("cannot assign to a const-qualified lvalue");
+		if(!emitLValue(fn, e->binary.lhs, lv)) return {};
+		if(isArrayType(lv.type)) return failArrayAssign(e->binary.lhs);
+		if(isTopConst(lv.type)) return diag.fail("cannot assign to a const-qualified lvalue");
 		CType targetType = lv.type;
 		Value rhs = emitExpr(fn, e->binary.rhs);
-		if(!rhs.node)
-			return {};
+		if(!rhs.node) return {};
 
-		if(isStruct(targetType))
-			return assignStruct(fn, e, lv, rhs);
+		if(isStruct(targetType)) return assignStruct(fn, e, lv, rhs);
 
-		if(isComplexType(targetType))
-			return assignComplex(fn, e, lv, rhs);
+		if(isComplexType(targetType)) return assignComplex(fn, e, lv, rhs);
 
 		ExprOp op = e->binary.op;
 		Node* stored = nullptr;
@@ -168,11 +154,9 @@ namespace rat::cc {
 			stored = convert(fn, rhs.node, rhs.type, targetType);
 		} else {
 			ExprOp base;
-			if(!compoundBaseOp(op, base))
-				return diag.fail("unsupported assignment operator");
+			if(!compoundBaseOp(op, base)) return diag.fail("unsupported assignment operator");
 			Value res = emitArithOp(fn, base, {loadLValue(fn, lv), targetType}, rhs);
-			if(!res.node)
-				return {};
+			if(!res.node) return {};
 			stored = convert(fn, res.node, res.type, targetType);
 		}
 		storeLValue(fn, lv, stored);
@@ -182,8 +166,7 @@ namespace rat::cc {
 	Emitter::Value Emitter::emitLogicalBinary(Function& fn, const Expr* e) {
 		B32 isAnd = e->binary.op == ExprOp::LogAnd;
 		Value lhs = emitExpr(fn, e->binary.lhs);
-		if(!lhs.node)
-			return {};
+		if(!lhs.node) return {};
 		if(isAggregate(lhs.type) && !isComplexType(lhs.type))
 			return diag.fail("operand of logical operator must have scalar type");
 		Node* lpred = toBool(fn, lhs);
@@ -195,8 +178,7 @@ namespace rat::cc {
 		fn.jmp(isAnd ? shortB : rhsB);
 		fn.enterBlock(rhsB);
 		Value rhs = emitExpr(fn, e->binary.rhs);
-		if(!rhs.node)
-			return {};
+		if(!rhs.node) return {};
 		if(isAggregate(rhs.type) && !isComplexType(rhs.type))
 			return diag.fail("operand of logical operator must have scalar type");
 		fn.set(var, fromBool(fn, toBool(fn, rhs)));
@@ -234,10 +216,8 @@ namespace rat::cc {
 		// clang-format on
 		static_assert(std::size(kCmp) == (U32)ExprOp::Ne - (U32)ExprOp::Lt + 1, "one per op");
 		const Sel& sel = kCmp[(U32)op - (U32)ExprOp::Lt]; // caller guarantees Lt..Ne
-		if(isFloating(ct))
-			return {fromBool(fn, fn.compare(sel.f, l, r)), ctInt()};
-		if(sel.swap)
-			std::swap(l, r);
+		if(isFloating(ct)) return {fromBool(fn, fn.compare(sel.f, l, r)), ctInt()};
+		if(sel.swap) std::swap(l, r);
 		Opcode intOp = ct.isUnsigned() ? sel.u : sel.s;
 		return {fromBool(fn, fn.compare(intOp, l, r)), ctInt()};
 	}
@@ -246,13 +226,11 @@ namespace rat::cc {
 		CType ct = usualArithmetic(lhs.type, rhs.type);
 		Value lc = toComplex(fn, lhs, ct);
 		Value rc = toComplex(fn, rhs, ct);
-		if(op != ExprOp::Eq && op != ExprOp::Ne)
-			return complexBinary(fn, op, lc, rc, ct);
+		if(op != ExprOp::Eq && op != ExprOp::Ne) return complexBinary(fn, op, lc, rc, ct);
 		Node* re = fn.compare(Opcode::FEq, complexReal(fn, lc), complexReal(fn, rc));
 		Node* im = fn.compare(Opcode::FEq, complexImag(fn, lc), complexImag(fn, rc));
 		Node* res = fn.and_(re, im);
-		if(op == ExprOp::Ne)
-			res = fn.eq(res, fn.constInt(i32, 0));
+		if(op == ExprOp::Ne) res = fn.eq(res, fn.constInt(i32, 0));
 		return {fromBool(fn, res), ctInt()};
 	}
 
@@ -262,24 +240,19 @@ namespace rat::cc {
 		Node* l = convert(fn, lhs.node, lhs.type, lt);
 		Node* r = convert(fn, rhs.node, rhs.type, rt);
 		Node* res = emitArith(fn, op, l, r, lt);
-		if(!res)
-			return {};
+		if(!res) return {};
 		return {reduceBitfield(fn, res, lt), lt};
 	}
 
 	Emitter::Value Emitter::emitBinary(Function& fn, const Expr* e) {
 		ExprOp op = e->binary.op;
-		if(isAssignOp(op))
-			return emitAssign(fn, e);
-		if(op == ExprOp::LogAnd || op == ExprOp::LogOr)
-			return emitLogicalBinary(fn, e);
+		if(isAssignOp(op)) return emitAssign(fn, e);
+		if(op == ExprOp::LogAnd || op == ExprOp::LogOr) return emitLogicalBinary(fn, e);
 
 		Value lhs = emitExpr(fn, e->binary.lhs);
-		if(!lhs.node)
-			return {};
+		if(!lhs.node) return {};
 		Value rhs = emitExpr(fn, e->binary.rhs);
-		if(!rhs.node)
-			return {};
+		if(!rhs.node) return {};
 		return emitArithOp(fn, op, lhs, rhs);
 	}
 
@@ -300,14 +273,11 @@ namespace rat::cc {
 		case ExprOp::Le:
 		case ExprOp::Ge:
 		case ExprOp::Eq:
-		case ExprOp::Ne:
-			return emitComparison(fn, op, lhs, rhs);
-		default:
-			break;
+		case ExprOp::Ne: return emitComparison(fn, op, lhs, rhs);
+		default: break;
 		}
 
-		if(isPointer(lhs.type) || isPointer(rhs.type))
-			return emitPtrArith(fn, op, lhs, rhs);
+		if(isPointer(lhs.type) || isPointer(rhs.type)) return emitPtrArith(fn, op, lhs, rhs);
 
 		CType ct = usualArithmetic(lhs.type, rhs.type);
 		return emitArithValue(fn, op, lhs, rhs, ct, ct);

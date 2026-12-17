@@ -102,8 +102,7 @@ namespace rat {
 	void Function::bindEffects(Node* n) {
 		lastEffect = n;
 		Node* ctrlProj = proj(n, CallNode::controlProjIndex(), ctrlTy(), "ctrl");
-		if(cur->ctrl)
-			cur->ctrl = ctrlProj;
+		if(cur->ctrl) cur->ctrl = ctrlProj;
 		set(memVar, proj(n, CallNode::memoryProjIndex(), memTy(), "mem"));
 	}
 
@@ -115,20 +114,17 @@ namespace rat {
 											 const CallAbi& abi,
 											 Node* target) {
 		List<Node*> ins{control(), mem()};
-		if(target)
-			ins.push_back(target);
+		if(target) ins.push_back(target);
 		ins.insert(ins.end(), args.begin(), args.end());
 		List<Type*> elems{ctrlTy(), memTy()};
-		if(retType)
-			elems.push_back(retType);
+		if(retType) elems.push_back(retType);
 		CallNode* c = cast<CallNode>(make(Opcode::Call, mod->getTuple(elems), ins));
 		c->setText(callee);
 		c->setFlag(NodeFlag::Indirect, target != nullptr);
 		c->setFlag(NodeFlag::FixedArgs, !varArgs);
 		c->setAbi(abi);
 		bindEffects(c);
-		if(retType)
-			return proj(c, CallNode::valueProjIndex(), retType, "ret");
+		if(retType) return proj(c, CallNode::valueProjIndex(), retType, "ret");
 		return nullptr;
 	}
 
@@ -164,19 +160,16 @@ namespace rat {
 	void Function::addEdge(Node* exit, Block* to) {
 		to->preds.push_back(exit);
 		to->predBlocks.push_back(cur);
-		if(to->region)
-			to->region->addInput(exit);
+		if(to->region) to->region->addInput(exit);
 	}
 
 	void Function::seal(Block* block) {
-		if(!block->ctrl && block->preds.size() == 1)
-			block->ctrl = block->preds[0];
+		if(!block->ctrl && block->preds.size() == 1) block->ctrl = block->preds[0];
 		if(!block->ctrl && block->preds.size() >= 2) {
 			block->region = cast<RegionNode>(make(Opcode::Region, ctrlTy(), block->preds));
 			block->ctrl = block->region;
 		}
-		for(auto& [var, phi] : block->incompletePhis)
-			addPhiOperands(var, phi, block);
+		for(auto& [var, phi] : block->incompletePhis) addPhiOperands(var, phi, block);
 		block->incompletePhis.clear();
 		block->sealed = true;
 	}
@@ -187,8 +180,7 @@ namespace rat {
 	}
 
 	void Function::jmp(Block* target) {
-		if(cur->ctrl)
-			addEdge(cur->ctrl, target);
+		if(cur->ctrl) addEdge(cur->ctrl, target);
 		cur->finished = true;
 	}
 
@@ -231,14 +223,12 @@ namespace rat {
 	}
 
 	void Function::bindVar(Var var, U32 inst) {
-		if(varInst.size() <= var)
-			varInst.resize(var + 1, 0);
+		if(varInst.size() <= var) varInst.resize(var + 1, 0);
 		varInst[var] = inst + 1;
 	}
 
 	void Function::bindDebug(U32 inst, Node* value) {
-		if(cur->ctrl)
-			debug->bind(inst, value, cur->ctrl, lastEffect);
+		if(cur->ctrl) debug->bind(inst, value, cur->ctrl, lastEffect);
 	}
 
 	// for a debug bound var, a phi binds after no effect as it holds from its block start
@@ -249,8 +239,7 @@ namespace rat {
 
 	Node** Function::findDef(Block* block, Var var) {
 		for(U32 i = (U32)block->defs.size(); i > 0; --i)
-			if(block->defs[i - 1].first == var)
-				return &block->defs[i - 1].second;
+			if(block->defs[i - 1].first == var) return &block->defs[i - 1].second;
 		return nullptr;
 	}
 
@@ -259,14 +248,12 @@ namespace rat {
 			*slot = val;
 		else
 			block->defs.push_back({var, val});
-		if(PhiNode* p = dyn_cast<PhiNode>(val))
-			phiDefSites[p].push_back({block, var});
+		if(PhiNode* p = dyn_cast<PhiNode>(val)) phiDefSites[p].push_back({block, var});
 	}
 
 	Node* Function::read(Var var, Block* block) {
 		Node** slot = findDef(block, var);
-		if(slot && *slot)
-			return *slot;
+		if(slot && *slot) return *slot;
 		return readRecursive(var, block);
 	}
 
@@ -302,14 +289,12 @@ namespace rat {
 	void Function::replacePhiEverywhere(PhiNode* phi, Node* with) {
 		phi->replaceAllUsesWith(with);
 		auto it = phiDefSites.find(phi);
-		if(it == phiDefSites.end())
-			return;
+		if(it == phiDefSites.end()) return;
 		List<Pair<Block*, Var>> sites = std::move(it->second);
 		phiDefSites.erase(it);
 		for(const auto& [block, var] : sites) {
 			Node** slot = findDef(block, var);
-			if(slot && *slot == phi)
-				cacheDef(block, var, with);
+			if(slot && *slot == phi) cacheDef(block, var, with);
 		}
 	}
 
@@ -317,41 +302,33 @@ namespace rat {
 		Node* same = nullptr;
 		for(U32 i = 0, e = phi->getValueCount(); i < e; ++i) {
 			Node* op = phi->getValue(i);
-			if(op == phi || op == same)
-				continue;
-			if(same)
-				return phi; // two distinct operands -> not trivial
+			if(op == phi || op == same) continue;
+			if(same) return phi; // two distinct operands -> not trivial
 			same = op;
 		}
-		if(!same)
-			return phi; // no real operand yet, leave it
+		if(!same) return phi; // no real operand yet, leave it
 
 		List<PhiNode*> phiUsers;
 		for(Node* u : phi->getUsers())
-			if(u != phi && isa<PhiNode>(u))
-				phiUsers.push_back(cast<PhiNode>(u));
+			if(u != phi && isa<PhiNode>(u)) phiUsers.push_back(cast<PhiNode>(u));
 
 		replacePhiEverywhere(phi, same);
 
-		for(PhiNode* pu : phiUsers)
-			tryRemoveTrivialPhi(pu);
+		for(PhiNode* pu : phiUsers) tryRemoveTrivialPhi(pu);
 		return same;
 	}
 
 	void Function::ret(Node* value) {
 		cur->finished = true;
-		if(!cur->ctrl)
-			return; // unreachable block
+		if(!cur->ctrl) return; // unreachable block
 		List<Node*> ins{control(), mem()};
-		if(value)
-			ins.push_back(value);
+		if(value) ins.push_back(value);
 		stop->addInput(make(Opcode::Return, ctrlTy(), ins));
 	}
 
 	B32 Function::isCleanFor(const void* pass) const {
 		for(const auto& [p, v] : cleanAt)
-			if(p == pass)
-				return v == version;
+			if(p == pass) return v == version;
 		return false;
 	}
 
@@ -366,8 +343,7 @@ namespace rat {
 
 	B32 Function::hasReturn() const {
 		for(Node* n : *this)
-			if(isa<ReturnNode>(n))
-				return true;
+			if(isa<ReturnNode>(n)) return true;
 		return false;
 	}
 
@@ -396,13 +372,11 @@ namespace rat {
 		while(!work.empty()) {
 			Node* n = work.back();
 			work.pop_back();
-			if(deadMark[n->getId()] || !isDeadNode(n, includeControl))
-				continue;
+			if(deadMark[n->getId()] || !isDeadNode(n, includeControl)) continue;
 			deadMark[n->getId()] = 1;
 			++count;
 			for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
-				if(Node* in = n->getInput(i))
-					work.push_back(in);
+				if(Node* in = n->getInput(i)) work.push_back(in);
 			n->clearInputs();
 		}
 		if(count) {
@@ -426,11 +400,9 @@ namespace rat {
 			Node* n = work.back();
 			work.pop_back();
 			for(Node* u : n->getUsers())
-				if(dead.insert(u).second)
-					work.push_back(u);
+				if(dead.insert(u).second) work.push_back(u);
 		}
-		if(dead.empty())
-			return;
+		if(dead.empty()) return;
 		List<U8> deadMark(nextId, 0);
 		for(Node* n : dead) {
 			n->clearInputs();
@@ -442,11 +414,9 @@ namespace rat {
 
 	void Function::removeNode(Node* n) {
 		touch();
-		if(debug)
-			debug->retarget(n, nullptr);
+		if(debug) debug->retarget(n, nullptr);
 		n->clearInputs();
 		auto it = std::find(nodes.begin(), nodes.end(), n);
-		if(it != nodes.end())
-			nodes.erase(it);
+		if(it != nodes.end()) nodes.erase(it);
 	}
 } // namespace rat

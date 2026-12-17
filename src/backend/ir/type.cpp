@@ -11,40 +11,25 @@ namespace rat {
 	U32 Type::byteSize(U32 ptrBytes) const {
 		switch(kind) {
 		case Int:
-		case Float:
-			return (bits + 7) / 8;
-		case Ptr:
-			return ptrBytes;
+		case Float: return (bits + 7) / 8;
+		case Ptr: return ptrBytes;
 		case Array:
-		case Vec:
-			return bits * elements[0]->byteSize(ptrBytes);
-		default:
-			return 0;
+		case Vec: return bits * elements[0]->byteSize(ptrBytes);
+		default: return 0;
 		}
 	}
 
 	void Type::print(std::ostream& os) const {
 		switch(kind) {
-		case Control:
-			os << "ctrl";
-			return;
-		case Memory:
-			os << "mem";
-			return;
-		case Int:
-			os << 'i' << bits;
-			return;
-		case Float:
-			os << 'f' << bits;
-			return;
-		case Ptr:
-			os << "ptr";
-			return;
+		case Control: os << "ctrl"; return;
+		case Memory: os << "mem"; return;
+		case Int: os << 'i' << bits; return;
+		case Float: os << 'f' << bits; return;
+		case Ptr: os << "ptr"; return;
 		case Tuple:
 			os << '(';
 			for(U32 i = 0; i < elements.size(); ++i) {
-				if(i)
-					os << ", ";
+				if(i) os << ", ";
 				elements[i]->print(os);
 			}
 			os << ')';
@@ -78,8 +63,7 @@ namespace rat {
 
 	Type* TypeContext::internElem(List<Type*>& pool, Type::Kind kind, Type* element, U32 count) {
 		for(Type* existing : pool)
-			if(existing->elements[0] == element && existing->bits == count)
-				return existing;
+			if(existing->elements[0] == element && existing->bits == count) return existing;
 		Type* t = make(kind, count, {element});
 		pool.push_back(t);
 		return t;
@@ -87,15 +71,13 @@ namespace rat {
 
 	Type* TypeContext::internScalar(Map<U32, Type*>& pool, Type::Kind kind, U32 bits) {
 		auto [it, fresh] = pool.try_emplace(bits, nullptr);
-		if(fresh)
-			it->second = make(kind, bits, {});
+		if(fresh) it->second = make(kind, bits, {});
 		return it->second;
 	}
 
 	Type* TypeContext::getTuple(const List<Type*>& elements) {
 		for(Type* existing : tuples)
-			if(existing->elements == elements)
-				return existing;
+			if(existing->elements == elements) return existing;
 		Type* t = make(Type::Tuple, 0, elements);
 		tuples.push_back(t);
 		return t;

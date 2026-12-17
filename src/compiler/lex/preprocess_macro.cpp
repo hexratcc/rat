@@ -7,15 +7,12 @@ namespace rat::cc {
 		// names arrive sorted+unique (kept by every ctor below), so interning
 		// is a pointer-hash lookup with no sort
 		const HideSet* Preprocessor::internHide(List<const String*> names) {
-			if(names.empty())
-				return nullptr;
+			if(names.empty()) return nullptr;
 			U64 h = kFnvBasis;
-			for(const String* p : names)
-				hashMix(h, (U64)(uintptr_t)p);
+			for(const String* p : names) hashMix(h, (U64)(uintptr_t)p);
 			List<const HideSet*>& bucket = hidePool[h];
 			for(const HideSet* c : bucket)
-				if(c->names == names)
-					return c;
+				if(c->names == names) return c;
 			hideStore.push_back(HideSet{std::move(names)});
 			const HideSet* hp = &hideStore.back();
 			bucket.push_back(hp);
@@ -23,21 +20,17 @@ namespace rat::cc {
 		}
 
 		B32 Preprocessor::hideHas(const HideSet* h, const String* name) {
-			if(!h)
-				return false;
+			if(!h) return false;
 			for(const String* n : h->names)
-				if(n == name)
-					return true;
+				if(n == name) return true;
 			return false;
 		}
 
 		const HideSet* Preprocessor::hideInsert(const HideSet* h, const String* n) {
-			if(!h)
-				return internHide({n});
+			if(!h) return internHide({n});
 			const List<const String*>& hn = h->names;
 			auto pos = std::lower_bound(hn.begin(), hn.end(), n);
-			if(pos != hn.end() && *pos == n)
-				return h; // already present
+			if(pos != hn.end() && *pos == n) return h; // already present
 			List<const String*> names;
 			names.reserve(hn.size() + 1);
 			names.insert(names.end(), hn.begin(), pos);
@@ -47,29 +40,23 @@ namespace rat::cc {
 		}
 
 		const HideSet* Preprocessor::hideIntersect(const HideSet* a, const HideSet* b) {
-			if(!a || !b)
-				return nullptr;
+			if(!a || !b) return nullptr;
 			List<const String*> names;
 			for(const String* n : a->names) // both sorted by pointer
-				if(std::binary_search(b->names.begin(), b->names.end(), n))
-					names.push_back(n);
+				if(std::binary_search(b->names.begin(), b->names.end(), n)) names.push_back(n);
 			return internHide(std::move(names));
 		}
 
 		const HideSet* Preprocessor::hideUnion(const HideSet* a, const HideSet* b) {
-			if(!a || a == b)
-				return b;
-			if(!b)
-				return a;
+			if(!a || a == b) return b;
+			if(!b) return a;
 			const List<const String*>& an = a->names;
 			const List<const String*>& bn = b->names;
 			List<const String*> names;
 			names.reserve(an.size() + bn.size());
 			std::set_union(an.begin(), an.end(), bn.begin(), bn.end(), std::back_inserter(names));
-			if(names.size() == an.size())
-				return a; // b is a subset of a
-			if(names.size() == bn.size())
-				return b; // a is a subset of b
+			if(names.size() == an.size()) return a; // b is a subset of a
+			if(names.size() == bn.size()) return b; // a is a subset of b
 			return internHide(std::move(names));
 		}
 
@@ -109,8 +96,7 @@ namespace rat::cc {
 				dst.hide = nullptr;
 				return;
 			}
-			if(r.kind == Pk::Placemarker)
-				return;
+			if(r.kind == Pk::Placemarker) return;
 			String s = *dst.text + *r.text;
 			// the pasted spelling must lex as one token
 			List<PpToken> lexed = lexFragment(s, dst.file);
@@ -123,12 +109,10 @@ namespace rat::cc {
 			String s = "\"";
 			for(U64 k = 0; k < a.size(); ++k) {
 				const PpToken& t = a[k];
-				if(k > 0 && t.spaceBefore)
-					s += ' ';
+				if(k > 0 && t.spaceBefore) s += ' ';
 				if(t.kind == Pk::Str || t.kind == Pk::Char) {
 					for(C8 c : *t.text) {
-						if(c == '"' || c == '\\')
-							s += '\\';
+						if(c == '"' || c == '\\') s += '\\';
 						s += c;
 					}
 				} else {
@@ -144,16 +128,14 @@ namespace rat::cc {
 		void Preprocessor::appendList(List<PpToken>& os, List<PpToken> src, B32 firstSpace) {
 			for(U64 k = 0; k < src.size(); ++k) {
 				src[k].bol = false;
-				if(k == 0)
-					src[k].spaceBefore = firstSpace;
+				if(k == 0) src[k].spaceBefore = firstSpace;
 				os.push_back(std::move(src[k]));
 			}
 		}
 
 		I32 formalIndex(const Macro& m, const String* s) {
 			for(U64 k = 0; k < m.formals.size(); ++k)
-				if(m.formals[k] == s)
-					return (I32)k;
+				if(m.formals[k] == s) return (I32)k;
 			return -1;
 		}
 
@@ -165,8 +147,7 @@ namespace rat::cc {
 					appendList(os, a, true); // keep comma, no paste
 				return;
 			}
-			if(a.empty())
-				return; // paste with empty operand -> previous unchanged
+			if(a.empty()) return; // paste with empty operand -> previous unchanged
 			pasteInto(os.back(), a.front());
 			os.insert(os.end(), a.begin() + 1, a.end());
 		}
@@ -240,8 +221,7 @@ namespace rat::cc {
 			const HideSet* memoIn = (const HideSet*)&res; // impossible value
 			const HideSet* memoOut = nullptr;
 			for(PpToken& t : os) {
-				if(t.kind == Pk::Placemarker)
-					continue;
+				if(t.kind == Pk::Placemarker) continue;
 				if(t.hide != memoIn) {
 					memoIn = t.hide;
 					memoOut = hideUnion(t.hide, hs);
@@ -270,8 +250,7 @@ namespace rat::cc {
 			I32 depth = 1;
 			List<PpToken> cur;
 			for(;;) {
-				if(work.empty())
-					return fail("unterminated macro argument list");
+				if(work.empty()) return fail("unterminated macro argument list");
 				PpToken w = work.back();
 				work.pop_back();
 				if(isPunct(w, "("))
@@ -298,16 +277,14 @@ namespace rat::cc {
 															const List<PpToken>& commas,
 															ArgLists& actuals) {
 			if(!m.vaName) {
-				if(m.formals.empty() && raw.size() == 1 && raw[0].empty())
-					return true;
+				if(m.formals.empty() && raw.size() == 1 && raw[0].empty()) return true;
 				if(raw.size() != m.formals.size())
 					return fail("macro invoked with wrong number of arguments");
 				actuals = raw;
 				return true;
 			}
 			U64 np = m.formals.size() - 1; // the named ones
-			if(raw.size() < np)
-				return fail("macro invoked with too few arguments");
+			if(raw.size() < np) return fail("macro invoked with too few arguments");
 			actuals.assign(raw.begin(), raw.begin() + np);
 			List<PpToken> va;
 			for(U64 j = np; j < raw.size(); ++j) {
@@ -344,24 +321,19 @@ namespace rat::cc {
 			List<PpToken> r;
 			for(const List<PpToken>& arg : raw) {
 				for(U32 i = 0; i < arg.size(); ++i) {
-					if(arg[i].kind != Pk::Id)
-						continue;
+					if(arg[i].kind != Pk::Id) continue;
 					auto mark = attrMarks.find(arg[i].text);
-					if(mark == attrMarks.end())
-						continue;
+					if(mark == attrMarks.end()) continue;
 					B32 hasArgs = i + 1 < arg.size() && isPunct(arg[i + 1], "(");
 					B32 isNoinline = mark->second == idNoinlineMark;
-					if(!hasArgs && !isNoinline)
-						continue; // only noinline goes without args
+					if(!hasArgs && !isNoinline) continue; // only noinline goes without args
 					PpToken n = at;
 					n.text = mark->second;
 					r.push_back(n);
-					if(!hasArgs)
-						continue;
+					if(!hasArgs) continue;
 					U32 close = matchParen(arg, i + 1); // gatherArgs keeps each arg balanced
 					// noinline drops its list
-					if(!isNoinline)
-						r.insert(r.end(), arg.begin() + i + 1, arg.begin() + close + 1);
+					if(!isNoinline) r.insert(r.end(), arg.begin() + i + 1, arg.begin() + close + 1);
 					i = close;
 				}
 			}
@@ -374,8 +346,7 @@ namespace rat::cc {
 				n = makeTokenAt(Pk::Num, std::to_string((U64)((I64)t.line + lineDelta)), t);
 			} else if(t.text == idFile) {
 				String file = fileName;
-				if(file.empty() && t.file)
-					file = *t.file;
+				if(file.empty() && t.file) file = *t.file;
 				n = makeTokenAt(Pk::Str, "\"" + file + "\"", t);
 			} else {
 				return false;
@@ -399,8 +370,7 @@ namespace rat::cc {
 				}
 				auto it = macros.find(t.text);
 				if(it == macros.end()) {
-					if(!expandBuiltinName(t, os))
-						os.push_back(t);
+					if(!expandBuiltinName(t, os)) os.push_back(t);
 					continue;
 				}
 				if(hideHas(t.hide, t.text)) {
@@ -423,11 +393,9 @@ namespace rat::cc {
 				ArgLists raw;
 				List<PpToken> commas;
 				PpToken rparen;
-				if(!gatherArgs(work, raw, commas, rparen))
-					return os;
+				if(!gatherArgs(work, raw, commas, rparen)) return os;
 				ArgLists actuals;
-				if(!mapArgs(m, raw, commas, actuals))
-					return os;
+				if(!mapArgs(m, raw, commas, actuals)) return os;
 				if(t.text == idAttr || t.text == idAttr2) {
 					requeueAttrs(t, raw, work);
 					continue;
@@ -472,19 +440,16 @@ namespace rat::cc {
 			if(i >= toks.size() || !isPunct(toks[i], ")"))
 				return fail("missing ')' in macro parameter list");
 			++i; // )
-			if(m.vaName)
-				m.formals.push_back(m.vaName);
+			if(m.vaName) m.formals.push_back(m.vaName);
 			return true;
 		}
 
 		B32 Preprocessor::checkMacroBody(const Macro& m) {
 			if(!m.body.empty() && (isPunct(m.body.front(), "##") || isPunct(m.body.back(), "##")))
 				return fail("'##' cannot appear at either end of a macro expansion");
-			if(!m.isFunc)
-				return true;
+			if(!m.isFunc) return true;
 			for(U64 k = 0; k < m.body.size(); ++k) {
-				if(!isPunct(m.body[k], "#"))
-					continue;
+				if(!isPunct(m.body[k], "#")) continue;
 				B32 hasIdOperand = k + 1 < m.body.size() && m.body[k + 1].kind == Pk::Id;
 				if(!hasIdOperand || formalIndex(m, m.body[k + 1].text) < 0)
 					return fail("'#' is not followed by a macro parameter");
@@ -505,17 +470,14 @@ namespace rat::cc {
 			}
 			U64 i = 1;
 			B32 funcLike = i < toks.size() && isPunct(toks[i], "(") && !toks[i].spaceBefore;
-			if(funcLike && !parseMacroParams(toks, i, m))
-				return;
+			if(funcLike && !parseMacroParams(toks, i, m)) return;
 			for(; i < toks.size(); ++i) {
 				PpToken b = toks[i];
 				b.bol = false;
-				if(m.body.empty())
-					b.spaceBefore = false;
+				if(m.body.empty()) b.spaceBefore = false;
 				m.body.push_back(b);
 			}
-			if(checkMacroBody(m))
-				macros[name] = std::move(m);
+			if(checkMacroBody(m)) macros[name] = std::move(m);
 		}
 	} // namespace detail
 } // namespace rat::cc

@@ -31,8 +31,7 @@ namespace detail {
 		List<String> out;
 		for(I32 i = 1; i < argc; ++i) {
 			String a = argv[i], text;
-			if(a.rfind("-Wl,", 0) == 0)
-				text = a.substr(4);
+			if(a.rfind("-Wl,", 0) == 0) text = a.substr(4);
 			B32 expand = !text.empty();
 			if(!expand && a.rfind('@', 0) == 0) {
 				std::ifstream f(a.substr(1));
@@ -41,8 +40,7 @@ namespace detail {
 			if(!expand)
 				out.push_back(std::move(a));
 			else
-				for(String& t : splitTokens(text))
-					out.push_back(std::move(t));
+				for(String& t : splitTokens(text)) out.push_back(std::move(t));
 		}
 		return out;
 	}
@@ -65,12 +63,10 @@ namespace detail {
 				opt.inputs.push_back(arg);
 		}
 
-		if(opt.inputs.empty())
-			return cli::error(kTool, "no input files");
+		if(opt.inputs.empty()) return cli::error(kTool, "no input files");
 
 		String err;
-		if(link(opt, err))
-			return 0;
+		if(link(opt, err)) return 0;
 		std::cerr << kTool << ": " << err << "\n";
 		return 1;
 	}

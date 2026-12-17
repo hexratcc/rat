@@ -11,8 +11,7 @@ namespace rat {
 			scratch.clear();
 			for(Node* n : fn) {
 				if(CallNode* c = dyn_cast<CallNode>(n)) {
-					if(!c->isIndirect())
-						scratch.insert(c->getCallee());
+					if(!c->isIndirect()) scratch.insert(c->getCallee());
 				} else if(GlobalNode* g = dyn_cast<GlobalNode>(n)) {
 					scratch.insert(g->getSymbol());
 				}
@@ -33,13 +32,11 @@ namespace rat {
 		Set<String> scratch;
 		for(U32 i = 0; i < n; ++i) {
 			outgoing[i] = &referencesOf(*funcs[i], scratch);
-			for(const String& s : *outgoing[i])
-				++refCount[s];
+			for(const String& s : *outgoing[i]) ++refCount[s];
 			byName[funcs[i]->getName()].push_back(i);
 		}
 		for(const Global* g : module.globals())
-			for(const Reloc& r : g->getRelocs())
-				++refCount[r.symbol];
+			for(const Reloc& r : g->getRelocs()) ++refCount[r.symbol];
 
 		List<B32> removed(n, false);
 		List<U32> work;
@@ -51,21 +48,17 @@ namespace rat {
 		while(!work.empty()) {
 			U32 i = work.back();
 			work.pop_back();
-			if(removed[i])
-				continue;
+			if(removed[i]) continue;
 			removed[i] = true;
 			module.removeFunction(funcs[i]);
 			changed = true;
 
 			for(const String& s : *outgoing[i]) {
-				if(--refCount[s] != 0)
-					continue;
+				if(--refCount[s] != 0) continue;
 				auto bn = byName.find(s);
-				if(bn == byName.end())
-					continue;
+				if(bn == byName.end()) continue;
 				for(U32 j : bn->second)
-					if(!removed[j] && funcs[j]->getAttrs().isInternal())
-						work.push_back(j);
+					if(!removed[j] && funcs[j]->getAttrs().isInternal()) work.push_back(j);
 			}
 			refCache.erase(funcs[i]);
 		}

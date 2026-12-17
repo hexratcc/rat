@@ -24,8 +24,7 @@ namespace rat::cc {
 
 		Token next() {
 			Token t = toks[pos];
-			if(pos + 1 < toks.size())
-				++pos;
+			if(pos + 1 < toks.size()) ++pos;
 			return t;
 		}
 		const Token& peek() { return toks[pos]; }

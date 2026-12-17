@@ -9,8 +9,7 @@ namespace rat::cc {
 	namespace detail {
 		const String* Interner::intern(std::string_view s) {
 			U64 h = kFnvBasis;
-			for(C8 c : s)
-				hashMix(h, (U8)c);
+			for(C8 c : s) hashMix(h, (U8)c);
 			U64 mask = slots.size() - 1;
 			for(U64 i = h & mask;; i = (i + 1) & mask) {
 				Slot& sl = slots[i];
@@ -19,12 +18,10 @@ namespace rat::cc {
 					sl.hash = h;
 					sl.str = &store.back();
 					const String* p = sl.str;
-					if(++count * 2 > slots.size())
-						grow();
+					if(++count * 2 > slots.size()) grow();
 					return p;
 				}
-				if(sl.hash == h && std::string_view(*sl.str) == s)
-					return sl.str;
+				if(sl.hash == h && std::string_view(*sl.str) == s) return sl.str;
 			}
 		}
 
@@ -33,11 +30,9 @@ namespace rat::cc {
 			slots = List<Slot>(old.size() * 2);
 			U64 mask = slots.size() - 1;
 			for(const Slot& sl : old) {
-				if(!sl.str)
-					continue;
+				if(!sl.str) continue;
 				U64 i = sl.hash & mask;
-				while(slots[i].str)
-					i = (i + 1) & mask;
+				while(slots[i].str) i = (i + 1) & mask;
 				slots[i] = sl;
 			}
 		}
@@ -45,27 +40,21 @@ namespace rat::cc {
 		String unquote(const String& s) { return s.size() >= 2 ? s.substr(1, s.size() - 2) : s; }
 
 		B32 isAbsPath(const String& s) {
-			if(s.empty())
-				return false;
-			if(s[0] == '/' || s[0] == '\\')
-				return true;
+			if(s.empty()) return false;
+			if(s[0] == '/' || s[0] == '\\') return true;
 			B32 drive = (s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z');
 			return drive && s.size() >= 3 && s[1] == ':' && (s[2] == '/' || s[2] == '\\');
 		}
 
 		U64 ucnLen(const String& s, U64 i) {
 			U64 n = s.size();
-			if(i + 1 >= n || s[i] != '\\')
-				return 0;
+			if(i + 1 >= n || s[i] != '\\') return 0;
 			C8 k = s[i + 1];
-			if(k != 'u' && k != 'U')
-				return 0;
+			if(k != 'u' && k != 'U') return 0;
 			U64 ndig = k == 'u' ? 4 : 8;
-			if(i + 2 + ndig > n)
-				return 0;
+			if(i + 2 + ndig > n) return 0;
 			for(U64 d = 0; d < ndig; ++d)
-				if(!isHexDigit(s[i + 2 + d]))
-					return 0;
+				if(!isHexDigit(s[i + 2 + d])) return 0;
 			return 2 + ndig;
 		}
 
@@ -73,18 +62,15 @@ namespace rat::cc {
 			static const C8 kFrom[] = "=(/)'<!>-";
 			static const C8 kTo[] = "#[\\]^{|}~";
 			c = src[p];
-			if(c != '?' || p + 2 >= src.size() || src[p + 1] != '?')
-				return 1;
+			if(c != '?' || p + 2 >= src.size() || src[p + 1] != '?') return 1;
 			const C8* hit = (const C8*)std::memchr(kFrom, src[p + 2], sizeof kFrom - 1);
-			if(!hit)
-				return 1;
+			if(!hit) return 1;
 			c = kTo[hit - kFrom];
 			return 3;
 		}
 
 		U64 newlineLen(const String& s, U64 i) {
-			if(i < s.size() && s[i] == '\n')
-				return 1;
+			if(i < s.size() && s[i] == '\n') return 1;
 			return i + 1 < s.size() && s[i] == '\r' && s[i + 1] == '\n' ? 2 : 0;
 		}
 
@@ -106,23 +92,18 @@ namespace rat::cc {
 				while(i + 8 <= n) {
 					U64 w;
 					std::memcpy(&w, data + i, 8);
-					if(bytesEq(w, '\\') | bytesEq(w, '\r') | bytesEq(w, '?'))
-						break;
+					if(bytesEq(w, '\\') | bytesEq(w, '\r') | bytesEq(w, '?')) break;
 					line += (U32)(((bytesEq(w, '\n') >> 7) * kBytes1) >> 56);
 					i += 8;
 				}
 				while(i < n) {
 					C8 c = data[i];
-					if(c == '\\' || c == '\r' || c == '?')
-						break;
-					if(c == '\n')
-						++line;
+					if(c == '\\' || c == '\r' || c == '?') break;
+					if(c == '\n') ++line;
 					++i;
 				}
-				if(i > start)
-					out.append(data + start, i - start);
-				if(i >= n)
-					break;
+				if(i > start) out.append(data + start, i - start);
+				if(i >= n) break;
 
 				C8 c;
 				U64 len = decodeTrigraph(src, i, c);
@@ -135,8 +116,7 @@ namespace rat::cc {
 					continue;
 				}
 				if(c == '\r') {
-					if(i + 1 < n && src[i + 1] == '\n')
-						++i;
+					if(i + 1 < n && src[i + 1] == '\n') ++i;
 					out.push_back('\n');
 					++line;
 					++i;
@@ -145,8 +125,7 @@ namespace rat::cc {
 				out.push_back(c);
 				i += len;
 			}
-			if(out.empty() || out.back() != '\n')
-				out.push_back('\n');
+			if(out.empty() || out.back() != '\n') out.push_back('\n');
 		}
 
 		// longest-match punctuator length at s[i], s[i] must start one
@@ -155,40 +134,28 @@ namespace rat::cc {
 			C8 d = i + 1 < n ? s[i + 1] : '\0';
 			C8 e = i + 2 < n ? s[i + 2] : '\0';
 			switch(c) {
-			case '.':
-				return (d == '.' && e == '.') ? 3 : 1;
+			case '.': return (d == '.' && e == '.') ? 3 : 1;
 			case '<':
-				if(d == '<')
-					return e == '=' ? 3 : 2;
+				if(d == '<') return e == '=' ? 3 : 2;
 				return (d == '=' || d == ':' || d == '%') ? 2 : 1;
 			case '>':
-				if(d == '>')
-					return e == '=' ? 3 : 2;
+				if(d == '>') return e == '=' ? 3 : 2;
 				return d == '=' ? 2 : 1;
 			case '%':
-				if(d == ':')
-					return (e == '%' && i + 3 < n && s[i + 3] == ':') ? 4 : 2;
+				if(d == ':') return (e == '%' && i + 3 < n && s[i + 3] == ':') ? 4 : 2;
 				return (d == '=' || d == '>') ? 2 : 1;
-			case ':':
-				return d == '>' ? 2 : 1;
-			case '#':
-				return d == '#' ? 2 : 1;
-			case '+':
-				return (d == '+' || d == '=') ? 2 : 1;
-			case '-':
-				return (d == '-' || d == '=' || d == '>') ? 2 : 1;
-			case '&':
-				return (d == '&' || d == '=') ? 2 : 1;
-			case '|':
-				return (d == '|' || d == '=') ? 2 : 1;
+			case ':': return d == '>' ? 2 : 1;
+			case '#': return d == '#' ? 2 : 1;
+			case '+': return (d == '+' || d == '=') ? 2 : 1;
+			case '-': return (d == '-' || d == '=' || d == '>') ? 2 : 1;
+			case '&': return (d == '&' || d == '=') ? 2 : 1;
+			case '|': return (d == '|' || d == '=') ? 2 : 1;
 			case '=':
 			case '!':
 			case '*':
 			case '/':
-			case '^':
-				return d == '=' ? 2 : 1;
-			default:
-				return 1;
+			case '^': return d == '=' ? 2 : 1;
+			default: return 1;
 			}
 		}
 
@@ -208,8 +175,7 @@ namespace rat::cc {
 			std::string_view sv(s.data() + start, end - start);
 			if(kind == Pk::Punct) { // digraph canonicalization
 				for(const auto& [digraph, canonical] : kDigraphs)
-					if(sv == digraph)
-						sv = canonical;
+					if(sv == digraph) sv = canonical;
 			}
 			PpToken t;
 			t.kind = kind;
@@ -228,8 +194,7 @@ namespace rat::cc {
 		U64 PpLexer::skipComment(U64 i) {
 			U64 n = s.size();
 			if(s[i + 1] == '/') {
-				while(i < n && s[i] != '\n')
-					++i;
+				while(i < n && s[i] != '\n') ++i;
 				return i;
 			}
 			i += 2;
@@ -346,8 +311,7 @@ namespace rat::cc {
 				} else {
 					i = lexToken(i);
 				}
-				if(!err.empty())
-					return;
+				if(!err.empty()) return;
 			}
 
 			PpToken eof;
@@ -361,8 +325,7 @@ namespace rat::cc {
 		// value of the first char, a malformed escape gives 0
 		I64 parseCharConst(const String& txt) {
 			U32 i = (U32)txt.find('\'') + 1;
-			if(txt[i] != '\\')
-				return (I64)(U8)txt[i];
+			if(txt[i] != '\\') return (I64)(U8)txt[i];
 			++i;
 			U32 val = 0;
 			decodeEscape(txt, i, (U32)txt.size(), UINT32_MAX, val);
@@ -381,16 +344,13 @@ namespace rat::cc {
 			}
 			for(; p < txt.size(); ++p) {
 				I32 d = hexVal(txt[p]);
-				if(d < 0 || d >= base)
-					break;
+				if(d < 0 || d >= base) break;
 				v.u = v.u * (U64)base + (U64)d;
 			}
 			// in #if a constant intmax_t cannot hold is uintmax_t
-			if(v.u > INT64_MAX)
-				v.isU = true;
+			if(v.u > INT64_MAX) v.isU = true;
 			for(; p < txt.size(); ++p)
-				if(txt[p] == 'u' || txt[p] == 'U')
-					v.isU = true;
+				if(txt[p] == 'u' || txt[p] == 'U') v.isU = true;
 			return v;
 		}
 	} // namespace detail

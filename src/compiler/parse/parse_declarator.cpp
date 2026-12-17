@@ -9,15 +9,11 @@ namespace rat::cc {
 		for(;;) {
 			while(detail::isTypeQualifier(peek().kind)) {
 				TokKind qual = advance().kind;
-				if(qual == TokKind::KwConst && t.ptr < 32)
-					setTopConst(t);
-				if(qual == TokKind::KwVolatile && t.ptr < 32)
-					setTopVolatile(t);
-				if(qual == TokKind::KwRestrict && t.ptr < 32)
-					setTopRestrict(t);
+				if(qual == TokKind::KwConst && t.ptr < 32) setTopConst(t);
+				if(qual == TokKind::KwVolatile && t.ptr < 32) setTopVolatile(t);
+				if(qual == TokKind::KwRestrict && t.ptr < 32) setTopRestrict(t);
 			}
-			if(!accept(TokKind::Star))
-				break;
+			if(!accept(TokKind::Star)) break;
 			++t.ptr;
 		}
 	}
@@ -27,32 +23,27 @@ namespace rat::cc {
 	B32 Parser::parseArrayBound(DeclOp& op) {
 		if(!check(TokKind::RBracket)) {
 			Expr* e = parseConditional();
-			if(!e)
-				return false;
+			if(!e) return false;
 			op.bound = e;
 			I64 n = 0;
-			if(ConstEval(lay).evalInt(e, n) && n > 0)
-				op.count = (U64)n;
+			if(ConstEval(lay).evalInt(e, n) && n > 0) op.count = (U64)n;
 		}
 		return expect(TokKind::RBracket);
 	}
 
 	// a function parameter decays to a pointer, an array to a pointer to its element
 	void Parser::adjustParamType(CType& t, const Expr** vlaBound) {
-		if(vlaBound && isVlaType(t))
-			*vlaBound = t.array->countExpr;
+		if(vlaBound && isVlaType(t)) *vlaBound = t.array->countExpr;
 		t = valueType(t);
 	}
 
 	// name [, name]... )
 	B32 Parser::parseParamNames(FuncType* ft) {
 		for(;;) {
-			if(!check(TokKind::Identifier))
-				return fail(peek(), "expected parameter name");
+			if(!check(TokKind::Identifier)) return fail(peek(), "expected parameter name");
 			Token nameTok = advance();
 			ft->params.push_back({arena.make<String>(lex.text(nameTok)), ctInt(), nameTok.offset});
-			if(!accept(TokKind::Comma))
-				break;
+			if(!accept(TokKind::Comma)) break;
 		}
 		return expect(TokKind::RParen);
 	}
@@ -85,41 +76,33 @@ namespace rat::cc {
 	B32 Parser::parseParams(FuncType* ft) {
 		for(;;) {
 			if(check(TokKind::Ellipsis)) {
-				if(ft->params.empty())
-					return fail(peek(), "'...' must be preceded by a named parameter");
+				if(ft->params.empty()) return fail(peek(), "'...' must be preceded by a named parameter");
 				advance();
 				ft->isVarArgs = true;
 				break;
 			}
 			Token pstart = peek();
 			CType pt;
-			if(!parseTypeSpec(pt))
-				return fail(peek(), "expected parameter type");
+			if(!parseTypeSpec(pt)) return fail(peek(), "expected parameter type");
 			DeclResult r;
-			if(!parseDeclarator(pt, r))
-				return false;
-			if(isVoidType(r.type))
-				return fail(pstart, "'void' must be the only unnamed parameter");
+			if(!parseDeclarator(pt, r)) return false;
+			if(isVoidType(r.type)) return fail(pstart, "'void' must be the only unnamed parameter");
 			Param p{r.name, r.type, pstart.offset};
 			adjustParamType(p.type, &p.vlaBound);
 			ft->params.push_back(p);
-			if(p.name)
-				declare(*p.name, p.type);
-			if(!accept(TokKind::Comma))
-				break;
+			if(p.name) declare(*p.name, p.type);
+			if(!accept(TokKind::Comma)) break;
 		}
 		return expect(TokKind::RParen);
 	}
 
 	// ( followed by * ( '[' noinline or a non-type name: a parenthesized declarator
 	B32 Parser::looksLikeGroupingParen() {
-		if(!check(TokKind::LParen))
-			return false;
+		if(!check(TokKind::LParen)) return false;
 		const Token& n = peek2();
 		if(n.kind == TokKind::Star || n.kind == TokKind::LParen || n.kind == TokKind::LBracket)
 			return true;
-		if(n.kind == TokKind::KwNoinline)
-			return true;
+		if(n.kind == TokKind::KwNoinline) return true;
 		return n.kind == TokKind::Identifier && !startsType(n);
 	}
 
@@ -158,22 +141,17 @@ namespace rat::cc {
 		List<DeclOp> sfx;
 		for(;;) {
 			if(accept(TokKind::LBracket)) {
-				while(check(TokKind::KwStatic) || detail::isTypeQualifier(peek().kind))
-					advance();
+				while(check(TokKind::KwStatic) || detail::isTypeQualifier(peek().kind)) advance();
 				DeclOp op{DeclOp::Kind::Array};
-				if(check(TokKind::Star) && peek2().kind == TokKind::RBracket)
-					advance(); // [*]
-				if(!parseArrayBound(op))
-					return false;
+				if(check(TokKind::Star) && peek2().kind == TokKind::RBracket) advance(); // [*]
+				if(!parseArrayBound(op)) return false;
 				sfx.push_back(op);
 			} else if(accept(TokKind::LParen)) {
 				DeclOp op{DeclOp::Kind::Func, 0, nullptr, arena.make<FuncType>()};
-				if(!parseParamTypeList(op.func))
-					return false;
+				if(!parseParamTypeList(op.func)) return false;
 				sfx.push_back(op);
 			} else if(check(TokKind::KwAlignas)) {
-				if(!acceptTrailingAlignas(align))
-					return false;
+				if(!acceptTrailingAlignas(align)) return false;
 			} else {
 				break;
 			}
@@ -187,15 +165,13 @@ namespace rat::cc {
 		List<DeclOp> inner;
 		if(looksLikeGroupingParen()) {
 			advance(); // (
-			if(!parseDeclaratorOps(inner, out) || !expect(TokKind::RParen))
-				return false;
+			if(!parseDeclaratorOps(inner, out) || !expect(TokKind::RParen)) return false;
 		} else if(check(TokKind::Identifier)) {
 			Token nameTok = advance();
 			out.name = arena.make<String>(lex.text(nameTok));
 			out.offset = nameTok.offset;
 		}
-		if(!parseDeclaratorSuffixes(ops, out.align) || failed)
-			return false;
+		if(!parseDeclaratorSuffixes(ops, out.align) || failed) return false;
 		ops.insert(ops.end(), inner.begin(), inner.end());
 		return true;
 	}
@@ -203,8 +179,7 @@ namespace rat::cc {
 	// [ [qualifier]... * ]... [qualifier]... direct-declarator
 	B32 Parser::parseDeclaratorOps(List<DeclOp>& ops, DeclResult& out) {
 		DepthScope scope(*this);
-		if(!enterDepth())
-			return false;
+		if(!enterDepth()) return false;
 		DeclOp op;
 		parsePointers(op.pointers);
 		const CType& p = op.pointers;
@@ -217,8 +192,7 @@ namespace rat::cc {
 	// an old-style name list is only allowed on the outermost function declarator of a definition
 	B32 Parser::parseDeclarator(CType base, DeclResult& out) {
 		List<DeclOp> ops;
-		if(!parseDeclaratorOps(ops, out) || failed)
-			return false;
+		if(!parseDeclaratorOps(ops, out) || failed) return false;
 		for(U32 i = 0; i < ops.size(); ++i) {
 			B32 oldStyle = ops[i].kind == DeclOp::Kind::Func && ops[i].func->oldStyle;
 			if(oldStyle && (i + 1 < ops.size() || !out.allowOldStyle))
@@ -233,7 +207,6 @@ namespace rat::cc {
 		d.offset = r.offset;
 		d.align = r.align;
 		d.type = r.type;
-		if(isArrayType(d.type))
-			d.type = plainArray(d.type);
+		if(isArrayType(d.type)) d.type = plainArray(d.type);
 	}
 } // namespace rat::cc

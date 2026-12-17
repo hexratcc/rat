@@ -37,8 +37,7 @@ namespace rat {
 
 	U32 ObjectFile::symbolIndex(const String& name) {
 		auto it = symByName.find(name);
-		if(it != symByName.end())
-			return it->second;
+		if(it != symByName.end()) return it->second;
 		U32 idx = (U32)syms.size();
 		syms.push_back({name, Text, 0, false, true, false});
 		symByName[name] = idx;
@@ -52,8 +51,7 @@ namespace rat {
 
 	B32 ObjectFile::defineAlias(const String& name, const String& target, B32 global) {
 		auto it = symByName.find(target);
-		if(it == symByName.end() || !syms[it->second].defined)
-			return false;
+		if(it == symByName.end() || !syms[it->second].defined) return false;
 		const Sym t = syms[it->second];
 		defineSymbol(name, t.sec, t.offset, global, t.isFunc);
 		return true;
@@ -72,7 +70,6 @@ namespace rat {
 	}
 
 	void ObjectFile::partitionRelocs(RelBuckets buckets) const {
-		for(const Rel& r : relocs)
-			buckets[(U32)r.sec].push_back(&r);
+		for(const Rel& r : relocs) buckets[(U32)r.sec].push_back(&r);
 	}
 } // namespace rat

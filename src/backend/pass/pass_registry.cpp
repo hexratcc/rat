@@ -100,8 +100,7 @@ namespace rat {
 	void listPasses(std::ostream& os, B32 withMachine) {
 		os << "passes:\n";
 		detail::listTable(os, detail::kPasses);
-		if(!withMachine)
-			return;
+		if(!withMachine) return;
 		os << "machine passes (default x86 pipeline order):\n";
 		detail::listTable(os, detail::kMachinePasses);
 	}

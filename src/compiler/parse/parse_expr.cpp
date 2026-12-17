@@ -8,21 +8,17 @@ namespace rat::cc {
 	Expr* Parser::parseCastOrCompound() {
 		Token lp = advance(); // (
 		CType ty;
-		if(!parseTypeName(ty) || !expect(TokKind::RParen))
-			return nullptr;
+		if(!parseTypeName(ty) || !expect(TokKind::RParen)) return nullptr;
 		if(check(TokKind::LBrace)) {
 			Expr* init = parseInitializer();
-			if(!init)
-				return nullptr;
+			if(!init) return nullptr;
 			Expr* e = makeExpr(ExprKind::CompoundLit, lp.offset);
 			e->compound = {ty, init};
 			return parsePostfixTail(typed(e)); // allow [..], .x, etc. after the literal
 		}
-		if(isArrayType(ty))
-			return fail(lp, "array types may not be used in a cast");
+		if(isArrayType(ty)) return fail(lp, "array types may not be used in a cast");
 		Expr* operand = parseUnary();
-		if(!operand)
-			return nullptr;
+		if(!operand) return nullptr;
 		Expr* e = makeExpr(ExprKind::Cast, lp.offset);
 		e->cast = {ty, operand};
 		return typed(e);
@@ -37,13 +33,11 @@ namespace rat::cc {
 		if(check(TokKind::LParen) && startsType(peek2())) {
 			advance(); // (
 			CType ty;
-			if(!parseTypeName(ty) || !expect(TokKind::RParen))
-				return nullptr;
+			if(!parseTypeName(ty) || !expect(TokKind::RParen)) return nullptr;
 			e->sizeOf = {ty, nullptr};
 		} else {
 			e->sizeOf.operand = parseUnary();
-			if(!e->sizeOf.operand)
-				return nullptr;
+			if(!e->sizeOf.operand) return nullptr;
 		}
 		return typed(e);
 	}
@@ -51,23 +45,18 @@ namespace rat::cc {
 	// size-op-expr | cast-or-compound | unary-op unary | ++ unary | -- unary | primary postfix-tail
 	Expr* Parser::parseUnary() {
 		DepthScope scope(*this);
-		if(!enterDepth())
-			return nullptr;
-		if(check(TokKind::KwSizeof) || check(TokKind::KwAlignof))
-			return parseSizeOp();
-		if(check(TokKind::LParen) && startsType(peek2()))
-			return parseCastOrCompound();
+		if(!enterDepth()) return nullptr;
+		if(check(TokKind::KwSizeof) || check(TokKind::KwAlignof)) return parseSizeOp();
+		if(check(TokKind::LParen) && startsType(peek2())) return parseCastOrCompound();
 		ExprOp op = detail::tokSyntax(peek().kind).unaryOp;
 		if(op != ExprOp::None) {
 			Token t = advance();
 			Expr* operand = parseUnary();
-			if(!operand)
-				return nullptr;
+			if(!operand) return nullptr;
 			return makeUnary(t.offset, op, operand);
 		}
 		Expr* e = parsePrimary();
-		if(!e)
-			return nullptr;
+		if(!e) return nullptr;
 		return parsePostfixTail(e);
 	}
 
@@ -75,16 +64,13 @@ namespace rat::cc {
 	// left-associative, an operator below minPrec ends it
 	Expr* Parser::parseBinary(I32 minPrec) {
 		Expr* lhs = parseUnary();
-		if(!lhs)
-			return nullptr;
+		if(!lhs) return nullptr;
 		for(;;) {
 			const detail::TokSyntax& syntax = detail::tokSyntax(peek().kind);
-			if(syntax.binaryPrec < minPrec)
-				break;
+			if(syntax.binaryPrec < minPrec) break;
 			Token opTok = advance();
 			Expr* rhs = parseBinary(syntax.binaryPrec + 1); // left-associative
-			if(!rhs)
-				return nullptr;
+			if(!rhs) return nullptr;
 			lhs = makeBinary(opTok.offset, syntax.binaryOp, lhs, rhs);
 		}
 		return lhs;
@@ -93,17 +79,13 @@ namespace rat::cc {
 	// binary [ ? expr : conditional ]
 	Expr* Parser::parseConditional() {
 		Expr* cond = parseBinary(1);
-		if(!cond)
-			return nullptr;
-		if(!check(TokKind::Question))
-			return cond;
+		if(!cond) return nullptr;
+		if(!check(TokKind::Question)) return cond;
 		Token q = advance();
 		Expr* whenTrue = parseExpression();
-		if(!whenTrue || !expect(TokKind::Colon))
-			return nullptr;
+		if(!whenTrue || !expect(TokKind::Colon)) return nullptr;
 		Expr* whenFalse = parseConditional();
-		if(!whenFalse)
-			return nullptr;
+		if(!whenFalse) return nullptr;
 		Expr* e = makeExpr(ExprKind::Ternary, q.offset);
 		e->ternary = {cond, whenTrue, whenFalse};
 		return typed(e);
@@ -112,14 +94,12 @@ namespace rat::cc {
 	// conditional [ assign-op assignment ]
 	Expr* Parser::parseAssignment() {
 		Expr* lhs = parseConditional();
-		if(!lhs)
-			return nullptr;
+		if(!lhs) return nullptr;
 		ExprOp op = detail::tokSyntax(peek().kind).assignOp;
 		if(op != ExprOp::None) {
 			Token opTok = advance();
 			Expr* rhs = parseAssignment(); // right-associative
-			if(!rhs)
-				return nullptr;
+			if(!rhs) return nullptr;
 			return makeBinary(opTok.offset, op, lhs, rhs);
 		}
 		return lhs;
@@ -128,13 +108,11 @@ namespace rat::cc {
 	// assignment [, assignment]...
 	Expr* Parser::parseExpression() {
 		Expr* e = parseAssignment();
-		if(!e)
-			return nullptr;
+		if(!e) return nullptr;
 		while(check(TokKind::Comma)) {
 			Token c = advance();
 			Expr* rhs = parseAssignment();
-			if(!rhs)
-				return nullptr;
+			if(!rhs) return nullptr;
 			Expr* comma = makeExpr(ExprKind::Comma, c.offset);
 			comma->comma = {e, rhs};
 			e = typed(comma);

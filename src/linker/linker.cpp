@@ -18,8 +18,7 @@ namespace rat {
 		Set<String> seenInputs;
 		for(const String& p : opt.inputs) {
 			// collapse repeated paths
-			if(!seenInputs.insert(p).second)
-				continue;
+			if(!seenInputs.insert(p).second) continue;
 			List<U8> img;
 			if(!readWhole(p, img)) {
 				err = "cannot read '" + p + "'";
@@ -35,8 +34,7 @@ namespace rat {
 				continue;
 			}
 			InObject obj;
-			if(!loadObject(std::move(img), p, obj, seenGroups, err))
-				return false;
+			if(!loadObject(std::move(img), p, obj, seenGroups, err)) return false;
 			objs.push_back(std::move(obj));
 		}
 		return true;
@@ -44,8 +42,7 @@ namespace rat {
 
 	B32 Linker::pullArchives() {
 		// lazily pull members satisfying undefined syms
-		if(archives.empty())
-			return true;
+		if(archives.empty()) return true;
 		B32 changed = true;
 		while(changed) {
 			changed = false;
@@ -53,33 +50,27 @@ namespace rat {
 			Set<std::string_view> def;
 			for(const InObject& obj : objs)
 				for(const InSym& s : obj.syms)
-					if(!s.undef && s.bind != STB_LOCAL && !s.abs)
-						def.insert(s.name);
+					if(!s.undef && s.bind != STB_LOCAL && !s.abs) def.insert(s.name);
 			// referenced but not yet defined
 			Set<std::string_view> undef;
 			for(const InObject& obj : objs)
 				for(const InRel& r : obj.rels) {
 					const InSym& s = obj.syms[r.sym];
-					if(obj.sections[r.secIdx].bucket == BDebug)
-						continue; // debug refs never pull
-					if(s.undef && !s.name.empty() && !def.count(s.name))
-						undef.insert(s.name);
+					if(obj.sections[r.secIdx].bucket == BDebug) continue; // debug refs never pull
+					if(s.undef && !s.name.empty() && !def.count(s.name)) undef.insert(s.name);
 				}
 			for(ArchiveFile& ar : archives) {
 				for(std::string_view nm : undef) {
 					auto it = ar.index.find(String(nm));
-					if(it == ar.index.end() || ar.pulled.count(it->second))
-						continue;
+					if(it == ar.index.end() || ar.pulled.count(it->second)) continue;
 					U64 memOff = it->second;
 					U64 dataOff = memOff + 60;
 					U64 sz = arMemberSize(ar.data, memOff);
-					if(dataOff + sz > ar.data.size())
-						continue;
+					if(dataOff + sz > ar.data.size()) continue;
 					List<U8> img(ar.data.begin() + dataOff, ar.data.begin() + dataOff + sz);
 					InObject obj;
 					String memPath = ar.path + "(" + std::to_string(memOff) + ")";
-					if(!loadObject(std::move(img), memPath, obj, seenGroups, err))
-						return false;
+					if(!loadObject(std::move(img), memPath, obj, seenGroups, err)) return false;
 					objs.push_back(std::move(obj));
 					ar.pulled.insert(memOff);
 					changed = true;
@@ -91,11 +82,9 @@ namespace rat {
 
 	B32 Linker::loadLibraries() {
 		List<String> want = opt.libs;
-		if(want.empty())
-			want = {"c", "m"};
+		if(want.empty()) want = {"c", "m"};
 		// _start calls __libc_start_main, so libc is always needed
-		if(std::find(want.begin(), want.end(), "c") == want.end())
-			want.push_back("c");
+		if(std::find(want.begin(), want.end(), "c") == want.end()) want.push_back("c");
 		List<String> paths = opt.libPaths;
 		// host lib dirs (nix/non-fhs) then fhs fallbacks
 		paths.insert(paths.end(), hostLibDirs().begin(), hostLibDirs().end());
@@ -122,22 +111,19 @@ namespace rat {
 			const InObject& obj = objs[oi];
 			for(U32 si = 0; si < obj.syms.size(); ++si) {
 				const InSym& s = obj.syms[si];
-				if(s.undef || s.bind == STB_LOCAL || s.abs)
-					continue;
+				if(s.undef || s.bind == STB_LOCAL || s.abs) continue;
 				auto [it, fresh] = globals.try_emplace(s.name);
 				Def& d = it->second;
 				B32 realDef = !fresh && !d.common;
 				if(s.common) {
-					if(realDef)
-						continue; // real def beats tentative
+					if(realDef) continue; // real def beats tentative
 					d.common = true;
 					d.comSize = std::max(d.comSize, s.size);
 					d.comAlign = std::max(d.comAlign, s.value);
 					continue;
 				}
 				// only a strong replaces an existing weak
-				if(realDef && (s.bind == STB_WEAK || objs[d.obj].syms[d.sym].bind != STB_WEAK))
-					continue;
+				if(realDef && (s.bind == STB_WEAK || objs[d.obj].syms[d.sym].bind != STB_WEAK)) continue;
 				d.common = false;
 				d.obj = oi;
 				d.sym = si;
@@ -162,24 +148,19 @@ namespace rat {
 		const C8* strs = (const C8*)lib.dynstr.data();
 		for(U32 i = 0; i < n; ++i) {
 			const U8* p = lib.dynsym.data() + (U64)i * 24;
-			if(le::rd16(p + 6) == SHN_UNDEF)
-				continue;
+			if(le::rd16(p + 6) == SHN_UNDEF) continue;
 			U8 bind = (U8)(p[4] >> 4);
-			if(bind != STB_GLOBAL && bind != STB_WEAK && bind != STB_GNU_UNIQUE)
-				continue;
+			if(bind != STB_GLOBAL && bind != STB_WEAK && bind != STB_GNU_UNIQUE) continue;
 			U32 nameOff = le::rd32(p);
-			if(nameOff >= lib.dynstr.size() || !strs[nameOff])
-				continue;
+			if(nameOff >= lib.dynstr.size() || !strs[nameOff]) continue;
 			auto it = index.find(strs + nameOff);
-			if(it == index.end() || needs[it->second].found)
-				continue;
+			if(it == index.end() || needs[it->second].found) continue;
 			Need& nd = needs[it->second];
 			nd.found = true;
 			nd.type = (U8)(p[4] & 0xf);
 			nd.size = le::rd64(p + 16);
 			used = true;
-			if(nd.required)
-				foundRequired++;
+			if(nd.required) foundRequired++;
 		}
 		return used;
 	}
@@ -191,26 +172,20 @@ namespace rat {
 		for(const InObject& obj : objs) {
 			for(const InRel& r : obj.rels) {
 				const InSym& s = obj.syms[r.sym];
-				if(obj.sections[r.secIdx].bucket == BDebug)
-					continue; // unresolved debug refs read as 0
+				if(obj.sections[r.secIdx].bucket == BDebug) continue; // unresolved debug refs read as 0
 				B32 resolvedHere = !s.undef || globals.count(s.name) || detail::isLinkerSym(s.name);
-				if(!resolvedHere && !s.name.empty())
-					table.note(s.name, s.bind != STB_WEAK);
+				if(!resolvedHere && !s.name.empty()) table.note(s.name, s.bind != STB_WEAK);
 			}
 		}
 		U32 totalRequired = 0;
 		for(const detail::Need& nd : table.needs)
-			if(nd.required)
-				++totalRequired;
+			if(nd.required) ++totalRequired;
 		U32 foundRequired = 0;
 		for(const String& path : libFiles) {
-			if(foundRequired == totalRequired)
-				break;
+			if(foundRequired == totalRequired) break;
 			Lib lib;
-			if(!loadLibrary(path, lib, err))
-				return false;
-			if(table.matchLibrary(lib, foundRequired))
-				neededLibs.push_back(lib.soname);
+			if(!loadLibrary(path, lib, err)) return false;
+			if(table.matchLibrary(lib, foundRequired)) neededLibs.push_back(lib.soname);
 		}
 		return importNeeds(table);
 	}
@@ -252,11 +227,9 @@ namespace rat {
 		for(U32 oi = 0; oi < objs.size(); ++oi) {
 			const InObject& obj = objs[oi];
 			for(const InRel& r : obj.rels) {
-				if(!detail::isGotReloc(r.type))
-					continue;
+				if(!detail::isGotReloc(r.type)) continue;
 				String key = gotKey(oi, r);
-				if(gotIndex.count(key))
-					continue;
+				if(gotIndex.count(key)) continue;
 				const InSym& s = obj.syms[r.sym];
 				GotSlot g;
 				// a local or resolved global holds its own address, an import needs GLOB_DAT
@@ -275,31 +248,23 @@ namespace rat {
 
 	B32 Linker::run() {
 		interp = opt.interp;
-		if(interp.empty())
-			interp = hostLoader();
-		if(interp.empty())
-			interp = detail::kInterp;
+		if(interp.empty()) interp = hostLoader();
+		if(interp.empty()) interp = detail::kInterp;
 		rpaths = opt.rpaths;
-		if(rpaths.empty())
-			rpaths = hostLibDirs();
-		if(!loadInputs() || !pullArchives() || !loadLibraries())
-			return false;
+		if(rpaths.empty()) rpaths = hostLibDirs();
+		if(!loadInputs() || !pullArchives() || !loadLibraries()) return false;
 		collectGlobals();
-		if(!resolveExternals())
-			return false;
+		if(!resolveExternals()) return false;
 		assignGot();
 		layout();
-		if(!applyRelocs())
-			return false;
-		if(size[OEhFrameHdr])
-			buildEhFrameHdr();
+		if(!applyRelocs()) return false;
+		if(size[OEhFrameHdr]) buildEhFrameHdr();
 		return write();
 	}
 
 	B32 link(const LinkOptions& opt, String& err) {
 		Linker linker(opt);
-		if(linker.run())
-			return true;
+		if(linker.run()) return true;
 		err = linker.err;
 		return false;
 	}

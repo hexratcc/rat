@@ -18,8 +18,7 @@ namespace rat {
 			inputPos = fn.arena.makeArray<U32>(inputCap);
 			std::memcpy(this->inputs, inputs.begin(), sizeof(Node*) * inputCount);
 			for(U32 i = 0; i < inputCount; ++i)
-				if(Node* in = this->inputs[i])
-					in->addUser(this, i);
+				if(Node* in = this->inputs[i]) in->addUser(this, i);
 		}
 	}
 
@@ -42,8 +41,7 @@ namespace rat {
 	}
 
 	void Node::growInputs(U32 needed) {
-		if(needed <= inputCap)
-			return;
+		if(needed <= inputCap) return;
 		U32 cap = std::max(inputCap ? inputCap * 2 : 4, needed);
 		Node** grown = fn->arena.makeArray<Node*>(cap);
 		U32* grownPos = fn->arena.makeArray<U32>(cap);
@@ -60,16 +58,14 @@ namespace rat {
 		fn->touch();
 		growInputs(inputCount + 1);
 		inputs[inputCount++] = value;
-		if(value)
-			value->addUser(this, inputCount - 1);
+		if(value) value->addUser(this, inputCount - 1);
 	}
 
 	void Node::detachInput(U32 index) {
 		Node* def = inputs[index];
 		U32 at = inputPos[index];
 		U32 last = --def->userCount;
-		if(at == last)
-			return;
+		if(at == last) return;
 		Node* moved = def->users[last];
 		U32 slot = def->userSlots[last];
 		def->users[at] = moved;
@@ -80,53 +76,42 @@ namespace rat {
 	void Node::setInput(U32 index, Node* value) {
 		assert(index < inputCount && "setInput on a slot that is not live");
 		Node* old = inputs[index];
-		if(old == value)
-			return;
+		if(old == value) return;
 		fn->touch();
-		if(old)
-			detachInput(index);
+		if(old) detachInput(index);
 		inputs[index] = value;
-		if(value)
-			value->addUser(this, index);
+		if(value) value->addUser(this, index);
 	}
 
 	void Node::removeInput(U32 index) {
 		assert(index < inputCount && "removeInput on a slot that is not live");
 		fn->touch();
-		if(inputs[index])
-			detachInput(index);
+		if(inputs[index]) detachInput(index);
 		for(U32 i = index + 1; i < inputCount; ++i) {
 			inputs[i - 1] = inputs[i];
 			inputPos[i - 1] = inputPos[i];
-			if(inputs[i - 1])
-				inputs[i - 1]->userSlots[inputPos[i - 1]] = i - 1;
+			if(inputs[i - 1]) inputs[i - 1]->userSlots[inputPos[i - 1]] = i - 1;
 		}
 		--inputCount;
 	}
 
 	void Node::clearInputs() {
-		if(inputCount)
-			fn->touch();
+		if(inputCount) fn->touch();
 		for(U32 i = 0; i < inputCount; ++i)
-			if(inputs[i])
-				detachInput(i);
+			if(inputs[i]) detachInput(i);
 		inputCount = 0;
 	}
 
 	void Node::replaceAllUsesWith(Node* value) {
-		if(value == this)
-			return;
-		if(DebugBody* dbg = fn->getDebug())
-			dbg->retarget(this, value);
-		if(userCount)
-			fn->touch();
+		if(value == this) return;
+		if(DebugBody* dbg = fn->getDebug()) dbg->retarget(this, value);
+		if(userCount) fn->touch();
 		for(U32 u = 0; u < userCount; ++u) {
 			Node* user = users[u];
 			for(U32 i = 0, e = user->inputCount; i < e; ++i)
 				if(user->inputs[i] == this) {
 					user->inputs[i] = value;
-					if(value)
-						value->addUser(user, i);
+					if(value) value->addUser(user, i);
 				}
 		}
 		userCount = 0;
@@ -141,30 +126,26 @@ namespace rat {
 	Node* Node::getControlInput() const {
 		// for Phi, input[0] is the controlling Region
 		I32 slot = getOpcodeInfo(op).controlInputIndex;
-		if(slot < 0 || (U32)slot >= getInputCount())
-			return nullptr;
+		if(slot < 0 || (U32)slot >= getInputCount()) return nullptr;
 		return getInput((U32)slot);
 	}
 
 	ProjNode* Node::projection(U32 index) const {
 		for(U32 i = 0; i < userCount; ++i)
 			if(ProjNode* p = dyn_cast<ProjNode>(users[i]))
-				if(p->getIndex() == index)
-					return p;
+				if(p->getIndex() == index) return p;
 		return nullptr;
 	}
 
 	void Node::setLabel(const C8* l) { label = fn->arena.internString(l, l ? std::strlen(l) : 0); }
 
 	NodeText& Node::textPayload() {
-		if(!text)
-			text = fn->arena.make<NodeText>();
+		if(!text) text = fn->arena.make<NodeText>();
 		return *text;
 	}
 
 	Node* Node::cloneShell(Function& into) const {
-		if(op == Opcode::Start || op == Opcode::Stop || op == Opcode::Return)
-			return nullptr;
+		if(op == Opcode::Start || op == Opcode::Stop || op == Opcode::Return) return nullptr;
 		List<Node*> nulls(inputCount, nullptr);
 		Node* clone = into.make(op, ty, nulls, imm);
 		clone->flags = flags;
@@ -189,8 +170,7 @@ namespace rat {
 
 	Node* memoryInput(const Node* n) {
 		B32 access = isa<LoadNode>(n) || isa<StoreNode>(n) || isa<CallNode>(n) || isa<AsmNode>(n);
-		if(access || isStackOpcode(n->getOpcode()))
-			return n->getInput(1);
+		if(access || isStackOpcode(n->getOpcode())) return n->getInput(1);
 		return nullptr;
 	}
 
@@ -215,8 +195,7 @@ namespace rat {
 
 	B32 listsAsInput(const Node* user, const Node* def) {
 		for(U32 i = 0, e = user->getInputCount(); i < e; ++i)
-			if(user->getInput(i) == def)
-				return true;
+			if(user->getInput(i) == def) return true;
 		return false;
 	}
 

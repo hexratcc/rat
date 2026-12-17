@@ -29,13 +29,11 @@ namespace rat {
 		}
 
 		String portName(const Node* n, U32 i) {
-			if(n->getOpcode() == Opcode::Stop)
-				return "ret";
+			if(n->getOpcode() == Opcode::Stop) return "ret";
 			std::istringstream names(getOpcodeInfo(n->getOpcode()).inputNames);
 			U32 named = 0;
 			for(String name; names >> name; ++named)
-				if(named == i)
-					return name;
+				if(named == i) return name;
 			U32 rest = i - named;
 			if(const CallNode* call = dyn_cast<CallNode>(n); call && call->isIndirect())
 				return rest == 0 ? "tgt" : std::to_string(rest - 1);
@@ -44,8 +42,7 @@ namespace rat {
 
 		void writeTitle(std::ostream& os, const Node* n) {
 			os << "v" << n->getId() << " " << n->getMnemonic();
-			if(n->getOpcode() == Opcode::Constant)
-				os << " " << n->getImm();
+			if(n->getOpcode() == Opcode::Constant) os << " " << n->getImm();
 			if(const ProjNode* p = dyn_cast<ProjNode>(n)) {
 				os << " #" << p->getIndex();
 				if(*p->getLabel()) {
@@ -61,8 +58,7 @@ namespace rat {
 				os << " ";
 				writeHtml(os, inlineAsm->getText());
 			}
-			if(n->hasFlag(NodeFlag::LoopHeader))
-				os << " (loop)";
+			if(n->hasFlag(NodeFlag::LoopHeader)) os << " (loop)";
 		}
 
 		U32 outCount(const Node* n) {
@@ -80,13 +76,11 @@ namespace rat {
 		// a labeled proj names the tuple element it extracts
 		String outName(const Node* n, U32 e) {
 			const Type* t = n->getType();
-			if(!t->isTuple())
-				return t->str();
+			if(!t->isTuple()) return t->str();
 			for(const Node* u : n->getUsers())
 				if(u->getOpcode() == Opcode::Proj) {
 					const auto* p = cast<ProjNode>(u);
-					if(p->getIndex() == e && *p->getLabel())
-						return p->getLabel();
+					if(p->getIndex() == e && *p->getLabel()) return p->getLabel();
 				}
 			return t->getTupleElement(e)->str();
 		}
@@ -109,52 +103,42 @@ namespace rat {
 			os << " [label=<<table border=\"0\" cellborder=\"1\" cellspacing=\"0\" cellpadding=\"3\">";
 			if(in) {
 				os << "<tr>";
-				for(U32 i = 0; i < in; ++i)
-					writeCell(os, 'i', i, cols / in, portName(n, i));
+				for(U32 i = 0; i < in; ++i) writeCell(os, 'i', i, cols / in, portName(n, i));
 				os << "</tr>";
 			}
 			os << "<tr><td colspan=\"" << cols << "\">&#160;";
 			writeTitle(os, n);
 			os << "&#160;</td></tr><tr>";
-			for(U32 e = 0; e < out; ++e)
-				writeCell(os, 'o', e, cols / out, outName(n, e));
+			for(U32 e = 0; e < out; ++e) writeCell(os, 'o', e, cols / out, outName(n, e));
 			os << "</tr></table>>];\n";
 		}
 
 		// a proj edge carries whatever the proj extracts, not the tuple
 		const Type* carriedType(const Node* from, const Node* to) {
 			const Type* t = from->getType();
-			if(t->isTuple() && to->getOpcode() == Opcode::Proj)
-				t = to->getType();
+			if(t->isTuple() && to->getOpcode() == Opcode::Proj) t = to->getType();
 			return t;
 		}
 
 		const C8* edgeColor(const Type* t) {
-			if(t->isControl())
-				return "#cc0000";
-			if(t->isMemory())
-				return "#0000ff";
+			if(t->isControl()) return "#cc0000";
+			if(t->isMemory()) return "#0000ff";
 			return "#000000";
 		}
 
 		const C8* edgeStyle(const Type* t) {
-			if(t->isControl())
-				return "color=\"#cc0000\", weight=4"; // control spine
-			if(t->isMemory())
-				return "color=\"#0000ff\""; // memory thread
-			return "color=\"#000000\"";		// data
+			if(t->isControl()) return "color=\"#cc0000\", weight=4"; // control spine
+			if(t->isMemory()) return "color=\"#0000ff\"";						 // memory thread
+			return "color=\"#000000\"";															 // data
 		}
 
 		// longest input path, a node already on the walk counts as 0 so loops end
 		U32 depthOf(const Node* n, Map<const Node*, U32>& depth, Set<const Node*>& walking) {
-			if(auto it = depth.find(n); it != depth.end())
-				return it->second;
-			if(!walking.insert(n).second)
-				return 0;
+			if(auto it = depth.find(n); it != depth.end()) return it->second;
+			if(!walking.insert(n).second) return 0;
 			U32 d = 0;
 			for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
-				if(const Node* in = n->getInput(i))
-					d = std::max(d, depthOf(in, depth, walking) + 1);
+				if(const Node* in = n->getInput(i)) d = std::max(d, depthOf(in, depth, walking) + 1);
 			walking.erase(n);
 			depth[n] = d;
 			return d;
@@ -224,13 +208,11 @@ namespace rat {
 						uses[in][outElem(in, n)].push_back({n, i, depth.at(n)});
 
 			os << "  subgraph cluster_" << index << " {\n    penwidth=0;\n";
-			for(const Node* n : fn)
-				writeNode(os, index, n);
+			for(const Node* n : fn) writeNode(os, index, n);
 			os << "\n";
 			for(const Node* n : fn)
 				for(U32 e = 0; e < outCount(n); ++e)
-					if(!uses[n][e].empty())
-						writeValue(os, index, n, e, uses[n][e]);
+					if(!uses[n][e].empty()) writeValue(os, index, n, e, uses[n][e]);
 			os << "  }\n";
 		}
 	} // namespace detail
@@ -245,8 +227,7 @@ namespace rat {
 					 "  node [shape=plain, fontsize=10];\n"
 					 "  edge [fontsize=9, arrowsize=0.8];\n\n";
 		U32 index = 0;
-		for(const Function* fn : module)
-			detail::emitFunction(*os, index++, *fn);
+		for(const Function* fn : module) detail::emitFunction(*os, index++, *fn);
 		*os << "}\n";
 		return false;
 	}

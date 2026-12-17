@@ -12,10 +12,8 @@ namespace rat {
 	}
 
 	Node* InlinePass::incomingForStartProj(CallNode* call, U32 startProjIdx) {
-		if(startProjIdx == StartNode::controlProjIndex())
-			return call->getControl();
-		if(startProjIdx == StartNode::memoryProjIndex())
-			return call->getMemory();
+		if(startProjIdx == StartNode::controlProjIndex()) return call->getControl();
+		if(startProjIdx == StartNode::memoryProjIndex()) return call->getMemory();
 		U32 a = startProjIdx - StartNode::paramProjIndex(0);
 		return a < call->getArgCount() ? call->getArg(a) : nullptr;
 	}
@@ -25,8 +23,7 @@ namespace rat {
 	}
 
 	Node* InlinePass::mapped(Node* key) const {
-		if(!key)
-			return nullptr;
+		if(!key) return nullptr;
 		U32 id = key->getId();
 		return id < cloneMap.size() ? cloneMap[id] : nullptr;
 	}
@@ -40,21 +37,17 @@ namespace rat {
 		cloneMap.assign(callee.idBound(), nullptr);
 		for(ProjNode* p : usersOfType<ProjNode>(callee.getStart())) {
 			Node* incoming = incomingForStartProj(call, p->getIndex());
-			if(!incoming)
-				return false;
+			if(!incoming) return false;
 			cloneMap[p->getId()] = incoming;
 		}
 
 		// shallow-clone every body node
 		for(Node* n : callee) {
-			if(!isBodyNode(callee, n) || mapped(n))
-				continue;
+			if(!isBodyNode(callee, n) || mapped(n)) continue;
 			Node* c = n->cloneShell(caller);
-			if(!c)
-				return false;
+			if(!c) return false;
 			cloneMap[n->getId()] = c;
-			if(CallNode* cc = dyn_cast<CallNode>(c))
-				worklist.push_back(cc);
+			if(CallNode* cc = dyn_cast<CallNode>(c)) worklist.push_back(cc);
 		}
 		return true;
 	}
@@ -65,8 +58,7 @@ namespace rat {
 			if(!isBodyNode(callee, n) || isStartProj(callee, n))
 				continue; // seeded with an external value, nothing to wire
 			Node* clone = mapped(n);
-			if(!clone)
-				continue;
+			if(!clone) continue;
 			for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
 				clone->setInput(i, resolve(n->getInput(i)));
 		}
@@ -80,17 +72,13 @@ namespace rat {
 		StopNode* stop = callee.getStop();
 		for(U32 i = 0, e = stop ? stop->getInputCount() : 0; i < e; ++i) {
 			ReturnNode* r = dyn_cast<ReturnNode>(stop->getInput(i));
-			if(!r)
-				continue;
+			if(!r) continue;
 			ctrls.push_back(resolve(r->getControl()));
 			mems.push_back(resolve(r->getMemory()));
-			if(r->hasValue())
-				vals.push_back(resolve(r->getValue()));
+			if(r->hasValue()) vals.push_back(resolve(r->getValue()));
 		}
-		if(ctrls.empty())
-			return {nullptr, nullptr, nullptr};
-		if(ctrls.size() == 1)
-			return {ctrls[0], mems[0], vals.empty() ? nullptr : vals[0]};
+		if(ctrls.empty()) return {nullptr, nullptr, nullptr};
+		if(ctrls.size() == 1) return {ctrls[0], mems[0], vals.empty() ? nullptr : vals[0]};
 		Node* reg = caller.make(Opcode::Region, caller.ctrlTy(), ctrls);
 		mems.insert(mems.begin(), reg);
 		Merged m{reg, caller.make(Opcode::Phi, caller.memTy(), mems), nullptr};
@@ -113,8 +101,7 @@ namespace rat {
 				repl = m.mem;
 			else if(idx == CallNode::valueProjIndex())
 				repl = m.val;
-			if(repl)
-				pn->replaceAllUsesWith(repl);
+			if(repl) pn->replaceAllUsesWith(repl);
 			caller.removeNode(pn);
 		}
 		caller.removeNode(call);
@@ -156,12 +143,10 @@ namespace rat {
 
 	// the store, call or asm that made mem, null when none did
 	Node* InlinePass::lastEffect(Node* mem) {
-		if(isa<StoreNode>(mem))
-			return mem;
+		if(isa<StoreNode>(mem)) return mem;
 		ProjNode* p = dyn_cast<ProjNode>(mem);
 		Node* producer = p ? p->getProducer() : nullptr;
-		if(isa<CallNode>(producer) || isa<AsmNode>(producer))
-			return producer;
+		if(isa<CallNode>(producer) || isa<AsmNode>(producer)) return producer;
 		return nullptr;
 	}
 
@@ -170,8 +155,7 @@ namespace rat {
 	// their stack ops on the same memory, see Schedule::addStackEdges
 	Node* InlinePass::saveStack(Function& caller, CallNode* call, const Function& callee) {
 		for(Node* n : callee) {
-			if(!isa<StackAllocNode>(n))
-				continue;
+			if(!isa<StackAllocNode>(n)) continue;
 			Node* ctrl = call->getControl();
 			Node* mem = call->getMemory();
 			Node* save = caller.make(Opcode::StackSave, caller.ptrTy(), {ctrl, mem});
@@ -184,22 +168,18 @@ namespace rat {
 	B32 InlinePass::inlineCallSite(Function& caller, CallNode* call, Function& callee) {
 		Node* save = saveStack(caller, call, callee);
 		if(!cloneBody(caller, call, callee)) {
-			if(save)
-				caller.removeNode(save);
+			if(save) caller.removeNode(save);
 			return false;
 		}
-		if(caller.getDebug() && callee.getDebug())
-			inlineDebug(caller, call, callee);
+		if(caller.getDebug() && callee.getDebug()) inlineDebug(caller, call, callee);
 		wireClones(callee);
 		Merged m = mergeReturns(caller, callee);
 		if(!m.ctrl) {
-			if(save)
-				caller.removeNode(save);
+			if(save) caller.removeNode(save);
 			return false; // callee never returns
 		}
 		// what came after the call comes after the callee effects
-		if(DebugBody* dbg = caller.getDebug())
-			dbg->retarget(call, lastEffect(m.mem));
+		if(DebugBody* dbg = caller.getDebug()) dbg->retarget(call, lastEffect(m.mem));
 		if(save) {
 			m.mem = caller.make(Opcode::StackRestore, caller.memTy(), {m.ctrl, m.mem, save});
 			m.mem->setLoc(call->getLoc());
@@ -209,28 +189,19 @@ namespace rat {
 	}
 
 	B32 InlinePass::shouldInline(const Function& caller, CallNode* call, Function* callee) {
-		if(!callee || callee == &caller)
-			return false; // missing or directly recursive
-		if(callee->size() > kInlineNodeBudget)
-			return false;
-		if(callee->getAttrs().noInline)
-			return false; // opted out via __attribute__((noinline))
-		if(graph->isCyclic(callee))
-			return false; // participates in a recursive cycle
-		if(!callee->hasReturn())
-			return false;
-		if(call->returnsValue() != callee->returnsValue())
-			return false;
+		if(!callee || callee == &caller) return false; // missing or directly recursive
+		if(callee->size() > kInlineNodeBudget) return false;
+		if(callee->getAttrs().noInline) return false; // opted out via __attribute__((noinline))
+		if(graph->isCyclic(callee)) return false;			// participates in a recursive cycle
+		if(!callee->hasReturn()) return false;
+		if(call->returnsValue() != callee->returnsValue()) return false;
 		if(call->returnsValue()) {
 			Type* valueType = call->getType()->getTupleElement(CallNode::valueProjIndex());
-			if(valueType != callee->getReturnType())
-				return false;
+			if(valueType != callee->getReturnType()) return false;
 		}
-		if(call->getArgCount() != callee->getParamCount())
-			return false;
+		if(call->getArgCount() != callee->getParamCount()) return false;
 		for(U32 i = 0, e = call->getArgCount(); i < e; ++i)
-			if(call->getArg(i)->getType() != callee->getParamType(i))
-				return false;
+			if(call->getArg(i)->getType() != callee->getParamType(i)) return false;
 		return true;
 	}
 
@@ -240,13 +211,11 @@ namespace rat {
 		B32 isSqrt = callee == "sqrt" || callee == "sqrtf";
 		B32 isAbs = callee == "fabs" || callee == "fabsf";
 		B32 oneValue = call->getArgCount() == 1 && call->returnsValue();
-		if((!isSqrt && !isAbs) || call->isIndirect() || !oneValue)
-			return false;
+		if((!isSqrt && !isAbs) || call->isIndirect() || !oneValue) return false;
 		U32 width = callee.back() == 'f' ? 32 : 64;
 		Type* type = call->getArg(0)->getType();
 		const Type* valueType = call->getType()->getTupleElement(CallNode::valueProjIndex());
-		if(!type->isFloat() || type->getFloatWidth() != width || valueType != type)
-			return false;
+		if(!type->isFloat() || type->getFloatWidth() != width || valueType != type) return false;
 		op = isSqrt ? Opcode::FSqrt : Opcode::FAbs;
 		return true;
 	}
@@ -254,13 +223,11 @@ namespace rat {
 	// a math call no inlining reaches becomes its pure node, so it leaves the memory chain
 	B32 InlinePass::inlineMathCall(Function& caller, CallNode* call) {
 		Opcode op;
-		if(!mathOpcode(call, op) || graph->lookup(call->getCallee()))
-			return false;
+		if(!mathOpcode(call, op) || graph->lookup(call->getCallee())) return false;
 		Node* value = caller.unary(op, call->getArg(0));
 		value->setLoc(call->getLoc());
 		Node* mem = call->getMemory();
-		if(DebugBody* dbg = caller.getDebug())
-			dbg->retarget(call, lastEffect(mem));
+		if(DebugBody* dbg = caller.getDebug()) dbg->retarget(call, lastEffect(mem));
 		replaceCall(caller, call, {call->getControl(), mem, value});
 		return true;
 	}
@@ -269,25 +236,20 @@ namespace rat {
 		U32 limit = caller.size() + kCallerGrowthBudget;
 		worklist.clear();
 		for(Node* n : caller)
-			if(CallNode* c = dyn_cast<CallNode>(n))
-				worklist.push_back(c);
+			if(CallNode* c = dyn_cast<CallNode>(n)) worklist.push_back(c);
 
 		// clones of inlined calls append to the worklist, so one scan inlines transitively
 		U32 count = 0;
 		for(U32 i = 0; i < worklist.size() && count < kMaxInlinesPerFunction; ++i) {
-			if(caller.size() > limit)
-				break;
+			if(caller.size() > limit) break;
 			CallNode* c = worklist[i];
 			Function* callee = graph->lookup(c->getCallee());
-			if(shouldInline(caller, c, callee) && inlineCallSite(caller, c, *callee))
-				++count;
+			if(shouldInline(caller, c, callee) && inlineCallSite(caller, c, *callee)) ++count;
 		}
 		// a copy of the nodes, as a math call drops its nodes
 		for(Node* n : List<Node*>(caller.begin(), caller.end()))
-			if(CallNode* c = dyn_cast<CallNode>(n))
-				count += inlineMathCall(caller, c);
-		if(count)
-			caller.eliminateDeadNodes();
+			if(CallNode* c = dyn_cast<CallNode>(n)) count += inlineMathCall(caller, c);
+		if(count) caller.eliminateDeadNodes();
 		return count;
 	}
 } // namespace rat

@@ -11,22 +11,19 @@ namespace rat {
 
 		PhysReg firstFree(const List<PhysReg>& regs, U64 blocked) {
 			for(PhysReg p : regs)
-				if(!((blocked >> p) & 1))
-					return p;
+				if(!((blocked >> p) & 1)) return p;
 			return kNoReg;
 		}
 
 		U32 loopWeight(I32 depth) {
 			U32 weight = 1;
-			for(I32 d = depth; d > 0 && weight < kMaxUseWeight; --d)
-				weight *= kLoopUseWeight;
+			for(I32 d = depth; d > 0 && weight < kMaxUseWeight; --d) weight *= kLoopUseWeight;
 			return weight;
 		}
 	} // namespace detail
 
 	B32 RegAllocPass::run(Module&, const Function&, MachineFunc& mf, const TargetInfo& target) {
-		if(ri != target.registers())
-			setup(target);
+		if(ri != target.registers()) setup(target);
 		fn = &mf;
 		nv = mf.nextVReg;
 		usedCallee = 0;
@@ -34,8 +31,7 @@ namespace rat {
 		liveness();
 		List<Copy> copies;
 		buildIntervals(copies);
-		if(mf.dbg.size() > 1)
-			checkDebugLive();
+		if(mf.dbg.size() > 1) checkDebugLive();
 		coalesce(copies);
 		assignRegs();
 		rewriteDebug();
@@ -59,17 +55,14 @@ namespace rat {
 		U64 defs = 0;
 		U64 uses = 0;
 		for(const MachineOperand& o : in.defs)
-			if(o.isPhys())
-				defs |= (U64)1 << o.phys;
+			if(o.isPhys()) defs |= (U64)1 << o.phys;
 		for(const MachineOperand& o : in.uses)
-			if(o.isPhys())
-				uses |= (U64)1 << o.phys;
+			if(o.isPhys()) uses |= (U64)1 << o.phys;
 		assert((in.isCall || !(in.clobbers & live)) && "clobber inside a fixed-register window");
 		busy[u + 1] |= live | defs | in.clobbers;
 		live &= ~(defs | in.clobbers);
 		busy[u] |= live | uses | in.clobbers;
-		if(!copy)
-			busy[u + 1] |= uses;
+		if(!copy) busy[u + 1] |= uses;
 		live |= uses;
 	}
 
@@ -92,8 +85,7 @@ namespace rat {
 			}
 		cross.assign(nv, 0);
 		if(local) {
-			for(const auto& [v, b] : ues)
-				cross[v] = 1;
+			for(const auto& [v, b] : ues) cross[v] = 1;
 			outFirst.assign(nb + 1, 0);
 			return;
 		}
@@ -104,10 +96,8 @@ namespace rat {
 		List<U32> work;
 		List<Pair<U32, VReg>> outs;
 		for(VReg v = 1; v < nv; ++v) {
-			if(ueFirst[v] == ueFirst[v + 1])
-				continue;
-			for(U32 k = defFirst[v]; k < defFirst[v + 1]; ++k)
-				defIn[defBlocks[k]] = v;
+			if(ueFirst[v] == ueFirst[v + 1]) continue;
+			for(U32 k = defFirst[v]; k < defFirst[v + 1]; ++k) defIn[defBlocks[k]] = v;
 			for(U32 k = ueFirst[v]; k < ueFirst[v + 1]; ++k) {
 				liveIn[ueBlocks[k]] = v;
 				work.push_back(ueBlocks[k]);
@@ -162,17 +152,14 @@ namespace rat {
 
 	// backward walk per block from its live-out set, blocks in reverse
 	void RegAllocPass::buildIntervals(List<Copy>& copies) {
-		if(iv.size() < nv)
-			iv.resize(nv);
-		for(VReg v = 0; v < nv; ++v)
-			iv[v].reset(v);
+		if(iv.size() < nv) iv.resize(nv);
+		for(VReg v = 0; v < nv; ++v) iv[v].reset(v);
 		List<U8> live(nv, 0);
 		List<I32> segEnd(nv, 0);
 		List<VReg> liveList;
 		for(U32 b = (U32)fn->blocks.size(); b-- > 0;) {
 			const MachineBlock& blk = fn->blocks[b];
-			if(blk.insts.empty())
-				continue;
+			if(blk.insts.empty()) continue;
 			for(U32 k = outFirst[b]; k < outFirst[b + 1]; ++k) {
 				VReg v = outVRegs[k];
 				live[v] = 1;
@@ -187,8 +174,7 @@ namespace rat {
 				B32 copy = isCopy(in);
 				pinFixed(in, (U64)u, copy, liveFixed);
 				for(const MachineOperand& o : in.defs) {
-					if(!o.isVReg() || cross[o.vreg])
-						continue;
+					if(!o.isVReg() || cross[o.vreg]) continue;
 					iv[o.vreg].weight += (F32)weight;
 					I32 end = live[o.vreg] ? segEnd[o.vreg] : u + 1; // a dead def still takes its slot
 					addSeg(o.vreg, u + 1, end);
@@ -200,11 +186,9 @@ namespace rat {
 					noteCopy(copies, in, weight);
 				}
 				for(const MachineOperand& o : in.uses) {
-					if(!o.isVReg() || cross[o.vreg])
-						continue;
+					if(!o.isVReg() || cross[o.vreg]) continue;
 					iv[o.vreg].weight += (F32)weight;
-					if(live[o.vreg])
-						continue;
+					if(live[o.vreg]) continue;
 					live[o.vreg] = 1;
 					segEnd[o.vreg] = useEnd;
 					liveList.push_back(o.vreg);
@@ -217,11 +201,9 @@ namespace rat {
 				}
 			liveList.clear();
 		}
-		for(VReg v = 0; v < nv; ++v)
-			std::reverse(iv[v].segs.begin(), iv[v].segs.end());
+		for(VReg v = 0; v < nv; ++v) std::reverse(iv[v].segs.begin(), iv[v].segs.end());
 		chunk.assign((busy.size() + 63) / 64, 0);
-		for(U64 s = 0; s < busy.size(); ++s)
-			chunk[s >> 6] |= busy[s];
+		for(U64 s = 0; s < busy.size(); ++s) chunk[s >> 6] |= busy[s];
 	}
 
 	B32 RegAllocPass::covers(VReg v, I32 pos) const {
@@ -239,12 +221,10 @@ namespace rat {
 				I32 u = 2 * (I32)(blockFirst[b] + k);
 				for(U32 r = blk.dbgBefore(k); r; r = fn->dbg[r].next) {
 					MachineOperand& o = fn->dbg[r].loc;
-					if(!o.isVReg() || cross[o.vreg])
-						continue;
+					if(!o.isVReg() || cross[o.vreg]) continue;
 					B32 liveBefore = k < blk.insts.size() && covers(o.vreg, u);
 					B32 justWritten = k > 0 && covers(o.vreg, u - 1);
-					if(!liveBefore && !justWritten)
-						o = MachineOperand::none(o.width);
+					if(!liveBefore && !justWritten) o = MachineOperand::none(o.width);
 				}
 			}
 		}
@@ -252,8 +232,7 @@ namespace rat {
 
 	void RegAllocPass::rewriteDebug() {
 		for(DbgRec& r : fn->dbg) {
-			if(!r.loc.isVReg())
-				continue;
+			if(!r.loc.isVReg()) continue;
 			const Interval& t = bundle(r.loc.vreg);
 			if(t.reg != kNoReg)
 				r.loc = MachineOperand::fixed(t.reg, r.loc.width);
@@ -301,8 +280,7 @@ namespace rat {
 				t.segs.emplace_back(start, end);
 		o.segs.clear();
 		t.weight += o.weight;
-		if(t.hint == kNoReg)
-			t.hint = o.hint;
+		if(t.hint == kNoReg) t.hint = o.hint;
 		o.root = a;
 	}
 
@@ -315,16 +293,13 @@ namespace rat {
 			VReg a = find(def);
 			VReg b = find(src);
 			U64 bundleSegs = iv[a].segs.size() + iv[b].segs.size();
-			if(a != b && bundleSegs <= detail::kMaxBundleSegs && !overlaps(a, b))
-				merge(a, b, merged);
+			if(a != b && bundleSegs <= detail::kMaxBundleSegs && !overlaps(a, b)) merge(a, b, merged);
 		}
 		for(VReg v = 1; v < nv; ++v) {
 			iv[v].root = find(v);
 			I32 len = 0;
-			for(const auto& [start, end] : iv[v].segs)
-				len += end - start + 1;
-			if(len)
-				iv[v].weight /= std::sqrt((F32)len);
+			for(const auto& [start, end] : iv[v].segs) len += end - start + 1;
+			if(len) iv[v].weight /= std::sqrt((F32)len);
 		}
 	}
 
@@ -341,16 +316,14 @@ namespace rat {
 				}
 			}
 		PhysReg hint = iv[v].hint;
-		if(hint != kNoReg && !((blocked >> hint) & 1))
-			return hint;
+		if(hint != kNoReg && !((blocked >> hint) & 1)) return hint;
 		return detail::firstFree(ri->classes[cls].allocatable, blocked);
 	}
 
 	void RegAllocPass::assignRegs() {
 		List<Pair<F32, VReg>> order; // (-weight, bundle), heaviest first
 		for(VReg v = 1; v < nv; ++v)
-			if(!iv[v].segs.empty())
-				order.emplace_back(-iv[v].weight, v);
+			if(!iv[v].segs.empty()) order.emplace_back(-iv[v].weight, v);
 		if(!local) // few locals spill, their order hardly matters
 			std::sort(order.begin(), order.end());
 		List<Pair<I32, VReg>> spilled; // (start, bundle)
@@ -365,10 +338,8 @@ namespace rat {
 			U64 bit = (U64)1 << t.reg;
 			usedCallee |= bit & calleeMask;
 			for(const auto& [start, end] : t.segs) {
-				for(I32 s = start; s <= end; ++s)
-					busy[(U64)s] |= bit;
-				for(I32 c = start >> 6; c <= end >> 6; ++c)
-					chunk[(U64)c] |= bit;
+				for(I32 s = start; s <= end; ++s) busy[(U64)s] |= bit;
+				for(I32 c = start >> 6; c <= end >> 6; ++c) chunk[(U64)c] |= bit;
 			}
 		}
 		assignSlots(spilled);
@@ -386,8 +357,7 @@ namespace rat {
 			U32 cls = fn->vregClass[v];
 			List<Pair<I32, I32>>& slots = pool[cls];
 			U32 k = 0;
-			while(k < slots.size() && slots[k].second >= start)
-				++k;
+			while(k < slots.size() && slots[k].second >= start) ++k;
 			if(k == slots.size())
 				slots.emplace_back(hooks.allocSlot(*fn, cls, ri->classes[cls].spillBytes), 0);
 			iv[v].slot = slots[k].first;
@@ -398,10 +368,8 @@ namespace rat {
 	PhysReg RegAllocPass::pickTemp(U32 cls, U64 hard, U64 soft) {
 		const RegClass& rc = ri->classes[cls];
 		PhysReg p = detail::firstFree(rc.scratch, hard | soft);
-		if(p == kNoReg)
-			p = detail::firstFree(rc.allocatable, hard | soft);
-		if(p == kNoReg)
-			p = detail::firstFree(rc.scratch, hard);
+		if(p == kNoReg) p = detail::firstFree(rc.allocatable, hard | soft);
+		if(p == kNoReg) p = detail::firstFree(rc.scratch, hard);
 		assert(p != kNoReg && "no free register for a spilled operand");
 		usedCallee |= ((U64)1 << p) & calleeMask;
 		return p;
@@ -412,17 +380,14 @@ namespace rat {
 		VReg root = iv[o.vreg].root;
 		U64 taken = 0;
 		for(const auto& [v, r] : temps) {
-			if(v == root)
-				return r;
+			if(v == root) return r;
 			taken |= (U64)1 << r;
 		}
 		U32 cls = fn->vregClass[o.vreg];
 		U64 hard = busyAt(i) & ~clobbers;
-		if(use)
-			hard |= taken;
+		if(use) hard |= taken;
 		PhysReg r = pickTemp(cls, hard, clobbers | taken);
-		if(use)
-			hooks.makeReload(out.emplace_back(), r, iv[root].slot, cls, o.width);
+		if(use) hooks.makeReload(out.emplace_back(), r, iv[root].slot, cls, o.width);
 		temps.emplace_back(root, r);
 		return r;
 	}
@@ -430,8 +395,7 @@ namespace rat {
 	void RegAllocPass::rewriteInstr(List<MachineInstr>& out, MachineInstr& in, U32 i) {
 		temps.clear();
 		for(MachineOperand& o : in.uses) {
-			if(!o.isVReg())
-				continue;
+			if(!o.isVReg()) continue;
 			const Interval& t = bundle(o.vreg);
 			if(t.reg != kNoReg)
 				o = MachineOperand::fixed(t.reg, o.width);
@@ -442,8 +406,7 @@ namespace rat {
 		}
 		U32 at = (U32)out.size(); // spill stores go after the instr
 		for(MachineOperand& o : in.defs) {
-			if(!o.isVReg())
-				continue;
+			if(!o.isVReg()) continue;
 			const Interval& t = bundle(o.vreg);
 			PhysReg r = t.reg;
 			if(r == kNoReg) {
@@ -464,17 +427,13 @@ namespace rat {
 	B32 RegAllocPass::rewriteCopy(List<MachineInstr>& out, const MachineInstr& in, U32 i) {
 		const MachineOperand& d = in.defs[0];
 		const MachineOperand& s = in.uses[0];
-		if(d.isVReg() && s.isVReg() && iv[d.vreg].root == iv[s.vreg].root)
-			return true;
-		if(!(d.isVReg() || d.isPhys()) || !(s.isVReg() || s.isPhys()))
-			return false;
+		if(d.isVReg() && s.isVReg() && iv[d.vreg].root == iv[s.vreg].root) return true;
+		if(!(d.isVReg() || d.isPhys()) || !(s.isVReg() || s.isPhys())) return false;
 		PhysReg dr = d.isPhys() ? d.phys : bundle(d.vreg).reg;
 		PhysReg sr = s.isPhys() ? s.phys : bundle(s.vreg).reg;
-		if(dr != kNoReg && sr != kNoReg)
-			return false;
+		if(dr != kNoReg && sr != kNoReg) return false;
 		if(sr == kNoReg) {
-			if(dr == kNoReg)
-				dr = pickTemp(fn->vregClass[s.vreg], busyAt(i), 0);
+			if(dr == kNoReg) dr = pickTemp(fn->vregClass[s.vreg], busyAt(i), 0);
 			hooks.makeReload(out.emplace_back(), dr, bundle(s.vreg).slot, fn->vregClass[s.vreg], s.width);
 			sr = dr;
 		}
@@ -497,8 +456,7 @@ namespace rat {
 				U32 first = (U32)out.size();
 				dbg = fn->joinDbg(dbg, in.dbg);
 				in.dbg = 0;
-				if(!isCopy(in) || !rewriteCopy(out, in, i))
-					rewriteInstr(out, in, i);
+				if(!isCopy(in) || !rewriteCopy(out, in, i)) rewriteInstr(out, in, i);
 				if(out.size() > first) {
 					out[first].dbg = dbg;
 					dbg = 0;
@@ -514,10 +472,8 @@ namespace rat {
 		hooks = target.regAllocHooks();
 		for(U32 cls = 0; cls < ri->classes.size(); ++cls) {
 			const RegClass& rc = ri->classes[cls];
-			for(PhysReg p : rc.allocatable)
-				allocMask[cls] |= (U64)1 << p;
-			for(PhysReg p : rc.calleeSaved)
-				calleeMask |= (U64)1 << p;
+			for(PhysReg p : rc.allocatable) allocMask[cls] |= (U64)1 << p;
+			for(PhysReg p : rc.calleeSaved) calleeMask |= (U64)1 << p;
 		}
 	}
 } // namespace rat

@@ -14,8 +14,7 @@ namespace rat::cc {
 
 	// a type keyword, qualifier, storage class or typedef name
 	B32 Parser::startsType(const Token& tok) {
-		if(detail::tokSyntax(tok.kind).spec != 0)
-			return true;
+		if(detail::tokSyntax(tok.kind).spec != 0) return true;
 		return tok.kind == TokKind::Identifier && typedefType(lex.text(tok)) != nullptr;
 	}
 
@@ -24,16 +23,12 @@ namespace rat::cc {
 	B32 Parser::parseTypedef(Stmt* s) {
 		advance(); // typedef
 		CType base;
-		if(!parseTypeSpec(base))
-			return fail(peek(), "expected type in typedef declaration");
-		if(accept(TokKind::Semicolon))
-			return true;
+		if(!parseTypeSpec(base)) return fail(peek(), "expected type in typedef declaration");
+		if(accept(TokKind::Semicolon)) return true;
 		for(;;) {
 			DeclResult r;
-			if(!parseDeclarator(base, r))
-				return false;
-			if(!r.name)
-				return fail(peek(), "expected typedef name");
+			if(!parseDeclarator(base, r)) return false;
+			if(!r.name) return fail(peek(), "expected typedef name");
 			CType named = r.type;
 			named.named = arena.make<NamedType>(NamedType{*r.name, r.type, {}, r.offset});
 			idents.set(*r.name, {Ident::Kind::Typedef, named});
@@ -44,8 +39,7 @@ namespace rat::cc {
 				s->decls.push_back(d);
 				s->kind = StmtKind::Decl;
 			}
-			if(!accept(TokKind::Comma))
-				break;
+			if(!accept(TokKind::Comma)) break;
 		}
 		return expect(TokKind::Semicolon);
 	}
@@ -54,25 +48,21 @@ namespace rat::cc {
 	// raises align, never lowers it
 	B32 Parser::parseAlignasSpec(U32& align) {
 		Token kw = advance(); // _Alignas
-		if(!expect(TokKind::LParen))
-			return false;
+		if(!expect(TokKind::LParen)) return false;
 		U32 n = 0;
 		if(startsType(peek())) {
 			CType ty;
-			if(!parseTypeName(ty))
-				return false;
+			if(!parseTypeName(ty)) return false;
 			n = typeAlignBytes(ty);
 		} else {
 			Expr* e = parseConditional();
 			I64 v = 0;
-			if(!e || !evalIntConst(e, v))
-				return false;
+			if(!e || !evalIntConst(e, v)) return false;
 			if(v <= 0 || (v & (v - 1)) != 0)
 				return fail(kw, "_Alignas requires a positive power-of-two alignment");
 			n = (U32)v;
 		}
-		if(!expect(TokKind::RParen))
-			return false;
+		if(!expect(TokKind::RParen)) return false;
 		align = std::max(align, n);
 		return true;
 	}
@@ -80,8 +70,7 @@ namespace rat::cc {
 	// [alignas]...
 	B32 Parser::acceptTrailingAlignas(U32& align) {
 		while(check(TokKind::KwAlignas))
-			if(!parseAlignasSpec(align))
-				return false;
+			if(!parseAlignasSpec(align)) return false;
 		return true;
 	}
 
@@ -94,10 +83,8 @@ namespace rat::cc {
 			else if(!parseAlignasSpec(seen.align))
 				return false;
 		}
-		if(seen.has(TokKind::KwConst))
-			setTopConst(out);
-		if(seen.has(TokKind::KwVolatile))
-			setTopVolatile(out);
+		if(seen.has(TokKind::KwConst)) setTopConst(out);
+		if(seen.has(TokKind::KwVolatile)) setTopVolatile(out);
 		specs = seen;
 		return true;
 	}
@@ -106,29 +93,23 @@ namespace rat::cc {
 	B32 Parser::parseQualStorage(DeclSpecs& seen) {
 		for(;;) {
 			if(check(TokKind::KwAlignas)) {
-				if(!parseAlignasSpec(seen.align))
-					return false;
+				if(!parseAlignasSpec(seen.align)) return false;
 				continue;
 			}
-			if(!detail::isQualOrStorage(peek().kind))
-				return true;
-			if(check(TokKind::KwThreadLocal))
-				return fail(peek(), "_Thread_local is not supported");
+			if(!detail::isQualOrStorage(peek().kind)) return true;
+			if(check(TokKind::KwThreadLocal)) return fail(peek(), "_Thread_local is not supported");
 			TokKind kind = advance().kind;
 			++seen.count[(U32)kind];
-			if(detail::tokSyntax(kind).spec & detail::TokSyntax::Storage)
-				++seen.storageCount;
+			if(detail::tokSyntax(kind).spec & detail::TokSyntax::Storage) ++seen.storageCount;
 		}
 	}
 
 	// type-keyword [ type-keyword | qualifier | storage | alignas ]...
 	B32 Parser::parseTypeKeywords(DeclSpecs& seen) {
 		for(;;) {
-			if(!parseQualStorage(seen))
-				return false;
+			if(!parseQualStorage(seen)) return false;
 			TokKind k = peek().kind;
-			if(!(detail::tokSyntax(k).spec & detail::TokSyntax::TypeWord))
-				return true;
+			if(!(detail::tokSyntax(k).spec & detail::TokSyntax::TypeWord)) return true;
 			advance();
 			++seen.count[(U32)k];
 			++seen.typeWordCount;
@@ -177,14 +158,10 @@ namespace rat::cc {
 	//          | type-keyword [ type-keyword | qualifier | storage | alignas ]...
 	B32 Parser::parseTypeSpec(CType& out) {
 		DeclSpecs seen;
-		if(!parseQualStorage(seen))
-			return false;
-		if(seen.storageCount > 1)
-			return fail(peek(), "more than one storage-class specifier");
-		if(check(TokKind::KwTypeof))
-			return parseTypeofSpec(out) && finishTypeSpec(seen, out);
-		if(check(TokKind::KwEnum))
-			return parseEnumSpec(out) && finishTypeSpec(seen, out);
+		if(!parseQualStorage(seen)) return false;
+		if(seen.storageCount > 1) return fail(peek(), "more than one storage-class specifier");
+		if(check(TokKind::KwTypeof)) return parseTypeofSpec(out) && finishTypeSpec(seen, out);
+		if(check(TokKind::KwEnum)) return parseEnumSpec(out) && finishTypeSpec(seen, out);
 		if(check(TokKind::KwStruct) || check(TokKind::KwUnion))
 			return parseStructSpec(out) && finishTypeSpec(seen, out);
 		if(check(TokKind::Identifier)) {
@@ -194,10 +171,8 @@ namespace rat::cc {
 				return finishTypeSpec(seen, out);
 			}
 		}
-		if(!parseTypeKeywords(seen) || seen.typeWordCount == 0)
-			return false;
-		if(seen.storageCount > 1)
-			return fail(peek(), "more than one storage-class specifier");
+		if(!parseTypeKeywords(seen) || seen.typeWordCount == 0) return false;
+		if(seen.storageCount > 1) return fail(peek(), "more than one storage-class specifier");
 		out = basicType(seen);
 		return finishTypeSpec(seen, out);
 	}

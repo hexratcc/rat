@@ -13,15 +13,13 @@ namespace rat {
 		// little-endian value of the len bytes at p
 		inline U64 rd(const U8* p, U32 len) {
 			U64 v = 0;
-			for(U32 i = 0; i < len; ++i)
-				v |= (U64)p[i] << (i * 8);
+			for(U32 i = 0; i < len; ++i) v |= (U64)p[i] << (i * 8);
 			return v;
 		}
 
 		// store the low len bytes of v
 		inline void wr(U8* p, U64 v, U32 len) {
-			for(U32 i = 0; i < len; ++i)
-				p[i] = (U8)(v >> (i * 8));
+			for(U32 i = 0; i < len; ++i) p[i] = (U8)(v >> (i * 8));
 		}
 
 		inline void put8(List<U8>& b, U8 v) { b.push_back(v); }
@@ -40,8 +38,7 @@ namespace rat {
 		}
 
 		inline void padTo(List<U8>& b, U64 to) {
-			if(b.size() < to)
-				b.resize(to);
+			if(b.size() < to) b.resize(to);
 		}
 
 		inline void patch32(List<U8>& b, U32 at, U32 v) { wr(&b[at], v, 4); }
@@ -60,8 +57,7 @@ namespace rat {
 				v >>= 7;
 				B32 done = (v == 0 && !(low & 0x40)) || (v == -1 && (low & 0x40));
 				b.push_back(done ? low : low | 0x80);
-				if(done)
-					return;
+				if(done) return;
 			}
 		}
 

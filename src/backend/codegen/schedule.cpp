@@ -9,8 +9,7 @@ namespace rat {
 	Schedule::Schedule(const Function& fn, B32 placeNodes)
 	: fn(fn) {
 		buildBlocks();
-		if(!placeNodes)
-			return;
+		if(!placeNodes) return;
 		List<I32> early(fn.idBound(), -1);
 		guarded.assign(fn.idBound(), 0);
 		scheduleEarly(floating, early);
@@ -37,14 +36,11 @@ namespace rat {
 	}
 
 	B32 Schedule::isHeadNode(const Node* n) {
-		if(isa<RegionNode>(n))
-			return true;
+		if(isa<RegionNode>(n)) return true;
 		if(const ProjNode* p = dyn_cast<ProjNode>(n)) {
 			Node* prod = p->getProducer();
-			if(isa<IfNode>(prod) || isa<SwitchNode>(prod))
-				return true;
-			if(isa<StartNode>(prod) && p->getIndex() == 0)
-				return true;
+			if(isa<IfNode>(prod) || isa<SwitchNode>(prod)) return true;
+			if(isa<StartNode>(prod) && p->getIndex() == 0) return true;
 		}
 		return false;
 	}
@@ -54,8 +50,7 @@ namespace rat {
 			if(isFloating(n)) {
 				floating.push_back(n);
 			} else if(PhiNode* phi = dyn_cast<PhiNode>(n)) {
-				if(phi->getType()->isData())
-					dataPhis.push_back(n);
+				if(phi->getType()->isData()) dataPhis.push_back(n);
 			} else if(isa<AllocNode>(n)) {
 				allocs.push_back(n);
 			} else if(isHeadNode(n)) {
@@ -64,8 +59,7 @@ namespace rat {
 				blocks.emplace_back();
 				blocks.back().head = n;
 				if(ProjNode* p = dyn_cast<ProjNode>(n))
-					if(isa<StartNode>(p->getProducer()))
-						entryBlock = b;
+					if(isa<StartNode>(p->getProducer())) entryBlock = b;
 			}
 		}
 		assert(entryBlock >= 0 && "no entry block found");
@@ -79,8 +73,7 @@ namespace rat {
 
 	I32 Schedule::ctrlBlock(Node* ctrl) const {
 		Node* c = ctrl;
-		while(headIndex[c->getId()] < 0)
-			c = cast<ProjNode>(c)->getProducer()->getControlInput();
+		while(headIndex[c->getId()] < 0) c = cast<ProjNode>(c)->getProducer()->getControlInput();
 		I32 b = headIndex[c->getId()];
 		for(Node* p = ctrl; p != c; p = cast<ProjNode>(p)->getProducer()->getControlInput())
 			headIndex[p->getId()] = b;
@@ -91,8 +84,7 @@ namespace rat {
 		List<Pair<U32, U32>> edges; // (succ, pred)
 		for(I32 b = 0; b < (I32)blocks.size(); ++b) {
 			setTerminator(b, walkBlock(b));
-			for(I32 s : blocks[b].succs)
-				edges.emplace_back(s, b);
+			for(I32 s : blocks[b].succs) edges.emplace_back(s, b);
 		}
 		detail::groupBy(edges, (U32)blocks.size(), predStart, predFlat);
 	}
@@ -116,19 +108,16 @@ namespace rat {
 						}
 					continue;
 				}
-				if(u->getControlInput() != cur)
-					continue;
+				if(u->getControlInput() != cur) continue;
 				if(isa<IfNode>(u) || isa<SwitchNode>(u))
 					end.ifTerm = u;
 				else if(isa<ReturnNode>(u))
 					end.retTerm = u;
 				else if(isMemWriter(u) || isStackOpcode(u->getOpcode()))
 					pin(u, b);
-				if(isa<CallNode>(u) || isa<AsmNode>(u))
-					nextCall = u;
+				if(isa<CallNode>(u) || isa<AsmNode>(u)) nextCall = u;
 			}
-			if(!nextCall)
-				return end;
+			if(!nextCall) return end;
 			cur = requireProj(nextCall, CallNode::controlProjIndex());
 		}
 	}
@@ -194,13 +183,11 @@ namespace rat {
 		while(changed) {
 			changed = false;
 			for(I32 b : rpoOrder) {
-				if(b == entryBlock)
-					continue;
+				if(b == entryBlock) continue;
 				I32 newIdom = -1;
 				for(U32 k = predStart[b]; k < predStart[b + 1]; ++k) {
 					I32 p = predFlat[k];
-					if(blocks[p].idom == -1)
-						continue;
+					if(blocks[p].idom == -1) continue;
 					newIdom = (newIdom == -1) ? p : intersect(p, newIdom);
 				}
 				if(newIdom != -1 && blocks[b].idom != newIdom) {
@@ -215,29 +202,22 @@ namespace rat {
 
 	I32 Schedule::intersect(I32 a, I32 b) const {
 		while(a != b) {
-			while(post[a] < post[b])
-				a = blocks[a].idom;
-			while(post[b] < post[a])
-				b = blocks[b].idom;
+			while(post[a] < post[b]) a = blocks[a].idom;
+			while(post[b] < post[a]) b = blocks[b].idom;
 		}
 		return a;
 	}
 
 	B32 Schedule::dominates(I32 a, I32 b) const {
-		while(blocks[b].domDepth > blocks[a].domDepth)
-			b = blocks[b].idom;
+		while(blocks[b].domDepth > blocks[a].domDepth) b = blocks[b].idom;
 		return a == b;
 	}
 
 	I32 Schedule::lca(I32 a, I32 b) const {
-		if(a < 0)
-			return b;
-		if(b < 0)
-			return a;
-		while(blocks[a].domDepth > blocks[b].domDepth)
-			a = blocks[a].idom;
-		while(blocks[b].domDepth > blocks[a].domDepth)
-			b = blocks[b].idom;
+		if(a < 0) return b;
+		if(b < 0) return a;
+		while(blocks[a].domDepth > blocks[b].domDepth) a = blocks[a].idom;
+		while(blocks[b].domDepth > blocks[a].domDepth) b = blocks[b].idom;
 		while(a != b) {
 			a = blocks[a].idom;
 			b = blocks[b].idom;
@@ -263,8 +243,7 @@ namespace rat {
 		U32 gen = 0;
 		List<I32> stack;
 		for(I32 h = 0; h < count; ++h) {
-			if(backHead[h] < 0)
-				continue;
+			if(backHead[h] < 0) continue;
 			U32 g = ++gen;
 			stamp[h] = g; // header bounds the backward walk
 			++blocks[h].loopDepth;
@@ -295,33 +274,27 @@ namespace rat {
 		for(I32 b : rpoOrder) {
 			Block& bl = blocks[b];
 			bl.minDepthAbove = bl.loopDepth;
-			if(b != entryBlock)
-				bl.minDepthAbove = std::min(bl.loopDepth, blocks[bl.idom].minDepthAbove);
+			if(b != entryBlock) bl.minDepthAbove = std::min(bl.loopDepth, blocks[bl.idom].minDepthAbove);
 		}
 	}
 
 	B32 Schedule::isFloating(const Node* n) {
 		Opcode op = n->getOpcode();
-		if(op == Opcode::Alloc)
-			return false;
-		if(op == Opcode::Global)
-			return true;
+		if(op == Opcode::Alloc) return false;
+		if(op == Opcode::Global) return true;
 		if(op == Opcode::Constant)
 			return n->getType()->isFloat() && n->getType()->getFloatWidth() != 128;
-		if(op == Opcode::Load || op == Opcode::Select)
-			return true;
+		if(op == Opcode::Load || op == Opcode::Select) return true;
 		return isArithmeticOpcode(op) || isVectorUtilOpcode(op);
 	}
 
 	B32 Schedule::mayTrap(const Node* n) {
 		Opcode op = n->getOpcode();
-		if(op == Opcode::Load)
-			return true;
+		if(op == Opcode::Load) return true;
 		if(op != Opcode::SDiv && op != Opcode::UDiv && op != Opcode::SRem && op != Opcode::URem)
 			return false;
 		const ConstantNode* c = dyn_cast<ConstantNode>(cast<BinaryNode>(n)->getRHS());
-		if(!c)
-			return true;
+		if(!c) return true;
 		I64 d = signExtend(c->getValue(), n->getType()->getIntWidth());
 		B32 isSigned = op == Opcode::SDiv || op == Opcode::SRem;
 		return d == 0 || (isSigned && d == -1); // INT_MIN / -1 traps
@@ -330,23 +303,18 @@ namespace rat {
 	// a load inside a global this module defines cannot fault, so it may run before a branch
 	B32 Schedule::loadsGlobal(const Node* n) const {
 		const LoadNode* l = dyn_cast<LoadNode>(n);
-		if(!l)
-			return false;
+		if(!l) return false;
 		const GlobalNode* g = dyn_cast<GlobalNode>(l->getPointer());
-		if(!g)
-			return false;
+		if(!g) return false;
 		const Global* obj = fn.getModule().getGlobal(g->getSymbol());
 		return obj && !obj->isAlias() && obj->getType()->byteSize(8) >= l->getType()->byteSize(8);
 	}
 
 	B32 Schedule::isGuarded(const Node* n) const {
-		if(isa<LoadNode>(n))
-			return false;
-		if(mayTrap(n))
-			return true;
+		if(isa<LoadNode>(n)) return false;
+		if(mayTrap(n)) return true;
 		for(U32 i = 0, e = n->getInputCount(); i < e; ++i)
-			if(const Node* in = n->getInput(i); in && guarded[in->getId()])
-				return true;
+			if(const Node* in = n->getInput(i); in && guarded[in->getId()]) return true;
 		return false;
 	}
 
@@ -362,16 +330,12 @@ namespace rat {
 		while(true) {
 			if(blocks[cur].loopDepth < blocks[pick].loopDepth) {
 				pick = cur;
-				if(remat)
-					break; // first depth drop only
+				if(remat) break; // first depth drop only
 			}
-			if(cur == early || cur == entryBlock)
-				break;
+			if(cur == early || cur == entryBlock) break;
 			I32 next = blocks[cur].idom;
-			if(next == cur)
-				break;
-			if(trapping && blocks[next].succs.size() != 1)
-				break;
+			if(next == cur) break;
+			if(trapping && blocks[next].succs.size() != 1) break;
 			cur = next;
 		}
 		return pick;
@@ -379,12 +343,9 @@ namespace rat {
 
 	// pinned nodes and the call or asm a projection reads are placed already, -1 is no constraint
 	I32 Schedule::fixedDataBlock(Node* n, const List<I32>& early) const {
-		if(isFloating(n))
-			return early[n->getId()];
-		if(PhiNode* phi = dyn_cast<PhiNode>(n))
-			return blockOfHead(phi->getRegion());
-		if(ProjNode* p = dyn_cast<ProjNode>(n))
-			return blockOf(p->getProducer());
+		if(isFloating(n)) return early[n->getId()];
+		if(PhiNode* phi = dyn_cast<PhiNode>(n)) return blockOfHead(phi->getRegion());
+		if(ProjNode* p = dyn_cast<ProjNode>(n)) return blockOf(p->getProducer());
 		return blockOf(n);
 	}
 
@@ -392,8 +353,7 @@ namespace rat {
 	void Schedule::scheduleEarly(const List<Node*>& work, List<I32>& early) {
 		List<Pair<Node*, U32>> stack; // node, next input
 		for(Node* root : work) {
-			if(early[root->getId()] >= 0)
-				continue;
+			if(early[root->getId()] >= 0) continue;
 			stack.push_back({root, 0});
 			while(!stack.empty()) {
 				Node* n = stack.back().first;
@@ -404,8 +364,7 @@ namespace rat {
 				stack.pop_back();
 				I32 e = deepestInput(n, early);
 				// a load's placement follows from its home block alone
-				if(isa<LoadNode>(n))
-					e = hoistTarget(n, homeBlock(n), e);
+				if(isa<LoadNode>(n)) e = hoistTarget(n, homeBlock(n), e);
 				early[n->getId()] = e;
 				guarded[n->getId()] = isGuarded(n);
 			}
@@ -416,8 +375,7 @@ namespace rat {
 	Node* Schedule::pendingInput(const Node* n, U32& next, const List<I32>& early) {
 		for(U32 e = n->getInputCount(); next < e; ++next) {
 			Node* in = n->getInput(next);
-			if(in && early[in->getId()] < 0 && isFloating(in))
-				return in;
+			if(in && early[in->getId()] < 0 && isFloating(in)) return in;
 		}
 		return nullptr;
 	}
@@ -427,11 +385,9 @@ namespace rat {
 		U32 first = isa<LoadNode>(n) ? 1 : 0;
 		for(U32 i = first, ie = n->getInputCount(); i < ie; ++i) {
 			Node* in = n->getInput(i);
-			if(!in)
-				continue;
+			if(!in) continue;
 			I32 b = fixedDataBlock(in, early);
-			if(b >= 0 && blocks[b].domDepth > blocks[e].domDepth)
-				e = b;
+			if(b >= 0 && blocks[b].domDepth > blocks[e].domDepth) e = b;
 		}
 		return e;
 	}
@@ -441,15 +397,12 @@ namespace rat {
 			I32 rb = headBlock(phi->getRegion());
 			I32 acc = -1;
 			for(U32 i = 0, e = phi->getValueCount(); i < e; ++i)
-				if(phi->getValue(i) == n)
-					acc = lca(acc, ctrlBlock(blocks[rb].head->getInput(i)));
+				if(phi->getValue(i) == n) acc = lca(acc, ctrlBlock(blocks[rb].head->getInput(i)));
 			return acc < 0 ? rb : acc;
 		}
 		I32 b = nodeBlock[u->getId()];
-		if(b >= 0)
-			return b;
-		if(isa<ReturnNode>(u) || isa<IfNode>(u))
-			return homeBlock(u);
+		if(b >= 0) return b;
+		if(isa<ReturnNode>(u) || isa<IfNode>(u)) return homeBlock(u);
 		return -1;
 	}
 
@@ -461,8 +414,7 @@ namespace rat {
 		List<U8> done(fn.idBound(), 0);
 		List<Pair<Node*, U32>> stack; // node, next user
 		for(U32 wi = (U32)work.size(); wi-- > 0;) {
-			if(done[work[wi]->getId()])
-				continue;
+			if(done[work[wi]->getId()]) continue;
 			stack.push_back({work[wi], 0});
 			while(!stack.empty()) {
 				Node* n = stack.back().first;
@@ -473,37 +425,31 @@ namespace rat {
 				stack.pop_back();
 				done[n->getId()] = 1;
 				I32 late = lateBlock(n);
-				if(late >= 0)
-					place(n, late, early);
+				if(late >= 0) place(n, late, early);
 			}
 		}
 	}
 
 	Node* Schedule::pendingUser(const Node* n, U32& next, const List<U8>& done) {
-		if(isa<LoadNode>(n))
-			return nullptr;
+		if(isa<LoadNode>(n)) return nullptr;
 		NodeSpan users = n->getUsers();
 		for(; next < users.size(); ++next)
-			if(!done[users[next]->getId()] && isFloating(users[next]))
-				return users[next];
+			if(!done[users[next]->getId()] && isFloating(users[next])) return users[next];
 		return nullptr;
 	}
 
 	I32 Schedule::lateBlock(Node* n) const {
 		// floating loads move up from where they were built but never
 		// below it, so the home block is a sound late bound
-		if(isa<LoadNode>(n))
-			return homeBlock(n);
+		if(isa<LoadNode>(n)) return homeBlock(n);
 		I32 late = -1;
-		for(Node* u : n->getUsers())
-			late = lca(late, useBlock(u, n));
+		for(Node* u : n->getUsers()) late = lca(late, useBlock(u, n));
 		return late; // -1 when no use is placed
 	}
 
 	// a head starts its block, a call or asm control proj follows its producer
 	I32 Schedule::anchorBlock(const Node* ctrl) const {
-		if(I32 b = blockOfHead(ctrl); b >= 0)
-			return b;
+		if(I32 b = blockOfHead(ctrl); b >= 0) return b;
 		const ProjNode* p = dyn_cast<ProjNode>(ctrl);
 		return p ? blockOf(p->getProducer()) : -1;
 	}
@@ -518,17 +464,14 @@ namespace rat {
 
 	B32 Schedule::emitsEarly(const Node* n) {
 		NodeSpan users = n->getUsers();
-		if(users.empty() || isa<LoadNode>(n) || !isFloating(n))
-			return true;
+		if(users.empty() || isa<LoadNode>(n) || !isFloating(n)) return true;
 		for(Node* u : users)
-			if(!isa<PhiNode>(u))
-				return true;
+			if(!isa<PhiNode>(u)) return true;
 		B32 readsUser = false;
 		for(U32 i = 0, e = n->getInputCount(); i < e; ++i) {
 			Node* in = n->getInput(i);
 			B32 user = std::find(users.begin(), users.end(), in) != users.end();
-			if(!user && !isa<ConstantNode>(in))
-				return true;
+			if(!user && !isa<ConstantNode>(in)) return true;
 			readsUser |= user;
 		}
 		return !readsUser;
@@ -537,22 +480,19 @@ namespace rat {
 	void Schedule::buildBlockLists() {
 		U32 nb = (U32)blocks.size();
 		List<Pair<U32, Node*>> keyed; // (block, node)
-		for(Node* phi : dataPhis)
-			keyed.emplace_back(headBlock(cast<PhiNode>(phi)->getRegion()), phi);
+		for(Node* phi : dataPhis) keyed.emplace_back(headBlock(cast<PhiNode>(phi)->getRegion()), phi);
 		detail::groupBy(keyed, nb, phiStart, phiFlat);
 
 		// placed nodes in function (id) order, induction steps last
 		List<Node*> listed;
 		for(Node* n : floating)
-			if(nodeBlock[n->getId()] >= 0)
-				listed.push_back(n);
+			if(nodeBlock[n->getId()] >= 0) listed.push_back(n);
 		auto mid = listed.insert(listed.end(), pinned.begin(), pinned.end());
 		std::sort(mid, listed.end(), detail::earlierId);
 		std::inplace_merge(listed.begin(), mid, listed.end(), detail::earlierId);
 		std::stable_partition(listed.begin(), listed.end(), emitsEarly);
 		keyed.clear();
-		for(Node* n : listed)
-			keyed.emplace_back(nodeBlock[n->getId()], n);
+		for(Node* n : listed) keyed.emplace_back(nodeBlock[n->getId()], n);
 		detail::groupBy(keyed, nb, nodeStart, nodeFlat);
 
 		TopoScratch scratch;
@@ -582,18 +522,15 @@ namespace rat {
 	} // namespace detail
 
 	B32 Schedule::TopoScratch::writtenHere(const Node* m) const {
-		if(const ProjNode* p = dyn_cast<ProjNode>(m))
-			m = p->getProducer();
+		if(const ProjNode* p = dyn_cast<ProjNode>(m)) m = p->getProducer();
 		return isMemWriter(m) && local(m) >= 0;
 	}
 
 	// extra ordering edges
 	void Schedule::TopoScratch::addEdge(Node* before, Node* after) {
-		if(before == after)
-			return;
+		if(before == after) return;
 		I32 bi = local(before), ai = local(after);
-		if(bi < 0 || ai < 0)
-			return;
+		if(bi < 0 || ai < 0) return;
 		backward |= bi > ai;
 		succTo.push_back(ai);
 		succNext.push_back(succHead[bi]);
@@ -615,10 +552,8 @@ namespace rat {
 
 	// reorders nodes[0, k) in place
 	void Schedule::topoOrder(Node** nodes, U32 k, const AliasAnalysis& aa, TopoScratch& s) const {
-		if(k < 2)
-			return;
-		for(U32 i = 0; i < k; ++i)
-			s.localOf[nodes[i]->getId()] = (I32)i;
+		if(k < 2) return;
+		for(U32 i = 0; i < k; ++i) s.localOf[nodes[i]->getId()] = (I32)i;
 		s.inDeg.assign(k, 0);
 		s.succHead.assign(k, -1);
 		s.succNext.clear();
@@ -633,30 +568,24 @@ namespace rat {
 		s.out.clear();
 		s.ready.clear();
 		for(U32 i = 0; i < k && s.backward; ++i)
-			if(s.inDeg[i] == 0)
-				s.push((I32)i);
+			if(s.inDeg[i] == 0) s.push((I32)i);
 		while(!s.ready.empty()) {
 			I32 i = s.pop();
 			s.out.push_back(nodes[i]);
 			for(Node* u : nodes[i]->getUsers()) {
 				I32 ui = s.local(u);
-				if(ui >= 0 && --s.inDeg[ui] == 0)
-					s.push(ui);
+				if(ui >= 0 && --s.inDeg[ui] == 0) s.push(ui);
 			}
 			for(I32 e = s.succHead[i]; e >= 0; e = s.succNext[e])
-				if(--s.inDeg[s.succTo[e]] == 0)
-					s.push(s.succTo[e]);
+				if(--s.inDeg[s.succTo[e]] == 0) s.push(s.succTo[e]);
 		}
 
-		for(U32 i = 0; i < k; ++i)
-			s.localOf[nodes[i]->getId()] = -1;
-		for(I32 sid : s.touchedSt)
-			s.stHead[sid] = s.stackTail[sid] = -1;
+		for(U32 i = 0; i < k; ++i) s.localOf[nodes[i]->getId()] = -1;
+		for(I32 sid : s.touchedSt) s.stHead[sid] = s.stackTail[sid] = -1;
 		s.touchedSt.clear();
 
 		assert((!s.backward || s.out.size() == k) && "cycle in intra-block schedule");
-		if(s.backward)
-			std::copy(s.out.begin(), s.out.end(), nodes);
+		if(s.backward) std::copy(s.out.begin(), s.out.end(), nodes);
 	}
 
 	// a load runs before the first writer on its state's chain that may clobber it
@@ -664,33 +593,25 @@ namespace rat {
 		s.chain.clear();
 		for(Node* n : nodes) {
 			LoadNode* ld = dyn_cast<LoadNode>(n);
-			if(!ld || !ld->getMemory())
-				continue;
+			if(!ld || !ld->getMemory()) continue;
 			I32 start = s.stHead[ld->getMemory()->getId()];
-			if(start < 0 && !s.writtenHere(ld->getMemory()))
-				start = s.entry;
-			if(start < 0)
-				continue;
-			if(I32 w = firstClobber(nodes, ld, start, aa, s); w >= 0)
-				s.addEdge(ld, nodes[w]);
+			if(start < 0 && !s.writtenHere(ld->getMemory())) start = s.entry;
+			if(start < 0) continue;
+			if(I32 w = firstClobber(nodes, ld, start, aa, s); w >= 0) s.addEdge(ld, nodes[w]);
 		}
 	}
 
 	B32 Schedule::mayNotReturn(const Node* n) {
-		if(const AsmNode* a = dyn_cast<AsmNode>(n))
-			return !a->getText().empty();
+		if(const AsmNode* a = dyn_cast<AsmNode>(n)) return !a->getText().empty();
 		return isa<CallNode>(n);
 	}
 
 	void Schedule::addTrapEdges(NodeSpan nodes, TopoScratch& s) {
 		s.calls.clear();
 		for(U32 i = 0; i < nodes.size(); ++i) {
-			if(isa<LoadNode>(nodes[i]) || !mayTrap(nodes[i]))
-				continue;
-			if(s.calls.empty() && !numberCalls(nodes, s))
-				return;
-			if(I32 c = needOf(nodes, i, s); c > 0)
-				s.addEdge(nodes[s.calls[c - 1]], nodes[i]);
+			if(isa<LoadNode>(nodes[i]) || !mayTrap(nodes[i])) continue;
+			if(s.calls.empty() && !numberCalls(nodes, s)) return;
+			if(I32 c = needOf(nodes, i, s); c > 0) s.addEdge(nodes[s.calls[c - 1]], nodes[i]);
 		}
 	}
 
@@ -700,26 +621,21 @@ namespace rat {
 		for(I32 w = s.entry; w >= 0;) {
 			Node* out = nodes[w];
 			s.callPos[w] = (I32)s.calls.size();
-			if(mayNotReturn(out))
-				s.calls.push_back(w);
+			if(mayNotReturn(out)) s.calls.push_back(w);
 			if(isa<CallNode>(out) || isa<AsmNode>(out))
 				out = out->projection(CallNode::memoryProjIndex());
 			w = -1;
-			if(out)
-				w = s.stHead[out->getId()];
+			if(out) w = s.stHead[out->getId()];
 		}
 		return !s.calls.empty();
 	}
 
 	I32 Schedule::callsBefore(const Node* n, const TopoScratch& s) {
 		Node* w = memoryInput(n);
-		if(!w)
-			return 0;
-		if(ProjNode* p = dyn_cast<ProjNode>(w))
-			w = p->getProducer();
+		if(!w) return 0;
+		if(ProjNode* p = dyn_cast<ProjNode>(w)) w = p->getProducer();
 		I32 wi = s.local(w);
-		if(wi < 0 || s.callPos[wi] < 0)
-			return 0;
+		if(wi < 0 || s.callPos[wi] < 0) return 0;
 		return s.callPos[wi] + mayNotReturn(w);
 	}
 
@@ -755,15 +671,13 @@ namespace rat {
 		s.rank.assign(k, -1);
 		for(U32 i = 0; i < k; ++i) {
 			Node* mem = memoryInput(nodes[i]);
-			if(!mem || !isMemWriter(nodes[i]))
-				continue;
+			if(!mem || !isMemWriter(nodes[i])) continue;
 			if(isa<StoreNode>(mem) && s.local(mem) >= 0 && s.stHead[mem->getId()] == (I32)i)
 				continue; // inside the chain of mem
 			for(I32 w = (I32)i; w >= 0; w = s.stHead[nodes[w]->getId()]) {
 				s.rank[w] = (I32)s.chain.size();
 				s.chain.push_back(w);
-				if(!isa<StoreNode>(nodes[w]))
-					break;
+				if(!isa<StoreNode>(nodes[w])) break;
 			}
 			s.chain.push_back(-1);
 		}
@@ -776,8 +690,7 @@ namespace rat {
 			I32 w = s.chain[p];
 			U32 obj = 0;
 			if(w >= 0)
-				if(StoreNode* st = dyn_cast<StoreNode>(nodes[w]))
-					obj = aa.addr(st->getPointer()).object;
+				if(StoreNode* st = dyn_cast<StoreNode>(nodes[w])) obj = aa.addr(st->getPointer()).object;
 			if(obj) {
 				s.nextWild[p] = s.nextWild[p + 1];
 				s.byObject.push_back({obj, (I32)p});
@@ -794,8 +707,7 @@ namespace rat {
 		I32 w = start;
 		while(w >= 0) {
 			StoreNode* st = dyn_cast<StoreNode>(nodes[w]);
-			if(!st || detail::storeMayAliasLoad(aa, st, ld))
-				break;
+			if(!st || detail::storeMayAliasLoad(aa, st, ld)) break;
 			w = s.stHead[st->getId()];
 		}
 		return w;
@@ -804,8 +716,7 @@ namespace rat {
 	I32 Schedule::firstClobber(
 			NodeSpan nodes, LoadNode* ld, I32 start, const AliasAnalysis& aa, TopoScratch& s) {
 		U32 obj = aa.addr(ld->getPointer()).object;
-		if(!obj)
-			return walkClobber(nodes, ld, start, aa, s); // a store to another base may alias
+		if(!obj) return walkClobber(nodes, ld, start, aa, s); // a store to another base may alias
 		if(s.chain.empty()) {
 			rankWriters(nodes, s);
 			indexObjects(nodes, aa, s);
@@ -817,8 +728,7 @@ namespace rat {
 		auto it = std::lower_bound(s.byObject.begin(), s.byObject.end(), key);
 		for(; it != s.byObject.end() && it->first == key.first && it->second < bound; ++it) {
 			I32 w = s.chain[it->second];
-			if(detail::storeMayAliasLoad(aa, cast<StoreNode>(nodes[w]), ld))
-				return w;
+			if(detail::storeMayAliasLoad(aa, cast<StoreNode>(nodes[w]), ld)) return w;
 		}
 		return s.chain[bound];
 	}
@@ -828,16 +738,12 @@ namespace rat {
 			Node* n = nodes[i];
 			Node* mem = memoryInput(n);
 			Node* prod = mem;
-			if(ProjNode* p = dyn_cast<ProjNode>(prod))
-				prod = p->getProducer();
-			if(prod && isMemWriter(prod))
-				s.addEdge(prod, n);
+			if(ProjNode* p = dyn_cast<ProjNode>(prod)) prod = p->getProducer();
+			if(prod && isMemWriter(prod)) s.addEdge(prod, n);
 			if(mem && isMemWriter(n)) {
-				if(s.stHead[mem->getId()] < 0)
-					s.touchedSt.push_back((I32)mem->getId());
+				if(s.stHead[mem->getId()] < 0) s.touchedSt.push_back((I32)mem->getId());
 				s.stHead[mem->getId()] = (I32)i;
-				if(s.entry < 0 && !s.writtenHere(mem))
-					s.entry = (I32)i;
+				if(s.entry < 0 && !s.writtenHere(mem)) s.entry = (I32)i;
 			}
 			for(U32 j = 0, e = n->getInputCount(); j < e; ++j) {
 				Node* in = n->getInput(j);
@@ -845,8 +751,7 @@ namespace rat {
 					++s.inDeg[i];
 					s.backward |= s.local(in) > (I32)i;
 				}
-				if(ProjNode* p = dyn_cast<ProjNode>(in))
-					s.addEdge(p->getProducer(), n);
+				if(ProjNode* p = dyn_cast<ProjNode>(in)) s.addEdge(p->getProducer(), n);
 			}
 		}
 	}
@@ -864,8 +769,7 @@ namespace rat {
 				s.touchedSt.push_back((I32)state);
 			s.stackTail[state] = (I32)i;
 			// it runs before the writer that ends its state
-			if(I32 w = s.stHead[state]; w >= 0)
-				s.addEdge(n, nodes[w]);
+			if(I32 w = s.stHead[state]; w >= 0) s.addEdge(n, nodes[w]);
 		}
 	}
 } // namespace rat

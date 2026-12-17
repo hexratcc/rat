@@ -34,3 +34,8 @@ ConstructorInitializerIndentWidth: 0
 
 # enums, one enumerator per line
 AllowShortEnumsOnASingleLine: false
+
+# short statements on one line
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortLoopsOnASingleLine: true

@@ -27,8 +27,7 @@ namespace rat {
 
 	VReg MachineFunc::newVReg(U32 cls) {
 		VReg v = nextVReg++;
-		if(vregClass.size() <= v)
-			vregClass.resize(v + 1, 0);
+		if(vregClass.size() <= v) vregClass.resize(v + 1, 0);
 		vregClass[v] = cls;
 		return v;
 	}
@@ -39,19 +38,16 @@ namespace rat {
 	}
 
 	U32 MachineFunc::joinDbg(U32 first, U32 second) {
-		if(!first || !second)
-			return first ? first : second;
+		if(!first || !second) return first ? first : second;
 		U32 tail = first;
-		while(dbg[tail].next)
-			tail = dbg[tail].next;
+		while(dbg[tail].next) tail = dbg[tail].next;
 		dbg[tail].next = second;
 		return first;
 	}
 
 	U32 MachineFunc::copyDbg(U32 chain) {
 		U32 head = 0;
-		for(U32 r = chain; r; r = dbg[r].next)
-			addDbg(head, dbg[r].inst, dbg[r].loc);
+		for(U32 r = chain; r; r = dbg[r].next) addDbg(head, dbg[r].inst, dbg[r].loc);
 		return head;
 	}
 } // namespace rat

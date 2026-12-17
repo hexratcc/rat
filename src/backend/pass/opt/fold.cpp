@@ -7,14 +7,12 @@
 namespace rat {
 	namespace detail {
 		U64 maskW(I64 v, U32 w) {
-			if(w >= 64)
-				return (U64)v;
+			if(w >= 64) return (U64)v;
 			return (U64)v & (((U64)1 << w) - 1);
 		}
 
 		I64 normalizeConst(I64 v, U32 w) {
-			if(w == 1)
-				return v & 1;
+			if(w == 1) return v & 1;
 			return signExtend(v, w);
 		}
 
@@ -25,27 +23,23 @@ namespace rat {
 
 		I32 pow2Log(Node* n, U32 w) {
 			ConstantNode* c = dyn_cast<ConstantNode>(n);
-			if(!c)
-				return -1;
+			if(!c) return -1;
 			U64 u = maskW(c->getValue(), w);
-			if(u == 0 || (u & (u - 1)) != 0)
-				return -1;
+			if(u == 0 || (u & (u - 1)) != 0) return -1;
 			I32 k = countTrailingZeros64(u);
 			return (k >= 1 && k < (I32)w) ? k : -1;
 		}
 
 		B32 matchVarConst(Node* n, Opcode want, Node*& base, I64& c) {
 			BinaryNode* b = dyn_cast<BinaryNode>(n);
-			if(!b || b->getOpcode() != want)
-				return false;
+			if(!b || b->getOpcode() != want) return false;
 			ConstantNode* k = dyn_cast<ConstantNode>(b->getRHS());
 			base = b->getLHS();
 			if(!k && (want == Opcode::Add || want == Opcode::Mul)) { // a constant on either side
 				k = dyn_cast<ConstantNode>(b->getLHS());
 				base = b->getRHS();
 			}
-			if(!k)
-				return false;
+			if(!k) return false;
 			c = k->getValue();
 			return true;
 		}
@@ -67,29 +61,16 @@ namespace rat {
 		I64 sa = signExtend(a, w), sb = signExtend(b, w);
 		I64 r;
 		switch(op) {
-		case Opcode::Add:
-			r = (I64)((U64)a + (U64)b);
-			break;
-		case Opcode::Sub:
-			r = (I64)((U64)a - (U64)b);
-			break;
-		case Opcode::Mul:
-			r = (I64)((U64)a * (U64)b);
-			break;
-		case Opcode::And:
-			r = a & b;
-			break;
-		case Opcode::Or:
-			r = a | b;
-			break;
-		case Opcode::Xor:
-			r = a ^ b;
-			break;
+		case Opcode::Add: r = (I64)((U64)a + (U64)b); break;
+		case Opcode::Sub: r = (I64)((U64)a - (U64)b); break;
+		case Opcode::Mul: r = (I64)((U64)a * (U64)b); break;
+		case Opcode::And: r = a & b; break;
+		case Opcode::Or: r = a | b; break;
+		case Opcode::Xor: r = a ^ b; break;
 		case Opcode::Shl:
 		case Opcode::LShr:
 		case Opcode::AShr:
-			if(b < 0 || b >= (I64)w)
-				return false;
+			if(b < 0 || b >= (I64)w) return false;
 			if(op == Opcode::Shl)
 				r = (I64)((U64)a << b);
 			else if(op == Opcode::LShr)
@@ -99,11 +80,9 @@ namespace rat {
 			break;
 		case Opcode::Rotl:
 		case Opcode::Rotr: {
-			if(b < 0)
-				return false;
+			if(b < 0) return false;
 			U32 c = (U32)((U64)b & (w - 1));
-			if(op == Opcode::Rotr)
-				c = c ? w - c : 0;
+			if(op == Opcode::Rotr) c = c ? w - c : 0;
 			r = (I64)(c ? ((ua << c) | (ua >> (w - c))) : ua);
 			break;
 		}
@@ -115,64 +94,37 @@ namespace rat {
 			break;
 		case Opcode::UDiv:
 		case Opcode::URem:
-			if(ub == 0)
-				return false;
+			if(ub == 0) return false;
 			r = (I64)(op == Opcode::UDiv ? ua / ub : ua % ub);
 			break;
-		case Opcode::Neg:
-			r = -a;
-			break;
-		case Opcode::Not:
-			r = ~a;
-			break;
+		case Opcode::Neg: r = -a; break;
+		case Opcode::Not: r = ~a; break;
 		case Opcode::Clz:
 		case Opcode::Ctz:
 			// undefined at zero
-			if(ua == 0)
-				return false;
+			if(ua == 0) return false;
 			if(op == Opcode::Clz)
 				out = countLeadingZeros64(ua) - (64 - (I64)w);
 			else
 				out = countTrailingZeros64(ua);
 			return true;
 		case Opcode::Popcnt:
-			for(out = 0; ua != 0; ua &= ua - 1)
-				++out;
+			for(out = 0; ua != 0; ua &= ua - 1) ++out;
 			return true;
 		case Opcode::Bswap:
 			r = 0;
-			for(U32 n = 0; n < w; n += 8)
-				r = (I64)(((U64)r << 8) | ((ua >> n) & 0xff));
+			for(U32 n = 0; n < w; n += 8) r = (I64)(((U64)r << 8) | ((ua >> n) & 0xff));
 			break;
-		case Opcode::Eq:
-			r = ua == ub;
-			break;
-		case Opcode::Ne:
-			r = ua != ub;
-			break;
-		case Opcode::Slt:
-			r = sa < sb;
-			break;
-		case Opcode::Sle:
-			r = sa <= sb;
-			break;
-		case Opcode::Ult:
-			r = ua < ub;
-			break;
-		case Opcode::Ule:
-			r = ua <= ub;
-			break;
-		case Opcode::Trunc:
-			r = a;
-			break;
-		case Opcode::SExt:
-			r = sa;
-			break;
-		case Opcode::ZExt:
-			r = (I64)ua;
-			break;
-		default:
-			return false;
+		case Opcode::Eq: r = ua == ub; break;
+		case Opcode::Ne: r = ua != ub; break;
+		case Opcode::Slt: r = sa < sb; break;
+		case Opcode::Sle: r = sa <= sb; break;
+		case Opcode::Ult: r = ua < ub; break;
+		case Opcode::Ule: r = ua <= ub; break;
+		case Opcode::Trunc: r = a; break;
+		case Opcode::SExt: r = sa; break;
+		case Opcode::ZExt: r = (I64)ua; break;
+		default: return false;
 		}
 		out = detail::normalizeConst(r, to->getIntWidth());
 		return true;
@@ -183,38 +135,28 @@ namespace rat {
 			switch(op) {
 			case Opcode::Sub:
 			case Opcode::Xor:
-				if(isZeroConst(rhs))
-					return lhs;
-				if(lhs == rhs)
-					return constant(fn, ty, 0);
+				if(isZeroConst(rhs)) return lhs;
+				if(lhs == rhs) return constant(fn, ty, 0);
 				break;
 			case Opcode::Mul:
-				if(isConstWithValue(rhs, 1))
-					return lhs;
-				if(isZeroConst(rhs))
-					return constant(fn, ty, 0);
+				if(isConstWithValue(rhs, 1)) return lhs;
+				if(isZeroConst(rhs)) return constant(fn, ty, 0);
 				break;
 			case Opcode::And:
-				if(lhs == rhs || isAllOnesConst(rhs, w))
-					return lhs;
-				if(isZeroConst(rhs))
-					return constant(fn, ty, 0);
+				if(lhs == rhs || isAllOnesConst(rhs, w)) return lhs;
+				if(isZeroConst(rhs)) return constant(fn, ty, 0);
 				return foldSExtMask(fn, ty, lhs, rhs);
 			case Opcode::Or:
-				if(lhs == rhs || isZeroConst(rhs))
-					return lhs;
-				if(isAllOnesConst(rhs, w))
-					return constant(fn, ty, -1);
+				if(lhs == rhs || isZeroConst(rhs)) return lhs;
+				if(isAllOnesConst(rhs, w)) return constant(fn, ty, -1);
 				return foldRotate(fn, w, lhs, rhs);
 			case Opcode::Add:
 			case Opcode::Shl:
 			case Opcode::LShr:
 			case Opcode::AShr:
-				if(isZeroConst(rhs))
-					return lhs;
+				if(isZeroConst(rhs)) return lhs;
 				break;
-			default:
-				break;
+			default: break;
 			}
 			return nullptr;
 		}
@@ -222,37 +164,27 @@ namespace rat {
 		// sext(x) & (2^sw-1) == zext(x)
 		Node* foldSExtMask(Function& fn, Type* ty, Node* lhs, Node* rhs) {
 			ConvertNode* cv = dyn_cast<ConvertNode>(lhs);
-			if(!cv || cv->getOpcode() != Opcode::SExt)
-				return nullptr;
+			if(!cv || cv->getOpcode() != Opcode::SExt) return nullptr;
 			Type* srcTy = cv->getOperand()->getType();
-			if(!srcTy || !srcTy->isInt() || srcTy->getIntWidth() >= 64)
-				return nullptr;
+			if(!srcTy || !srcTy->isInt() || srcTy->getIntWidth() >= 64) return nullptr;
 			ConstantNode* mc = dyn_cast<ConstantNode>(rhs);
-			if(!mc || (U64)mc->getValue() != ((1ULL << srcTy->getIntWidth()) - 1))
-				return nullptr;
+			if(!mc || (U64)mc->getValue() != ((1ULL << srcTy->getIntWidth()) - 1)) return nullptr;
 			return fn.make(Opcode::ZExt, ty, {cv->getOperand()});
 		}
 
 		// (x<<c)|(x>>(w-c)) == rotate (32/64-bit only, one rol/ror)
 		Node* foldRotate(Function& fn, U32 w, Node* lhs, Node* rhs) {
-			if(w != 32 && w != 64)
-				return nullptr;
+			if(w != 32 && w != 64) return nullptr;
 			BinaryNode* bl = dyn_cast<BinaryNode>(lhs);
 			BinaryNode* br = dyn_cast<BinaryNode>(rhs);
-			if(!bl || !br)
-				return nullptr;
-			if(bl->getOpcode() == Opcode::LShr && br->getOpcode() == Opcode::Shl)
-				std::swap(bl, br);
-			if(bl->getOpcode() != Opcode::Shl || br->getOpcode() != Opcode::LShr)
-				return nullptr;
-			if(bl->getLHS() != br->getLHS())
-				return nullptr;
+			if(!bl || !br) return nullptr;
+			if(bl->getOpcode() == Opcode::LShr && br->getOpcode() == Opcode::Shl) std::swap(bl, br);
+			if(bl->getOpcode() != Opcode::Shl || br->getOpcode() != Opcode::LShr) return nullptr;
+			if(bl->getLHS() != br->getLHS()) return nullptr;
 			ConstantNode* cl = dyn_cast<ConstantNode>(bl->getRHS());
 			ConstantNode* cr = dyn_cast<ConstantNode>(br->getRHS());
-			if(!cl || !cr || cl->getValue() <= 0 || cr->getValue() <= 0)
-				return nullptr;
-			if(cl->getValue() + cr->getValue() != (I64)w)
-				return nullptr;
+			if(!cl || !cr || cl->getValue() <= 0 || cr->getValue() <= 0) return nullptr;
+			if(cl->getValue() + cr->getValue() != (I64)w) return nullptr;
 			return fn.binary(Opcode::Rotr, br->getLHS(), br->getRHS());
 		}
 
@@ -260,22 +192,18 @@ namespace rat {
 		// proves that below 64 bits
 		Node* foldBinaryReassoc(
 				Function& fn, Opcode op, Type* ty, U32 w, Node* lhs, ConstantNode* cr, B32 nsw) {
-			if(!cr)
-				return nullptr;
+			if(!cr) return nullptr;
 			Node* base;
 			I64 c1;
 			if(op == Opcode::Add || op == Opcode::Sub) {
 				U64 t2 = op == Opcode::Sub ? (U64)0 - (U64)cr->getValue() : (U64)cr->getValue();
 				for(Opcode inner : {Opcode::Add, Opcode::Sub}) {
-					if(!matchVarConst(lhs, inner, base, c1))
-						continue;
+					if(!matchVarConst(lhs, inner, base, c1)) continue;
 					U64 t1 = inner == Opcode::Sub ? (U64)0 - (U64)c1 : (U64)c1;
 					I64 sum = (I64)(t1 + t2);
 					I64 k = normalizeConst(sum, w);
-					if(w > 1 && w < 64 && k != sum)
-						return nullptr;
-					if(k == 0)
-						return base;
+					if(w > 1 && w < 64 && k != sum) return nullptr;
+					if(k == 0) return base;
 					B32 keep = nsw && w < 64 && cast<BinaryNode>(lhs)->isNsw();
 					return mkBin(fn, Opcode::Add, ty, base, k, keep); // sub-by-const normalizes to add
 				}
@@ -283,12 +211,9 @@ namespace rat {
 			if(op == Opcode::Mul && matchVarConst(lhs, Opcode::Mul, base, c1)) {
 				I64 product = (I64)((U64)c1 * (U64)cr->getValue());
 				I64 k = normalizeConst(product, w);
-				if(w > 1 && w < 64 && k != product)
-					return nullptr;
-				if(k == 0)
-					return constant(fn, ty, 0);
-				if(k == 1)
-					return base;
+				if(w > 1 && w < 64 && k != product) return nullptr;
+				if(k == 0) return constant(fn, ty, 0);
+				if(k == 1) return base;
 				B32 keep = nsw && w < 64 && cast<BinaryNode>(lhs)->isNsw();
 				return mkBin(fn, Opcode::Mul, ty, base, k, keep);
 			}
@@ -313,13 +238,11 @@ namespace rat {
 					r1 = 2 * r1;
 				}
 				if(r2 + 1 >= d - r2) {
-					if(q2 >= 0x7FFFFFFFu)
-						add = true;
+					if(q2 >= 0x7FFFFFFFu) add = true;
 					q2 = 2 * q2 + 1;
 					r2 = 2 * r2 + 1 - d;
 				} else {
-					if(q2 >= 0x80000000u)
-						add = true;
+					if(q2 >= 0x80000000u) add = true;
 					q2 = 2 * q2;
 					r2 = 2 * r2 + 1;
 				}
@@ -408,23 +331,19 @@ namespace rat {
 		// quotient expansion for any supported constant divisor, or nullptr
 		Node* buildDivByConst(Function& fn, Opcode op, Type* ty, U32 w, Node* x, ConstantNode* c) {
 			if(op == Opcode::UDiv || op == Opcode::URem) {
-				if(w != 32)
-					return nullptr; // magic-number path is 32-bit only
+				if(w != 32) return nullptr; // magic-number path is 32-bit only
 				U32 d = (U32)maskW(c->getValue(), w);
 				if(d < 3 || (d & (d - 1)) == 0)
 					return nullptr; // 0/1/2 and powers of two are handled elsewhere
 				return buildUDivByConst(fn, ty, x, d);
 			}
-			if(w < 2 || w > 64)
-				return nullptr;
+			if(w < 2 || w > 64) return nullptr;
 			I64 d = signExtend(c->getValue(), w);
 			I64 mostNegative = -((I64)1 << (w - 1));
-			if(d == 0 || d == 1 || d == -1 || d == mostNegative)
-				return nullptr;
+			if(d == 0 || d == 1 || d == -1 || d == mostNegative) return nullptr;
 			if(d > 0 && (d & (d - 1)) == 0)
 				return buildSDivByPow2(fn, ty, x, w, countTrailingZeros64((U64)d));
-			if(w != 32)
-				return nullptr;
+			if(w != 32) return nullptr;
 			return buildSDivByConst(fn, ty, x, (I32)d);
 		}
 
@@ -436,8 +355,7 @@ namespace rat {
 					return mkBin(fn, Opcode::Shl, ty, lhs, k, nsw && k < (I32)w - 1);
 				break;
 			case Opcode::UDiv:
-				if(I32 k = pow2Log(rhs, w); k > 0)
-					return mkBin(fn, Opcode::LShr, ty, lhs, k);
+				if(I32 k = pow2Log(rhs, w); k > 0) return mkBin(fn, Opcode::LShr, ty, lhs, k);
 				[[fallthrough]];
 			case Opcode::SDiv:
 				if(ConstantNode* c = dyn_cast<ConstantNode>(rhs))
@@ -452,31 +370,24 @@ namespace rat {
 					if(Node* q = buildDivByConst(fn, op, ty, w, lhs, c)) // r = x - (x / d) * d
 						return fn.sub(lhs, mkBin(fn, Opcode::Mul, ty, q, c->getValue()));
 				break;
-			default:
-				break;
+			default: break;
 			}
 			return nullptr;
 		}
 
 		Node*
 		foldShiftOfShift(Function& fn, Opcode op, Type* ty, U32 w, Node* lhs, Node* rhs, B32 nsw) {
-			if(!isShiftOpcode(op))
-				return nullptr;
+			if(!isShiftOpcode(op)) return nullptr;
 			BinaryNode* in = dyn_cast<BinaryNode>(lhs);
 			ConstantNode* cb = dyn_cast<ConstantNode>(rhs);
-			if(!in || in->getOpcode() != op || !cb)
-				return nullptr;
+			if(!in || in->getOpcode() != op || !cb) return nullptr;
 			ConstantNode* ca = dyn_cast<ConstantNode>(in->getRHS());
-			if(!ca)
-				return nullptr;
+			if(!ca) return nullptr;
 			I64 a = ca->getValue(), b = cb->getValue();
-			if(a < 0 || a >= (I64)w || b < 0 || b >= (I64)w)
-				return nullptr;
+			if(a < 0 || a >= (I64)w || b < 0 || b >= (I64)w) return nullptr;
 			Node* x = in->getLHS();
-			if(a + b < (I64)w)
-				return mkBin(fn, op, ty, x, a + b, nsw && in->isNsw());
-			if(op == Opcode::AShr)
-				return mkBin(fn, Opcode::AShr, ty, x, w - 1);
+			if(a + b < (I64)w) return mkBin(fn, op, ty, x, a + b, nsw && in->isNsw());
+			if(op == Opcode::AShr) return mkBin(fn, Opcode::AShr, ty, x, w - 1);
 			return constant(fn, ty, 0);
 		}
 
@@ -484,19 +395,16 @@ namespace rat {
 			Type* ty = lhs->getType();
 			if(ty->isPtr()) {
 				// ptr arithmetic never reaches the int rules, peel the zero-offset identity
-				if((op == Opcode::Add || op == Opcode::Sub) && isZeroConst(rhs))
-					return lhs;
+				if((op == Opcode::Add || op == Opcode::Sub) && isZeroConst(rhs)) return lhs;
 				return nullptr;
 			}
-			if(!ty->isInt())
-				return nullptr;
+			if(!ty->isInt()) return nullptr;
 			U32 w = ty->getIntWidth();
 			ConstantNode* cl = dyn_cast<ConstantNode>(lhs);
 			ConstantNode* cr = dyn_cast<ConstantNode>(rhs);
 			if(cl && cr) {
 				I64 res;
-				if(!evalConst(op, ty, ty, cl->getValue(), cr->getValue(), res))
-					return nullptr;
+				if(!evalConst(op, ty, ty, cl->getValue(), cr->getValue(), res)) return nullptr;
 				return constant(fn, ty, res);
 			}
 
@@ -507,37 +415,30 @@ namespace rat {
 				std::swap(cl, cr);
 			}
 
-			if(Node* r = foldBinaryIdentity(fn, op, ty, w, lhs, rhs))
-				return r;
-			if(Node* r = foldBinaryReassoc(fn, op, ty, w, lhs, cr, nsw))
-				return r;
-			if(Node* r = foldBinaryStrength(fn, op, ty, w, lhs, rhs, nsw))
-				return r;
+			if(Node* r = foldBinaryIdentity(fn, op, ty, w, lhs, rhs)) return r;
+			if(Node* r = foldBinaryReassoc(fn, op, ty, w, lhs, cr, nsw)) return r;
+			if(Node* r = foldBinaryStrength(fn, op, ty, w, lhs, rhs, nsw)) return r;
 			return foldShiftOfShift(fn, op, ty, w, lhs, rhs, nsw);
 		}
 
 		Node* foldUnary(Function& fn, Opcode op, Node* operand) {
 			ConstantNode* c = dyn_cast<ConstantNode>(operand);
 			Type* ty = operand->getType();
-			if(!c || !ty->isInt())
-				return nullptr;
+			if(!c || !ty->isInt()) return nullptr;
 			I64 r;
-			if(!evalConst(op, ty, ty, c->getValue(), 0, r))
-				return nullptr;
+			if(!evalConst(op, ty, ty, c->getValue(), 0, r)) return nullptr;
 			return constant(fn, ty, r);
 		}
 
 		Node* foldCompare(Function& fn, Opcode op, Node* lhs, Node* rhs) {
-			if(!lhs->getType()->isInt())
-				return nullptr;
+			if(!lhs->getType()->isInt()) return nullptr;
 			ConstantNode* cl = dyn_cast<ConstantNode>(lhs);
 			ConstantNode* cr = dyn_cast<ConstantNode>(rhs);
 			if((cl && cr) || lhs == rhs) { // x op x folds like 0 op 0
 				I64 a = cl ? cl->getValue() : 0;
 				I64 b = cr ? cr->getValue() : 0;
 				I64 res;
-				if(!evalConst(op, lhs->getType(), fn.boolTy(), a, b, res))
-					return nullptr;
+				if(!evalConst(op, lhs->getType(), fn.boolTy(), a, b, res)) return nullptr;
 				return fn.constBool(res != 0);
 			}
 			return foldBoolRetest(fn, op, lhs, cr);
@@ -546,10 +447,8 @@ namespace rat {
 		// collapse boolean re-tests, comparing an i1 (possibly zero-extended)
 		// against 0/1 yields the i1 itself or its complement
 		Node* foldBoolRetest(Function& fn, Opcode op, Node* lhs, ConstantNode* cr) {
-			if((op != Opcode::Eq && op != Opcode::Ne) || !cr)
-				return nullptr;
-			if(cr->getValue() != 0 && cr->getValue() != 1)
-				return nullptr;
+			if((op != Opcode::Eq && op != Opcode::Ne) || !cr) return nullptr;
+			if(cr->getValue() != 0 && cr->getValue() != 1) return nullptr;
 			Node* boolean = nullptr;
 			if(lhs->getType()->getIntWidth() == 1) {
 				boolean = lhs;
@@ -557,23 +456,18 @@ namespace rat {
 				if(cv->getOpcode() == Opcode::ZExt && cv->getOperand()->getType()->isInt(1))
 					boolean = cv->getOperand();
 			}
-			if(!boolean)
-				return nullptr;
+			if(!boolean) return nullptr;
 			// (b != 0) == b, (b == 1) == b, the other two are the complement
-			if((op == Opcode::Ne) == (cr->getValue() == 0))
-				return boolean;
+			if((op == Opcode::Ne) == (cr->getValue() == 0)) return boolean;
 			return fn.binary(Opcode::Xor, boolean, constant(fn, boolean->getType(), 1));
 		}
 
 		Node* foldConvert(Function& fn, Opcode op, Node* operand, Type* destType) {
-			if(operand->getType() == destType)
-				return operand;
+			if(operand->getType() == destType) return operand;
 			ConstantNode* c = dyn_cast<ConstantNode>(operand);
-			if(!c || !operand->getType()->isInt() || !destType->isInt())
-				return nullptr;
+			if(!c || !operand->getType()->isInt() || !destType->isInt()) return nullptr;
 			I64 r;
-			if(!evalConst(op, operand->getType(), destType, c->getValue(), 0, r))
-				return nullptr;
+			if(!evalConst(op, operand->getType(), destType, c->getValue(), 0, r)) return nullptr;
 			return constant(fn, destType, r);
 		}
 
@@ -582,8 +476,7 @@ namespace rat {
 			Node* r = nullptr;
 			if(op == Opcode::Select) {
 				SelectNode* s = cast<SelectNode>(n);
-				if(s->getTrue() == s->getFalse())
-					return s->getTrue();
+				if(s->getTrue() == s->getFalse()) return s->getTrue();
 				if(ConstantNode* c = dyn_cast<ConstantNode>(s->getCondition()))
 					return c->getValue() != 0 ? s->getTrue() : s->getFalse();
 			} else if(isBinaryOpcode(op)) {
@@ -602,32 +495,26 @@ namespace rat {
 	} // namespace detail
 
 	inline void FoldPass::push(Node* n) {
-		if(!isArithmeticOpcode(n->getOpcode()) && n->getOpcode() != Opcode::Select)
-			return;
+		if(!isArithmeticOpcode(n->getOpcode()) && n->getOpcode() != Opcode::Select) return;
 		U32 id = n->getId();
-		if(id >= queued.size())
-			queued.resize(id + 1, 0);
-		if(queued[id])
-			return;
+		if(id >= queued.size()) queued.resize(id + 1, 0);
+		if(queued[id]) return;
 		queued[id] = 1;
 		work.push_back(n);
 	}
 
 	void FoldPass::pushFresh(Node* root) {
 		stack.clear();
-		if(root->getId() >= fresh)
-			stack.push_back(root);
+		if(root->getId() >= fresh) stack.push_back(root);
 		U32 top = fresh;
 		while(!stack.empty()) {
 			Node* c = stack.back();
 			stack.pop_back();
-			if(c->getId() >= top)
-				top = c->getId() + 1;
+			if(c->getId() >= top) top = c->getId() + 1;
 			push(c);
 			for(U32 i = 0, e = c->getInputCount(); i < e; ++i) {
 				Node* in = c->getInput(i);
-				if(in && in->getId() >= fresh)
-					stack.push_back(in);
+				if(in && in->getId() >= fresh) stack.push_back(in);
 			}
 		}
 		fresh = top;
@@ -639,27 +526,22 @@ namespace rat {
 		work.clear();
 		work.reserve(fn.size());
 		queued.assign(fn.idBound(), 0);
-		for(Node* n : fn)
-			push(n);
+		for(Node* n : fn) push(n);
 
 		for(U32 i = 0; i < work.size(); ++i) {
 			Node* n = work[i];
 			queued[n->getId()] = 0;
-			if(!n->hasUsers())
-				continue;
+			if(!n->hasUsers()) continue;
 			Node* s = detail::simplify(fn, n);
-			if(s == n)
-				continue;
+			if(s == n) continue;
 			n->replaceAllUsesWith(s);
 			++changed;
 			push(s);
-			for(Node* u : s->getUsers())
-				push(u);
+			for(Node* u : s->getUsers()) push(u);
 			pushFresh(s);
 		}
 
-		if(changed)
-			fn.eliminateDeadNodes();
+		if(changed) fn.eliminateDeadNodes();
 		return changed;
 	}
 } // namespace rat

@@ -100,8 +100,7 @@ namespace rat {
 
 		B32 isLinkerSym(const String& n) {
 			for(const LinkerSym& s : kLinkerSyms)
-				if(n == s.name)
-					return true;
+				if(n == s.name) return true;
 			return false;
 		}
 
@@ -109,8 +108,7 @@ namespace rat {
 		String joinColon(const List<String>& v) {
 			String s;
 			for(U32 i = 0; i < v.size(); ++i) {
-				if(i)
-					s += ':';
+				if(i) s += ':';
 				s += v[i];
 			}
 			return s;
@@ -124,10 +122,8 @@ namespace rat {
 		// byte size of a DW_EH_PE value format, absptr is 8 on x86-64
 		U32 encSize(U8 enc) {
 			switch(enc & 0x07) {
-			case 0x02:
-				return 2;
-			case 0x03:
-				return 4;
+			case 0x02: return 2;
+			case 0x03: return 4;
 			}
 			return 8;
 		}
@@ -141,12 +137,10 @@ namespace rat {
 			skipLeb(ehFrame.data(), i); // code align
 			skipLeb(ehFrame.data(), i); // data align
 			skipLeb(ehFrame.data(), i); // ra reg
-			if(aug[0] != 'z')
-				return 0;
+			if(aug[0] != 'z') return 0;
 			skipLeb(ehFrame.data(), i); // aug data len
 			for(U64 a = 1; a < augLen; ++a) {
-				if(aug[a] == 'R')
-					return ehFrame[i];
+				if(aug[a] == 'R') return ehFrame[i];
 				if(aug[a] == 'L')
 					++i; // lsda enc byte
 				else if(aug[a] == 'P')
@@ -195,8 +189,7 @@ namespace rat {
 				off += 4;
 				continue;
 			}
-			if(len == 0xffffffff)
-				break;
+			if(len == 0xffffffff) break;
 			U64 idOff = off + 4;
 			U32 id = le::rd32(&m[idOff]);
 			if(id != 0 && id <= idOff) { // an fde, its cie starts id bytes back
@@ -229,8 +222,7 @@ namespace rat {
 	// append s to its same-named debug output, keep input align
 	void Linker::mergeDebug(const InObject& obj, InSection& s) {
 		auto [it, fresh] = debugOutIndex.emplace(s.name, (U32)debugOuts.size());
-		if(fresh)
-			debugOuts.push_back({s.name, {}, 1});
+		if(fresh) debugOuts.push_back({s.name, {}, 1});
 		s.debugOut = it->second;
 		DebugOut& d = debugOuts[s.debugOut];
 		d.align = std::max(d.align, s.align);
@@ -253,8 +245,7 @@ namespace rat {
 	void Linker::fillBuckets() {
 		for(InObject& obj : objs) {
 			for(InSection& s : obj.sections) {
-				if(!s.keep)
-					continue;
+				if(!s.keep) continue;
 				if(s.bucket == BDebug) {
 					mergeDebug(obj, s);
 					continue;
@@ -286,8 +277,7 @@ namespace rat {
 		}
 
 		for(auto& [name, d] : globals) {
-			if(!d.common)
-				continue;
+			if(!d.common) continue;
 			bucketAlign[BBss] = std::max(bucketAlign[BBss], d.comAlign);
 			bucketSize[BBss] = alignUp(bucketSize[BBss], d.comAlign);
 			d.addr = bucketSize[BBss]; // bucket-relative, absolutized in placeGlobals
@@ -298,16 +288,13 @@ namespace rat {
 	void Linker::sizeSections() {
 		U32 funcImports = 0;
 		for(const Import& im : imports)
-			if(im.kind == Import::Func)
-				++funcImports;
+			if(im.kind == Import::Func) ++funcImports;
 		U32 dataImports = (U32)imports.size() - funcImports;
 		U32 globDatSlots = 0;
 		for(const GotSlot& g : gotSlots)
-			if(g.isImport)
-				++globDatSlots;
+			if(g.isImport) ++globDatSlots;
 		U32 dynSyms = 1 + (U32)imports.size();
-		for(U32 b = 0; b < BucketCount; ++b)
-			size[detail::kBucketSecs[b]] = bucketSize[b];
+		for(U32 b = 0; b < BucketCount; ++b) size[detail::kBucketSecs[b]] = bucketSize[b];
 
 		size[OInterp] = interp.size() + 1;
 		size[OHash] = (U64)(2 + dynSyms + dynSyms) * 4;
@@ -325,8 +312,7 @@ namespace rat {
 		List<U8> dynstr(1, 0);
 		size[ODynamic] = dynamicTable(dynstr, size[ORelaDyn]).size() + 4 * 16;
 		size[ODynstr] = dynstr.size();
-		for(const String& nm : importNames)
-			size[ODynstr] += nm.size() + 1;
+		for(const String& nm : importNames) size[ODynstr] += nm.size() + 1;
 	}
 
 	void Linker::place(OutSec s, U64 align, U64& cursor) {
@@ -372,8 +358,7 @@ namespace rat {
 		U32 pltIndex = 0;
 		for(Import::Kind kind : {Import::Func, Import::Data}) {
 			for(Import& im : imports) {
-				if(im.kind != kind)
-					continue;
+				if(im.kind != kind) continue;
 				im.dynIndex = dynIndex++;
 				if(kind == Import::Func) {
 					im.pltIndex = pltIndex++;
@@ -382,8 +367,7 @@ namespace rat {
 					U64 bytes = im.size ? im.size : 8;
 					U64 align = 1; // the largest of 4 8 16 not above bytes
 					for(U64 fit : {4, 8, 16})
-						if(bytes >= fit)
-							align = fit;
+						if(bytes >= fit) align = fit;
 					size[OBss] = alignUp(size[OBss], align);
 					im.addr = vaddr[OBss] + size[OBss];
 					size[OBss] += bytes;
@@ -410,8 +394,7 @@ namespace rat {
 			U64 addr = detail::kImageBase;
 			if(s.sec != kOutSecs) {
 				addr = vaddr[s.sec];
-				if(s.atEnd)
-					addr += size[s.sec];
+				if(s.atEnd) addr += size[s.sec];
 			}
 			linkerSyms[s.name] = addr;
 		}
@@ -430,20 +413,15 @@ namespace rat {
 		// other types left as is
 		switch(r.type) {
 		case R_X86_64_64:
-		case R_X86_64_DTPOFF64:
-			le::wr(patch, value, 8);
-			break;
+		case R_X86_64_DTPOFF64: le::wr(patch, value, 8); break;
 		case R_X86_64_32:
-		case R_X86_64_DTPOFF32:
-			le::wr(patch, value, 4);
-			break;
+		case R_X86_64_DTPOFF32: le::wr(patch, value, 4); break;
 		}
 	}
 
 	// tls is block-relative, debug sits at vaddr 0
 	U64 Linker::placedAddr(const InSection& sec, U64 value, B32 isTls) const {
-		if(isTls || sec.bucket == BDebug)
-			return sec.outOff + value;
+		if(isTls || sec.bucket == BDebug) return sec.outOff + value;
 		return vaddr[detail::kBucketSecs[sec.bucket]] + sec.outOff + value;
 	}
 
@@ -484,8 +462,7 @@ namespace rat {
 		U64 tlsSize = alignUp(size[OTdata] + size[OTbss], 16);
 		for(U32 oi = 0; oi < objs.size(); ++oi)
 			for(const InRel& r : objs[oi].rels)
-				if(!applyReloc(oi, r, tlsSize))
-					return false;
+				if(!applyReloc(oi, r, tlsSize)) return false;
 		return patchStart();
 	}
 
@@ -493,8 +470,7 @@ namespace rat {
 		const InObject& obj = objs[oi];
 		const InSection& rsec = obj.sections[r.secIdx];
 		U8 b = rsec.bucket;
-		if(b == BBss || b == BTbss)
-			return true; // nobits carries no relocs
+		if(b == BBss || b == BTbss) return true; // nobits carries no relocs
 		if(b == BDebug) {
 			applyDebugReloc(obj, r);
 			return true;
@@ -503,35 +479,22 @@ namespace rat {
 		U8* patch = &merged[b][patchOff];
 		U64 P = vaddr[detail::kBucketSecs[b]] + patchOff;
 		U64 S = 0;
-		if(!symbolTarget(obj, r.sym, S))
-			return false;
+		if(!symbolTarget(obj, r.sym, S)) return false;
 		// wr keeps the low bytes, so wrapping unsigned math gives the signed results
 		U64 A = (U64)r.addend;
 		switch(r.type) {
-		case R_X86_64_64:
-			le::wr(patch, S + A, 8);
-			break;
+		case R_X86_64_64: le::wr(patch, S + A, 8); break;
 		case R_X86_64_PC32:
 		case R_X86_64_PLT32:
 		case R_X86_64_GOT32: // pc-rel to symbol (small model)
 			le::wr(patch, S + A - P, 4);
 			break;
-		case R_X86_64_PC64:
-			le::wr(patch, S + A - P, 8);
-			break;
+		case R_X86_64_PC64: le::wr(patch, S + A - P, 8); break;
 		case R_X86_64_32:
-		case R_X86_64_32S:
-			le::wr(patch, S + A, 4);
-			break;
-		case R_X86_64_16:
-			le::wr(patch, S + A, 2);
-			break;
-		case R_X86_64_SIZE32:
-			le::wr(patch, obj.syms[r.sym].size + A, 4);
-			break;
-		case R_X86_64_SIZE64:
-			le::wr(patch, obj.syms[r.sym].size + A, 8);
-			break;
+		case R_X86_64_32S: le::wr(patch, S + A, 4); break;
+		case R_X86_64_16: le::wr(patch, S + A, 2); break;
+		case R_X86_64_SIZE32: le::wr(patch, obj.syms[r.sym].size + A, 4); break;
+		case R_X86_64_SIZE64: le::wr(patch, obj.syms[r.sym].size + A, 8); break;
 		case R_X86_64_TPOFF32:
 			// local-exec, neg offset from tp (end of tls block), S is block-relative
 			le::wr(patch, S + A - tlsSize, 4);
@@ -581,14 +544,12 @@ namespace rat {
 		List<OutSection> secs(1); // null entry
 		List<U8> names(1, 0);
 		for(const detail::OutSectionInfo& kind : detail::kShdrSections) {
-			if(!size[kind.sec])
-				continue;
+			if(!size[kind.sec]) continue;
 			SectionHeader sh = headerOf(kind.info, names);
 			sh.addr = vaddr[kind.sec];
 			sh.offset = vaddr[kind.sec] - detail::kImageBase; // identity mapped, also for nobits
 			sh.size = size[kind.sec];
-			if(kind.sec == ODynamic)
-				sh.link = 1; // .dynstr, never empty
+			if(kind.sec == ODynamic) sh.link = 1; // .dynstr, never empty
 			secs.push_back({sh});
 		}
 		for(const DebugOut& d : debugOuts) {
@@ -631,10 +592,8 @@ namespace rat {
 		List<U8> hash;
 		le::put32(hash, nDyn); // nbucket
 		le::put32(hash, nDyn); // nchain
-		for(U32 b : buckets)
-			le::put32(hash, b);
-		for(U32 c : chain)
-			le::put32(hash, c);
+		for(U32 b : buckets) le::put32(hash, b);
+		for(U32 c : chain) le::put32(hash, c);
 		return hash;
 	}
 
@@ -642,8 +601,7 @@ namespace rat {
 	List<U8> Linker::pltStubs(List<U8>& relaPlt) const {
 		List<U8> plt;
 		for(const Import& im : imports) {
-			if(im.kind != Import::Func)
-				continue;
+			if(im.kind != Import::Func) continue;
 			U64 gotSlot = vaddr[OGotPlt] + (3 + im.pltIndex) * 8;
 			plt.insert(plt.end(), {0xff, 0x25});
 			le::put32(plt, (U32)(gotSlot - (im.addr + 6)));
@@ -656,14 +614,12 @@ namespace rat {
 	// COPY relocs for data imports, then defined slots hold their address and imports get a GLOB_DAT
 	List<U8> Linker::gotTable(List<U8>& relaDyn) const {
 		for(const Import& im : imports)
-			if(im.kind == Import::Data)
-				putRela(relaDyn, im.addr, im.dynIndex, R_X86_64_COPY, 0);
+			if(im.kind == Import::Data) putRela(relaDyn, im.addr, im.dynIndex, R_X86_64_COPY, 0);
 		List<U8> got;
 		for(U32 s = 0; s < gotSlots.size(); ++s) {
 			const GotSlot& g = gotSlots[s];
 			le::put64(got, g.addr); // 0 for imports
-			if(!g.isImport)
-				continue;
+			if(!g.isImport) continue;
 			U64 slotAddr = vaddr[OGot] + (U64)s * 8;
 			U32 dynIndex = imports[g.dynIndex].dynIndex; // g.dynIndex is the import list index
 			putRela(relaDyn, slotAddr, dynIndex, R_X86_64_GLOB_DAT, 0);
@@ -674,8 +630,7 @@ namespace rat {
 	// lib and runpath names appended to dynstr
 	List<U8> Linker::dynamicTable(List<U8>& dynstr, U64 relaDynSize) const {
 		List<U8> dyn;
-		for(const String& lib : neededLibs)
-			detail::putDynamic(dyn, DT_NEEDED, appendName(dynstr, lib));
+		for(const String& lib : neededLibs) detail::putDynamic(dyn, DT_NEEDED, appendName(dynstr, lib));
 		if(!rpaths.empty())
 			detail::putDynamic(dyn, DT_RUNPATH, appendName(dynstr, detail::joinColon(rpaths)));
 		detail::putDynamic(dyn, DT_HASH, vaddr[OHash]);
@@ -724,8 +679,7 @@ namespace rat {
 		rwLoad.memSize = vaddr[OBss] + size[OBss] - vaddr[OInitArray];
 		U64 tlsMemSize = size[OTdata] + size[OTbss];
 		detail::ProgramHeader ehFrame = {PT_NOTE, PF_R, 0, 0, 0, 0, 4}; // filler to keep phnum fixed
-		if(size[OEhFrameHdr])
-			ehFrame = segmentOf(PT_GNU_EH_FRAME, PF_R, OEhFrameHdr, 4);
+		if(size[OEhFrameHdr]) ehFrame = segmentOf(PT_GNU_EH_FRAME, PF_R, OEhFrameHdr, 4);
 		const detail::ProgramHeader phdrs[] = {
 				{PT_PHDR, PF_R, 64, detail::kImageBase + 64, phdrSize, phdrSize, 8},
 				segmentOf(PT_INTERP, PF_R, OInterp, 1),
@@ -737,8 +691,7 @@ namespace rat {
 				{PT_GNU_STACK, PF_R | PF_W, 0, 0, 0, 0, 16},
 		};
 		static_assert(sizeof(phdrs) / sizeof(phdrs[0]) == detail::kPhnum, "one entry per phdr");
-		for(const detail::ProgramHeader& ph : phdrs)
-			detail::putProgramHeader(out, ph);
+		for(const detail::ProgramHeader& ph : phdrs) detail::putProgramHeader(out, ph);
 	}
 
 	B32 Linker::write() {

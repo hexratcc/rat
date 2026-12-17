@@ -4,8 +4,7 @@ namespace rat::cc {
 	// . name | '[' const-expr [ '...' const-expr ] ']'
 	B32 Parser::parseDesignator(Designator& cur) {
 		if(accept(TokKind::Dot)) {
-			if(!check(TokKind::Identifier))
-				return fail(peek(), "expected a field name after '.'");
+			if(!check(TokKind::Identifier)) return fail(peek(), "expected a field name after '.'");
 			Token id = advance();
 			cur.isIndex = false;
 			cur.field = arena.make<String>(lex.text(id));
@@ -21,8 +20,7 @@ namespace rat::cc {
 		if(accept(TokKind::Ellipsis)) {
 			Expr* hi = parseAssignment();
 			I64 hv = 0;
-			if(!hi || !evalIntConst(hi, hv) || hv < v)
-				return fail(peek(), "invalid range designator");
+			if(!hi || !evalIntConst(hi, hv) || hv < v) return fail(peek(), "invalid range designator");
 			cur.rangeEnd = hv;
 		}
 		return expect(TokKind::RBracket);
@@ -32,17 +30,14 @@ namespace rat::cc {
 	B32 Parser::parseDesignation(Designator& des) {
 		Designator* cur = &des;
 		for(;;) {
-			if(!parseDesignator(*cur))
-				return false;
-			if(!check(TokKind::Dot) && !check(TokKind::LBracket))
-				break;
+			if(!parseDesignator(*cur)) return false;
+			if(!check(TokKind::Dot) && !check(TokKind::LBracket)) break;
 			Designator* nxt = arena.make<Designator>();
 			nxt->isSet = true;
 			cur->next = nxt;
 			cur = nxt;
 		}
-		if(!expect(TokKind::Assign, "'=' after designator"))
-			return false;
+		if(!expect(TokKind::Assign, "'=' after designator")) return false;
 		des.isSet = true;
 		return true;
 	}
@@ -50,11 +45,9 @@ namespace rat::cc {
 	// [designation] initializer
 	B32 Parser::parseInitElement(Expr* list) {
 		Designator des;
-		if((check(TokKind::Dot) || check(TokKind::LBracket)) && !parseDesignation(des))
-			return false;
+		if((check(TokKind::Dot) || check(TokKind::LBracket)) && !parseDesignation(des)) return false;
 		Expr* el = parseInitializer();
-		if(!el)
-			return false;
+		if(!el) return false;
 		list->args.push_back(el);
 		list->designators.push_back(des);
 		return true;
@@ -62,25 +55,20 @@ namespace rat::cc {
 
 	// { [ element [, element]... [,] ] } | assignment
 	Expr* Parser::parseInitializer() {
-		if(!check(TokKind::LBrace))
-			return parseAssignment();
+		if(!check(TokKind::LBrace)) return parseAssignment();
 		Token lb = advance(); // {
 		Expr* e = makeExpr(ExprKind::InitList, lb.offset);
 		while(!check(TokKind::RBrace)) {
-			if(!parseInitElement(e))
-				return nullptr;
-			if(!accept(TokKind::Comma))
-				break;
+			if(!parseInitElement(e)) return nullptr;
+			if(!accept(TokKind::Comma)) break;
 		}
-		if(!expect(TokKind::RBrace))
-			return nullptr;
+		if(!expect(TokKind::RBrace)) return nullptr;
 		return e;
 	}
 
 	// an integer constant expression, anything else is a diagnostic
 	B32 Parser::evalIntConst(const Expr* e, I64& out) {
-		if(ConstEval(lay).evalInt(e, out))
-			return true;
+		if(ConstEval(lay).evalInt(e, out)) return true;
 		return fail(peek(), "expected an integer constant expression");
 	}
 } // namespace rat::cc

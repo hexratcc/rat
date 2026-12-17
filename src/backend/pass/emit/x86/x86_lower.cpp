@@ -19,21 +19,15 @@ namespace rat {
 	using detail::kX87;
 
 	U32 X86LowerPass::opWidth(const Type* t) {
-		if(!t)
-			return 8;
+		if(!t) return 8;
 		if(t->isVec()) // 16, or 8 or 4 bytes for a vector in the low lanes
 			return t->getVecLanes() * opWidth(t->getVecElement());
-		if(t->isPtr())
-			return 8;
-		if(t->isFloat())
-			return t->getFloatWidth() == 32 ? 4 : 8;
+		if(t->isPtr()) return 8;
+		if(t->isFloat()) return t->getFloatWidth() == 32 ? 4 : 8;
 		U32 w = t->getIntWidth();
-		if(w <= 8)
-			return 1;
-		if(w <= 16)
-			return 2;
-		if(w <= 32)
-			return 4;
+		if(w <= 8) return 1;
+		if(w <= 16) return 2;
+		if(w <= 32) return 4;
 		return 8;
 	}
 
@@ -46,8 +40,7 @@ namespace rat {
 		for(Node* u : n->getUsers()) {
 			B32 stored = isa<StoreNode>(u) && cast<StoreNode>(u)->getValue() == n;
 			B32 lowOnly = isa<ExtractNode>(u) || isa<ShuffleNode>(u) || u->getOpcode() == Opcode::FPExt;
-			if(!stored && !lowOnly)
-				return false;
+			if(!stored && !lowOnly) return false;
 		}
 		return true;
 	}
@@ -55,15 +48,12 @@ namespace rat {
 	B32 X86LowerPass::gpSignOp(const Node* n) {
 		Opcode op = n->getOpcode();
 		const Type* t = n->getType();
-		if((op != Opcode::FAbs && op != Opcode::FNeg) || !t->isFloat() || isX87Ty(t))
-			return false;
+		if((op != Opcode::FAbs && op != Opcode::FNeg) || !t->isFloat() || isX87Ty(t)) return false;
 		const Node* operand = cast<UnaryNode>(n)->getOperand();
-		if(!isa<LoadNode>(operand) || operand->getUsers().size() != 1)
-			return false;
+		if(!isa<LoadNode>(operand) || operand->getUsers().size() != 1) return false;
 		for(Node* u : n->getUsers()) {
 			const StoreNode* s = dyn_cast<StoreNode>(u);
-			if(!s || s->getValue() != n || s->getPointer() == n)
-				return false;
+			if(!s || s->getValue() != n || s->getPointer() == n) return false;
 		}
 		return n->hasUsers();
 	}
@@ -74,40 +64,33 @@ namespace rat {
 
 	B32 X86LowerPass::immOf(Node* n, I64& out) {
 		ConstantNode* c = dyn_cast<ConstantNode>(n);
-		if(!c || !n->getType()->isInt())
-			return false;
+		if(!c || !n->getType()->isInt()) return false;
 		I64 v = c->getValue();
-		if(v != (I64)(I32)v)
-			return false;
+		if(v != (I64)(I32)v) return false;
 		out = v;
 		return true;
 	}
 
 	B32 X86LowerPass::fusableCompare(Node* n) {
 		Opcode op = n->getOpcode();
-		if(!isCompareOpcode(op))
-			return false;
-		if(op < Opcode::FEq)
-			return true;
+		if(!isCompareOpcode(op)) return false;
+		if(op < Opcode::FEq) return true;
 		return op >= Opcode::FLt && !isX87Ty(cast<CompareNode>(n)->getLHS()->getType());
 	}
 
 	// every user is a select reading n as its condition only
 	B32 X86LowerPass::selectOnlyCompare(Node* n) {
-		if(!fusableCompare(n) || n->getUsers().empty())
-			return false;
+		if(!fusableCompare(n) || n->getUsers().empty()) return false;
 		for(Node* u : n->getUsers()) {
 			SelectNode* s = dyn_cast<SelectNode>(u);
 			// an arm reading the compare as a value still needs it materialized
-			if(!s || s->getCondition() != n || s->getTrue() == n || s->getFalse() == n)
-				return false;
+			if(!s || s->getCondition() != n || s->getTrue() == n || s->getFalse() == n) return false;
 		}
 		return true;
 	}
 
 	void X86LowerPass::needScratch() {
-		if(fl->ldScratch == 0)
-			fl->ldScratch = reserve(16);
+		if(fl->ldScratch == 0) fl->ldScratch = reserve(16);
 	}
 
 	I32 X86LowerPass::reserve(U32 bytes, U32 align) {
@@ -124,8 +107,7 @@ namespace rat {
 			fl->allocOff[n->getId()] = reserve((U32)alignUp(sz, 8), al->getAlign());
 		}
 		fl->variadic = fn->getAttrs().variadic;
-		if(!fl->variadic)
-			return;
+		if(!fl->variadic) return;
 		X86ArgAssigner as(*conv);
 		paramLocs(as);
 		fl->namedGp = as.gpUsed;
@@ -135,36 +117,31 @@ namespace rat {
 	}
 
 	X86LowerPass::Kind X86LowerPass::argKind(const Type* t) const {
-		if(isX87Ty(t))
-			return Kind::X87;
+		if(isX87Ty(t)) return Kind::X87;
 		return isSseTy(t) ? Kind::Sse : Kind::Int;
 	}
 
 	U32 X86LowerPass::classOf(const Type* t) const {
-		if(isX87Ty(t))
-			return kX87;
+		if(isX87Ty(t)) return kX87;
 		return isSseTy(t) ? kFp : kGp;
 	}
 
 	I32 X86LowerPass::x87SlotOf(const Node* n) {
 		I32& s = x87Slot[n->getId()];
-		if(s == detail::kNoSlot)
-			s = reserve(16);
+		if(s == detail::kNoSlot) s = reserve(16);
 		return s;
 	}
 
 	VReg X86LowerPass::vregFor(const Node* n) {
 		VReg& v = vregOf[n->getId()];
-		if(v == kNoVReg)
-			v = fresh(classOf(n->getType()));
+		if(v == kNoVReg) v = fresh(classOf(n->getType()));
 		return v;
 	}
 
 	VReg X86LowerPass::gpValue(Node* n) {
 		if(ConstantNode* c = dyn_cast<ConstantNode>(n)) {
 			I64 v = c->getValue();
-			if(n->getType() && n->getType()->isInt())
-				v = signExtend(v, opWidth(n->getType()) * 8);
+			if(n->getType() && n->getType()->isInt()) v = signExtend(v, opWidth(n->getType()) * 8);
 			return gpConst(v);
 		}
 		if(GlobalNode* g = dyn_cast<GlobalNode>(n)) {
@@ -174,15 +151,13 @@ namespace rat {
 			put(X86Op::LoadSym, {vr(d)}, {MachineOperand::symbol(g->getSymbol())});
 			return d;
 		}
-		if(isa<AllocNode>(n))
-			return frameAddr(fl->allocOff[n->getId()]);
+		if(isa<AllocNode>(n)) return frameAddr(fl->allocOff[n->getId()]);
 		return vregFor(n);
 	}
 
 	VReg X86LowerPass::sseValue(Node* n) {
 		ConstantNode* c = dyn_cast<ConstantNode>(n);
-		if(!c)
-			return vregFor(n);
+		if(!c) return vregFor(n);
 		if(vregOf[n->getId()] != kNoVReg)
 			return vregOf[n->getId()]; // materialized once at its scheduled block
 		VReg d = fresh(kFp);
@@ -227,15 +202,13 @@ namespace rat {
 		C8 name[40];
 		std::snprintf(name, sizeof name, "__rat_fp%u_%016lx", w, bits);
 		List<U8> bytes(w);
-		for(U32 i = 0; i < w; ++i)
-			bytes[i] = (U8)(bits >> (8 * i));
+		for(U32 i = 0; i < w; ++i) bytes[i] = (U8)(bits >> (8 * i));
 		loadPool(d, w, name, bytes, false);
 	}
 
 	void X86LowerPass::loadVec(VReg d, const List<U8>& bytes) {
 		U64 h = kFnvBasis;
-		for(U8 x : bytes)
-			hashMix(h, x);
+		for(U8 x : bytes) hashMix(h, x);
 		C8 name[48];
 		std::snprintf(name, sizeof name, "__rat_vec_%016lx", (U64)h);
 		loadPool(d, 16, name, bytes, true);
@@ -253,45 +226,32 @@ namespace rat {
 			if(isSseTy(n->getType()) && !onlyUsedBy(n, Opcode::Pack))
 				loadFp(vregFor(n), (U64)cast<ConstantNode>(n)->getValue(), opWidth(n->getType()));
 			return;
-		case Opcode::Store:
-			return emitStore(cast<StoreNode>(n));
-		case Opcode::Load:
-			return emitLoad(cast<LoadNode>(n));
-		case Opcode::Call:
-			return emitCall(cast<CallNode>(n));
+		case Opcode::Store: return emitStore(cast<StoreNode>(n));
+		case Opcode::Load: return emitLoad(cast<LoadNode>(n));
+		case Opcode::Call: return emitCall(cast<CallNode>(n));
 		case Opcode::StackAlloc: {
 			VReg sz = gpValue(cast<StackAllocNode>(n)->getSize());
 			MachineInstr& m = put(X86Op::StackAlloc, {vr(vregFor(n))}, {vr(sz)});
 			m.clobbers = detail::scratchBits(); // rounds through the scratch regs
 			return;
 		}
-		case Opcode::StackSave:
-			put(X86Op::StackSave, {vr(vregFor(n))}, {});
-			return;
+		case Opcode::StackSave: put(X86Op::StackSave, {vr(vregFor(n))}, {}); return;
 		case Opcode::StackRestore: {
 			VReg saved = gpValue(cast<StackRestoreNode>(n)->getSaved());
 			put(X86Op::StackRestore, {}, {vr(saved)});
 			return;
 		}
-		case Opcode::Splat:
-			return emitSplat(cast<SplatNode>(n));
-		case Opcode::Extract:
-			return emitExtract(cast<ExtractNode>(n));
-		case Opcode::Pack:
-			return emitPack(cast<PackNode>(n));
-		case Opcode::Shuffle:
-			return emitShuffle(cast<ShuffleNode>(n));
-		case Opcode::Select:
-			return emitSelect(cast<SelectNode>(n));
-		default:
-			break;
+		case Opcode::Splat: return emitSplat(cast<SplatNode>(n));
+		case Opcode::Extract: return emitExtract(cast<ExtractNode>(n));
+		case Opcode::Pack: return emitPack(cast<PackNode>(n));
+		case Opcode::Shuffle: return emitShuffle(cast<ShuffleNode>(n));
+		case Opcode::Select: return emitSelect(cast<SelectNode>(n));
+		default: break;
 		}
 		if(isCompareOpcode(op)) {
-			if(n->getType()->isVec())
-				return; // a lane mask, each vector select re-emits it
+			if(n->getType()->isVec()) return; // a lane mask, each vector select re-emits it
 			// each If or select re-emits it fused with its jcc or cmov
-			if((fusableCompare(n) && onlyUsedBy(n, Opcode::If)) || selectOnlyCompare(n))
-				return;
+			if((fusableCompare(n) && onlyUsedBy(n, Opcode::If)) || selectOnlyCompare(n)) return;
 			emitCompare(cast<CompareNode>(n));
 		} else if(isConvertOpcode(op)) {
 			emitConvert(cast<ConvertNode>(n));
@@ -299,8 +259,7 @@ namespace rat {
 			emitUnary(cast<UnaryNode>(n));
 		} else if(isBinaryOpcode(op)) {
 			// folded into each using address or addsub shuffle
-			if(addressOnlyAdd(n) || addressOnlyScale(n) || addSubOnly(n))
-				return;
+			if(addressOnlyAdd(n) || addressOnlyScale(n) || addSubOnly(n)) return;
 			emitBinary(cast<BinaryNode>(n));
 		}
 	}
@@ -312,8 +271,7 @@ namespace rat {
 
 	void X86LowerPass::extendAtDef(const Node* n) {
 		VReg v = vregOf[n->getId()];
-		if(v == kNoVReg || !sextAtDef(n))
-			return;
+		if(v == kNoVReg || !sextAtDef(n)) return;
 		extendBits(v, intBits(n->getType()), true);
 		extOf[n->getId()] = Ext::Sign;
 	}
@@ -325,8 +283,7 @@ namespace rat {
 		for(Node* n : sched->phis(targetBlock)) {
 			PhiNode* phi = cast<PhiNode>(n);
 			Node* v = phi->getValue(predIdx);
-			if(v == phi)
-				continue;
+			if(v == phi) continue;
 			U32 cls = classOf(phi->getType());
 			if(cls == kX87) {
 				I32 s = x87Value(v);
@@ -339,23 +296,20 @@ namespace rat {
 			VReg t = fresh(cls);
 			moveValue(t, classValue(v, cls), cls, regWidth(phi->getType()));
 			if(sextAtDef(phi)) {
-				if(!holdsExt(v, Ext::Sign))
-					extendBits(t, intBits(phi->getType()), true);
+				if(!holdsExt(v, Ext::Sign)) extendBits(t, intBits(phi->getType()), true);
 				extOf[phi->getId()] = Ext::Sign;
 			}
 			phiMoves.push_back({phi, t});
 		}
 		for(const auto& [phi, t] : phiMoves)
 			moveValue(vregFor(phi), t, classOf(phi->getType()), regWidth(phi->getType()));
-		for(const auto& [phi, t] : x87Moves)
-			fldSlot(x87SlotOf(phi), t);
+		for(const auto& [phi, t] : x87Moves) fldSlot(x87SlotOf(phi), t);
 	}
 
 	void X86LowerPass::emitTerminator(I32 b) {
 		const Schedule::Block& blk = sched->block(b);
 		switch(blk.term) {
-		case Schedule::TermKind::Return:
-			return emitReturn(cast<ReturnNode>(blk.termNode));
+		case Schedule::TermKind::Return: return emitReturn(cast<ReturnNode>(blk.termNode));
 		case Schedule::TermKind::Branch: {
 			Node* pred = cast<IfNode>(blk.termNode)->getPredicate();
 			MachineOperand thenBlock = MachineOperand::blockRef(blk.succs[0]);
@@ -373,8 +327,7 @@ namespace rat {
 			// per-edge trampoline blocks carry phi copies, so the table jump is direct
 			VReg sel = gpValue(cast<SwitchNode>(blk.termNode)->getSelector());
 			Ops uses = {vr(sel)};
-			for(I32 t : blk.succs)
-				uses.push_back(MachineOperand::blockRef(t));
+			for(I32 t : blk.succs) uses.push_back(MachineOperand::blockRef(t));
 			put(X86Op::SwitchJump, {}, std::move(uses)).clobbers = detail::scratchBits();
 			return;
 		}
@@ -391,8 +344,7 @@ namespace rat {
 		out->blocks.resize(sched->numBlocks());
 		BindingPlan plan;
 		B32 bind = fn->getDebug() && !fn->getDebug()->bindings.empty();
-		if(bind)
-			planBindings(plan);
+		if(bind) planBindings(plan);
 		for(U32 i = 0; i < order.size(); ++i) {
 			I32 b = order[i];
 			MachineBlock& block = out->blocks[b];
@@ -410,18 +362,15 @@ namespace rat {
 				curLoc = n->getLoc();
 				emitNode(n);
 				extendAtDef(n);
-				if(bind)
-					plan.nodeEnd[n->getId()] = (U32)block.insts.size();
+				if(bind) plan.nodeEnd[n->getId()] = (U32)block.insts.size();
 			}
 			Node* term = sched->block(b).termNode;
 			curLoc = term ? term->getLoc() : 0;
 			emitTerminator(b);
-			if(bind)
-				placeBindings(b, plan);
+			if(bind) placeBindings(b, plan);
 		}
 		for(I32 b : order)
-			for(I32 s : sched->block(b).succs)
-				out->blocks[s].preds.push_back(b);
+			for(I32 s : sched->block(b).succs) out->blocks[s].preds.push_back(b);
 	}
 
 	B32 X86LowerPass::run(Module& module,

@@ -7,8 +7,7 @@ namespace rat::cc {
 		if(!check(TokKind::StringLiteral))
 			return fail(peek(), String("expected a string literal in ") + where);
 		while(check(TokKind::StringLiteral))
-			if(!parseStringLiteral(advance(), 1, out))
-				return false;
+			if(!parseStringLiteral(advance(), 1, out)) return false;
 		return true;
 	}
 
@@ -16,20 +15,14 @@ namespace rat::cc {
 	// only the empty template, a compiler barrier. Clobber strings are skipped, it clobbers all memory
 	Stmt* Parser::parseAsmStatement() {
 		Token kw = advance(); // asm
-		while(check(TokKind::KwVolatile) || check(TokKind::KwInline))
-			advance();
+		while(check(TokKind::KwVolatile) || check(TokKind::KwInline)) advance();
 		String text;
-		if(!expect(TokKind::LParen, "'(' after 'asm'") || !parseStrings(text, "'asm'"))
-			return nullptr;
-		if(!text.empty())
-			return fail(kw, "inline assembly with a non-empty template is not supported");
+		if(!expect(TokKind::LParen, "'(' after 'asm'") || !parseStrings(text, "'asm'")) return nullptr;
+		if(!text.empty()) return fail(kw, "inline assembly with a non-empty template is not supported");
 		while(accept(TokKind::Colon))
-			while(check(TokKind::StringLiteral) || check(TokKind::Comma))
-				advance();
-		if(!accept(TokKind::RParen))
-			return fail(peek(), "asm operands are not supported");
-		if(!expect(TokKind::Semicolon, "';' after an 'asm' statement"))
-			return nullptr;
+			while(check(TokKind::StringLiteral) || check(TokKind::Comma)) advance();
+		if(!accept(TokKind::RParen)) return fail(peek(), "asm operands are not supported");
+		if(!expect(TokKind::Semicolon, "';' after an 'asm' statement")) return nullptr;
 		return makeStmt(StmtKind::Asm, kw.offset);
 	}
 
@@ -48,8 +41,7 @@ namespace rat::cc {
 			} else if(accept(TokKind::KwNoinline)) {
 				noInlineOut = true;
 			} else if(check(TokKind::KwAlignas)) {
-				if(!parseAlignasSpec(alignOut))
-					return false;
+				if(!parseAlignasSpec(alignOut)) return false;
 			} else {
 				return true;
 			}

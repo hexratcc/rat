@@ -113,8 +113,7 @@ namespace rat::x86 {
 	constexpr Mn scalarMn(Mn ss, U32 width) { return (Mn)((U32)ss + (width != 4)); }
 	constexpr Mn xmmMove(U32 width) {
 		assert((width == 4 || width == 8 || width == 16) && "4, 8 or 16 byte xmm moves");
-		if(width == 16)
-			return Mn::Movups;
+		if(width == 16) return Mn::Movups;
 		return width == 4 ? Mn::Movss : Mn::Movsd;
 	}
 

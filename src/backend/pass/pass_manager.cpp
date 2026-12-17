@@ -27,8 +27,7 @@ namespace rat {
 	}
 
 	void PassManager::finish(const C8* name, U64 nanos, B32 changed, std::ostream* log) {
-		if(log)
-			*log << "; " << name << (changed ? " : changed\n" : " : unchanged\n");
+		if(log) *log << "; " << name << (changed ? " : changed\n" : " : unchanged\n");
 		for(PassTiming& t : timing)
 			if(t.name == name) {
 				t.nanos += nanos;
@@ -41,14 +40,12 @@ namespace rat {
 	// before any caller inlines it
 	void PassManager::runFunctionPasses(U32 first, U32 last, Module& module, std::ostream* log) {
 		List<FunctionPass*> group;
-		for(U32 i = first; i < last; ++i)
-			group.push_back(static_cast<FunctionPass*>(passes[i].get()));
+		for(U32 i = first; i < last; ++i) group.push_back(static_cast<FunctionPass*>(passes[i].get()));
 		List<U64> nanos(group.size(), 0);
 		List<B32> changed(group.size(), false);
 		CallGraph graph;
 		graph.build(module);
-		for(FunctionPass* p : group)
-			p->beginModule(module, graph);
+		for(FunctionPass* p : group) p->beginModule(module, graph);
 		for(Function* fn : graph.bottomUp()) {
 			for(U32 i = 0; i < group.size(); ++i) {
 				U64 start = detail::nowNanos();
@@ -56,15 +53,13 @@ namespace rat {
 				nanos[i] += detail::nowNanos() - start;
 			}
 		}
-		for(U32 i = 0; i < group.size(); ++i)
-			finish(group[i]->name, nanos[i], changed[i], log);
+		for(U32 i = 0; i < group.size(); ++i) finish(group[i]->name, nanos[i], changed[i], log);
 	}
 
 	void PassManager::run(Module& module, std::ostream* log) {
 		for(U32 i = 0; i < passes.size();) {
 			U32 last = i;
-			while(last < passes.size() && dynamic_cast<FunctionPass*>(passes[last].get()))
-				++last;
+			while(last < passes.size() && dynamic_cast<FunctionPass*>(passes[last].get())) ++last;
 			if(last > i) {
 				runFunctionPasses(i, last, module, log);
 				i = last;
@@ -100,10 +95,8 @@ namespace rat {
 
 	void PassManager::printTimingReport(std::ostream& os) const {
 		U64 total = 0;
-		for(auto& t : timing)
-			total += t.nanos;
-		if(total == 0)
-			total = 1;
+		for(auto& t : timing) total += t.nanos;
+		if(total == 0) total = 1;
 
 		List<PassTiming> sorted = timing;
 		std::sort(sorted.begin(), sorted.end(), detail::slowerPass);
@@ -120,7 +113,6 @@ namespace rat {
 	}
 
 	void PassManager::printStats(const Module& module, std::ostream& os) const {
-		for(const UniquePtr<Pass>& pass : passes)
-			pass->printStats(module, os);
+		for(const UniquePtr<Pass>& pass : passes) pass->printStats(module, os);
 	}
 } // namespace rat

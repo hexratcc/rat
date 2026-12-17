@@ -17,11 +17,9 @@ namespace rat {
 	}
 
 	Mem X86EncodePass::memOf(const MachineInstr& in, U32 indexUse) {
-		if(in.uses[0].isFrameSlot())
-			return {RBP, in.uses[0].slot};
+		if(in.uses[0].isFrameSlot()) return {RBP, in.uses[0].slot};
 		Reg base = gpOf(in.uses[0]);
-		if(!(in.imm2 & detail::kSibIndexed))
-			return {base, (I32)in.imm};
+		if(!(in.imm2 & detail::kSibIndexed)) return {base, (I32)in.imm};
 		U32 scaleLog2 = detail::sibScaleLog2(in.imm2);
 		return indexedMem(base, gpOf(in.uses[indexUse]), scaleLog2, (I32)in.imm);
 	}
@@ -30,8 +28,7 @@ namespace rat {
 	void X86EncodePass::load(Reg dst, const Mem& mem, U32 width, B32 sign) {
 		if(width == 8 || (width == 4 && !sign))
 			return a->emit(Mn::Mov, gp(dst, width), ptr(mem, width));
-		if(width == 4)
-			return a->emit(Mn::Movsxd, r64(dst), dword(mem));
+		if(width == 4) return a->emit(Mn::Movsxd, r64(dst), dword(mem));
 		a->emit(sign ? Mn::Movsx : Mn::Movzx, r64(dst), ptr(mem, width));
 	}
 
@@ -51,8 +48,7 @@ namespace rat {
 		if(o.isImm())
 			a->emit(Mn::Movabs, r64(r), imm(o.imm));
 		else if(o.isPhys()) {
-			if(gpOf(o) != r)
-				a->emit(Mn::Mov, r64(r), r64(gpOf(o)));
+			if(gpOf(o) != r) a->emit(Mn::Mov, r64(r), r64(gpOf(o)));
 		} else if(o.isFrameSlot())
 			load(r, {RBP, o.slot}, 8, false);
 	}
@@ -166,14 +162,12 @@ namespace rat {
 	}
 
 	void X86EncodePass::emitRet() {
-		if(omitFrame)
-			return a->emit(Mn::Ret);
+		if(omitFrame) return a->emit(Mn::Ret);
 		const List<PhysReg>& saved = fn->usedCalleeSaved;
 		// dynamic allocas move rsp, so re-point it at the save area first
 		if(hasDynAlloca && !saved.empty())
 			a->emit(Mn::Lea, r64(RSP), ptr({RBP, -(I32)(frameSize + 8u * (U32)saved.size())}));
-		for(U32 i = (U32)saved.size(); i-- > 0;)
-			a->emit(Mn::Pop, r64(toGp(saved[i])));
+		for(U32 i = (U32)saved.size(); i-- > 0;) a->emit(Mn::Pop, r64(toGp(saved[i])));
 		// the cfa falls back to rsp once leave drops the frame, code after ret is still framed
 		a->emit(Mn::Leave);
 		markCfi(CfiOp::Kind::DefCfa, detail::gpPhys(RSP), 8);
@@ -189,8 +183,7 @@ namespace rat {
 		Reg entry = base == R10 ? R11 : R10; // may alias sel, read before written
 		PendingTable t;
 		t.leaDispAt = a->emitPatchable(Mn::Lea, r64(base), ripMem());
-		for(U32 i = 1; i < (U32)in.uses.size(); ++i)
-			t.targets.push_back(in.uses[i].block);
+		for(U32 i = 1; i < (U32)in.uses.size(); ++i) t.targets.push_back(in.uses[i].block);
 		a->emit(Mn::Movsxd, r64(entry), dword(indexedMem(base, sel, 2, 0)));
 		a->emit(Mn::Add, r64(entry), r64(base));
 		a->emit(Mn::Jmp, r64(entry));
@@ -213,103 +206,67 @@ namespace rat {
 		if(thenB == fallthrough) // invert so the taken edge is the non-adjacent one
 			return fixes.push_back({a->emitPatchable(jcc(cc ^ 1), rel32()), elseB});
 		fixes.push_back({a->emitPatchable(jcc(cc), rel32()), thenB});
-		if(elseB != fallthrough)
-			fixes.push_back({a->emitPatchable(Mn::Jmp, rel32()), elseB});
+		if(elseB != fallthrough) fixes.push_back({a->emitPatchable(Mn::Jmp, rel32()), elseB});
 	}
 
 	void X86EncodePass::emitInst(const MachineInstr& in, I32 fallthrough) {
 		X86Op op = (X86Op)in.op;
 		Reg dGp = in.defs.empty() ? RAX : gpOf(in.defs[0]);
 		switch(op) {
-		case X86Op::Copy:
-			return emitCopy(in);
-		case X86Op::LoadImm:
-			return emitLoadImm(in);
-		case X86Op::LoadSym:
-			return a->emit(Mn::Lea, r64(dGp), ripSym(in.uses[0].sym()));
-		case X86Op::FrameAddr:
-			return a->emit(Mn::Lea, r64(dGp), ptr({RBP, (I32)in.imm}));
-		case X86Op::RetAddr:
-			return load(dGp, {RBP, 8}, 8, false);
-		case X86Op::StackAlloc:
-			return emitStackAlloc(in);
-		case X86Op::StackSave:
-			return a->emit(Mn::Mov, r64(dGp), r64(RSP));
-		case X86Op::StackRestore:
-			readGp(in.uses[0], R10);
-			return a->emit(Mn::Mov, r64(RSP), r64(R10));
-		case X86Op::SetJmp:
-			return emitSetJmp(in);
-		case X86Op::LongJmp:
-			return emitLongJmp(in);
-		case X86Op::Lea:
-			return a->emit(Mn::Lea, r64(dGp), ptr(memOf(in, 1)));
+		case X86Op::Copy: return emitCopy(in);
+		case X86Op::LoadImm: return emitLoadImm(in);
+		case X86Op::LoadSym: return a->emit(Mn::Lea, r64(dGp), ripSym(in.uses[0].sym()));
+		case X86Op::FrameAddr: return a->emit(Mn::Lea, r64(dGp), ptr({RBP, (I32)in.imm}));
+		case X86Op::RetAddr: return load(dGp, {RBP, 8}, 8, false);
+		case X86Op::StackAlloc: return emitStackAlloc(in);
+		case X86Op::StackSave: return a->emit(Mn::Mov, r64(dGp), r64(RSP));
+		case X86Op::StackRestore: readGp(in.uses[0], R10); return a->emit(Mn::Mov, r64(RSP), r64(R10));
+		case X86Op::SetJmp: return emitSetJmp(in);
+		case X86Op::LongJmp: return emitLongJmp(in);
+		case X86Op::Lea: return a->emit(Mn::Lea, r64(dGp), ptr(memOf(in, 1)));
 		case X86Op::Load:
 			assert((!in.uses[0].isFrameSlot() || in.defs[0].width == 8) && "a slot load moves 8 bytes");
 			return load(dGp, memOf(in, 1), in.defs[0].width, (in.imm2 & detail::kSibSign) != 0);
-		case X86Op::Store:
-			return emitStore(in);
-		case X86Op::Alu:
-			return emitAlu(in, detail::opMn(in), detail::opGpWidth(in));
-		case X86Op::Div:
-			return emitDiv(detail::opMn(in), detail::opGpWidth(in));
-		case X86Op::Instr:
-			return emitMnInstr(in);
+		case X86Op::Store: return emitStore(in);
+		case X86Op::Alu: return emitAlu(in, detail::opMn(in), detail::opGpWidth(in));
+		case X86Op::Div: return emitDiv(detail::opMn(in), detail::opGpWidth(in));
+		case X86Op::Instr: return emitMnInstr(in);
 		case X86Op::Cmp:
 			if(in.uses[1].isImm() && in.uses[1].imm == 0)
 				return testReg(in.uses[0]); // shorter, same flags for eq/ne/sign
 			return emitAlu(in, Mn::Cmp, in.uses[0].width == 8 ? 8 : 4);
-		case X86Op::SetCC:
-			return setccExt((U8)in.imm, dGp);
+		case X86Op::SetCC: return setccExt((U8)in.imm, dGp);
 		case X86Op::MaskBits:
-		case X86Op::SignExtBits:
-			return emitExtBits(in, op == X86Op::SignExtBits);
-		case X86Op::Ud2:
-			return a->emit(Mn::Ud2);
+		case X86Op::SignExtBits: return emitExtBits(in, op == X86Op::SignExtBits);
+		case X86Op::Ud2: return a->emit(Mn::Ud2);
 		case X86Op::Prefetch:
 			return a->emit(prefetchMn((U32)in.imm2), byte({gpOf(in.uses[0]), (I32)in.imm}));
-		case X86Op::Call:
-			return emitCall(in);
-		case X86Op::Ret:
-			return emitRet();
+		case X86Op::Call: return emitCall(in);
+		case X86Op::Ret: return emitRet();
 		case X86Op::Jmp:
 			if(in.uses[0].block != fallthrough)
 				fixes.push_back({a->emitPatchable(Mn::Jmp, rel32()), in.uses[0].block});
 			return;
-		case X86Op::SwitchJump:
-			return emitSwitchJump(in);
-		case X86Op::Br:
-			return emitBr(in, fallthrough);
-		case X86Op::VaStart:
-			return emitVaStart(in);
-		default:
-			return emitSse(in);
+		case X86Op::SwitchJump: return emitSwitchJump(in);
+		case X86Op::Br: return emitBr(in, fallthrough);
+		case X86Op::VaStart: return emitVaStart(in);
+		default: return emitSse(in);
 		}
 	}
 
 	void X86EncodePass::emitSse(const MachineInstr& in) {
 		X86Op op = (X86Op)in.op;
 		switch(op) {
-		case X86Op::FLoad:
-			return emitFLoad(in);
-		case X86Op::FStore:
-			return storeXmm(xmmOf(in.uses[1]), memOf(in, 2), in.uses[1].width);
+		case X86Op::FLoad: return emitFLoad(in);
+		case X86Op::FStore: return storeXmm(xmmOf(in.uses[1]), memOf(in, 2), in.uses[1].width);
 		case X86Op::FNeg:
-		case X86Op::FAbs:
-			return emitFSign(in, op == X86Op::FAbs);
-		case X86Op::FCmp:
-			emitFCmpFlags(in);
-			return setccExt((U8)in.imm, gpOf(in.defs[0]));
-		case X86Op::FCmpFlags:
-			return emitFCmpFlags(in);
-		case X86Op::VShiftImm:
-			return a->emit(detail::opMn(in), xmm(xmmOf(in.defs[0])), imm(in.imm2));
-		case X86Op::VSplat:
-			return emitVSplat(in);
-		case X86Op::VExtract:
-			return emitVExtract(in);
-		default:
-			return emitX87(in);
+		case X86Op::FAbs: return emitFSign(in, op == X86Op::FAbs);
+		case X86Op::FCmp: emitFCmpFlags(in); return setccExt((U8)in.imm, gpOf(in.defs[0]));
+		case X86Op::FCmpFlags: return emitFCmpFlags(in);
+		case X86Op::VShiftImm: return a->emit(detail::opMn(in), xmm(xmmOf(in.defs[0])), imm(in.imm2));
+		case X86Op::VSplat: return emitVSplat(in);
+		case X86Op::VExtract: return emitVExtract(in);
+		default: return emitX87(in);
 		}
 	}
 
@@ -329,12 +286,10 @@ namespace rat {
 		X86Op op = (X86Op)in.op;
 		switch(op) {
 		case X86Op::X87LoadMem:
-			if(in.imm == -1)
-				return fldSlot(in.uses[0]);
+			if(in.imm == -1) return fldSlot(in.uses[0]);
 			a->emit(Mn::Fld, tword({gpOf(in.uses[0]), 0}));
 			return fstpSlot(in.defs[0]);
-		case X86Op::X87StoreMem:
-			return emitX87StoreMem(in);
+		case X86Op::X87StoreMem: return emitX87StoreMem(in);
 		case X86Op::X87LoadImmD:
 		case X86Op::X87FromInt:
 			readGp(in.uses[0], R11);
@@ -344,10 +299,8 @@ namespace rat {
 			else
 				a->emit(Mn::Fld, qword({RBP, fl->ldScratch}));
 			return fstpSlot(in.defs[0]);
-		case X86Op::X87ToInt:
-			return emitX87ToInt(in);
-		case X86Op::X87FromSse:
-			return emitX87FromSse(in);
+		case X86Op::X87ToInt: return emitX87ToInt(in);
+		case X86Op::X87FromSse: return emitX87FromSse(in);
 		case X86Op::X87ToSse:
 			fldSlot(in.uses[0]);
 			a->emit(Mn::Fstp, ptr({RBP, fl->ldScratch}, (U32)in.imm));
@@ -356,25 +309,20 @@ namespace rat {
 		case X86Op::X87Sub:
 		case X86Op::X87Mul:
 		case X86Op::X87Div:
-		case X86Op::X87Neg:
-			return emitX87Arith(in);
-		case X86Op::X87Cmp:
-			return emitX87Cmp(in);
-		default:
-			assert(false && "no encoding for this op");
+		case X86Op::X87Neg: return emitX87Arith(in);
+		case X86Op::X87Cmp: return emitX87Cmp(in);
+		default: assert(false && "no encoding for this op");
 		}
 	}
 
 	void X86EncodePass::prologue() {
-		if(omitFrame)
-			return; // frameless leaf
+		if(omitFrame) return; // frameless leaf
 		a->emit(Mn::Push, r64(RBP));
 		markCfi(CfiOp::Kind::DefCfa, detail::gpPhys(RSP), detail::kCfaFromRbp);
 		markCfi(CfiOp::Kind::Offset, detail::gpPhys(RBP), -detail::kCfaFromRbp);
 		a->emit(Mn::Mov, r64(RBP), r64(RSP));
 		markCfi(CfiOp::Kind::DefCfa, detail::gpPhys(RBP), detail::kCfaFromRbp);
-		if(frameSize)
-			a->emit(Mn::Sub, r64(RSP), imm(frameSize));
+		if(frameSize) a->emit(Mn::Sub, r64(RSP), imm(frameSize));
 		// callee saves below the frame slots, via push/pop
 		I32 saveAt = -detail::kCfaFromRbp - (I32)frameSize;
 		for(PhysReg r : fn->usedCalleeSaved) {
@@ -382,8 +330,7 @@ namespace rat {
 			saveAt -= 8;
 			markCfi(CfiOp::Kind::Offset, r, saveAt);
 		}
-		if(!fl->variadic)
-			return;
+		if(!fl->variadic) return;
 		// spill the register arguments into the save area
 		for(U32 i = 0; i < conv->gpArgCount; ++i)
 			store({RBP, fl->saveArea + (I32)(i * 8)}, conv->gpArgs[i], 8);
@@ -401,11 +348,9 @@ namespace rat {
 
 	// the decl row at 0 always gets a second row, gdb puts the breakpoint past the prologue there
 	void X86EncodePass::markLine(U32 loc) {
-		if(encodedFunc->lines.empty() || !loc)
-			return;
+		if(encodedFunc->lines.empty() || !loc) return;
 		SrcLoc src = encodedFunc->fn->getDebug()->locs[loc].src;
-		if(!src.line)
-			return;
+		if(!src.line) return;
 		LineRow& last = encodedFunc->lines.back();
 		B32 body = encodedFunc->lines.size() > 1;
 		if(body && last.loc.line == src.line && last.loc.file == src.file && last.loc.col == src.col)
@@ -418,11 +363,9 @@ namespace rat {
 
 	// [start, end) belongs to the instr's scope and its ancestors, located instrs carry the scope on
 	void X86EncodePass::markScope(U32 loc, U32 start, U32 end) {
-		if(encodedFunc->scopes.empty() || start == end)
-			return;
+		if(encodedFunc->scopes.empty() || start == end) return;
 		const DebugBody& body = *encodedFunc->fn->getDebug();
-		if(loc)
-			scope = body.locs[loc].scope;
+		if(loc) scope = body.locs[loc].scope;
 		for(U32 s = scope; s != 0; s = body.scopes[s].parent) {
 			List<PcRange>& r = encodedFunc->scopes[s];
 			if(!r.empty() && r.back().end == start)
@@ -433,14 +376,12 @@ namespace rat {
 	}
 
 	void X86EncodePass::recordVars(const Function& f) {
-		if(!f.getDebug())
-			return;
+		if(!f.getDebug()) return;
 		for(const DebugVarInst& v : f.getDebug()->vars) {
 			I32 cfaOff = kNoFrameSlot;
 			if(v.slot) {
 				I32 slotOff = fl->allocOff[v.slot->getId()];
-				if(slotOff != detail::kNoSlot)
-					cfaOff = slotOff - detail::kCfaFromRbp;
+				if(slotOff != detail::kNoSlot) cfaOff = slotOff - detail::kCfaFromRbp;
 			}
 			encodedFunc->varFrameOff.push_back(cfaOff);
 		}
@@ -455,14 +396,11 @@ namespace rat {
 		B32 isX87 = op >= X86Op::X87LoadMem && op <= X86Op::X87Cmp;
 		B32 isSetLongJmp = op == X86Op::SetJmp || op == X86Op::LongJmp;
 		B32 readsRbp = op == X86Op::FrameAddr || op == X86Op::VaStart || op == X86Op::RetAddr;
-		if(in.isCall || readsRbp || isSetLongJmp || isX87)
-			return true;
+		if(in.isCall || readsRbp || isSetLongJmp || isX87) return true;
 		for(const MachineOperand& o : in.defs)
-			if(touchesFrame(o))
-				return true;
+			if(touchesFrame(o)) return true;
 		for(const MachineOperand& o : in.uses)
-			if(touchesFrame(o))
-				return true;
+			if(touchesFrame(o)) return true;
 		return false;
 	}
 
@@ -490,11 +428,9 @@ namespace rat {
 		for(const PendingTable& t : tables) {
 			U32 base = a->here();
 			a->patchRel32(t.leaDispAt, base);
-			for(I32 tb : t.targets)
-				a->d32(blockOffset[tb] - base);
+			for(I32 tb : t.targets) a->d32(blockOffset[tb] - base);
 		}
-		for(const JumpFix& jf : fixes)
-			a->patchRel32(jf.dispAt, blockOffset[jf.targetBlock]);
+		for(const JumpFix& jf : fixes) a->patchRel32(jf.dispAt, blockOffset[jf.targetBlock]);
 	}
 
 	void X86EncodePass::encodeFunction(const MachineFunc& f, Asm& asm_) {
@@ -511,10 +447,8 @@ namespace rat {
 		VarState vars;
 		for(U32 bi = 0; bi < f.blocks.size(); ++bi) {
 			const MachineBlock& blk = f.blocks[bi];
-			if(blk.id < 0)
-				continue;
-			if(blk.align)
-				a->alignNop(blk.align);
+			if(blk.id < 0) continue;
+			if(blk.align) a->alignNop(blk.align);
 			blockOffset[blk.id] = a->here();
 			walkBlock(bi, vars, true);
 		}
@@ -525,10 +459,8 @@ namespace rat {
 		const List<U8>& init = g->getInit();
 		const List<Reloc>& relocs = g->getRelocs();
 		U32 size = g->getType()->byteSize(ptrBytes);
-		if(size == 0)
-			size = (U32)init.size();
-		if(size == 0)
-			size = 1;
+		if(size == 0) size = (U32)init.size();
+		if(size == 0) size = 1;
 
 		B32 allZero = relocs.empty() && std::all_of(init.begin(), init.end(), std::logical_not<U8>());
 		ObjectFile::Section sec = ObjectFile::Data;
@@ -553,8 +485,7 @@ namespace rat {
 	}
 
 	B32 X86EncodePass::run(Module&, const Function& f, MachineFunc& mf, const TargetInfo&) {
-		if(!obj)
-			obj = std::make_unique<ObjectFile>();
+		if(!obj) obj = std::make_unique<ObjectFile>();
 		encodedFunc = &encoded.emplace_back();
 		encodedFunc->fn = &f;
 		if(f.getDebug()) {
@@ -568,8 +499,7 @@ namespace rat {
 		encodeFunction(mf, a);
 		// block alignment is relative to the function start
 		U32 align = std::max(f.getAttrs().align, 16u);
-		for(const MachineBlock& blk : mf.blocks)
-			align = std::max(align, blk.align);
+		for(const MachineBlock& blk : mf.blocks) align = std::max(align, blk.align);
 		obj->align(ObjectFile::Text, align);
 		U32 off = obj->append(ObjectFile::Text, code.data(), (U32)code.size());
 		encodedFunc->textOff = off;
@@ -592,19 +522,16 @@ namespace rat {
 	}
 
 	void X86EncodePass::finish(Module& mod, const TargetInfo& target) {
-		if(!obj)
-			obj = std::make_unique<ObjectFile>();
+		if(!obj) obj = std::make_unique<ObjectFile>();
 		for(const Global* g : mod.globals())
-			if(!g->isAlias())
-				emitGlobal(*obj, g, target.getPointerSizeInBytes());
+			if(!g->isAlias()) emitGlobal(*obj, g, target.getPointerSizeInBytes());
 		defineFunctions();
 
 		writeDwarf(mod, encoded, *obj);
 
 		// aliases label storage that some other symbol owns
 		for(const Global* g : mod.globals()) {
-			if(!g->isAlias())
-				continue;
+			if(!g->isAlias()) continue;
 			B32 ok = obj->defineAlias(g->getName(), g->getAliasTarget(), !g->isInternal());
 			assert(ok && "alias target is not defined in this module");
 			(void)ok;

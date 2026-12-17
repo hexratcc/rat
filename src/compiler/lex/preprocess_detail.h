@@ -59,13 +59,10 @@ namespace rat::cc {
 
 		// 1-2 char fast paths avoid strlen/memcmp
 		inline B32 isPunct(const PpToken& t, const C8* s) {
-			if(t.kind != Pk::Punct)
-				return false;
+			if(t.kind != Pk::Punct) return false;
 			const String& x = *t.text;
-			if(s[1] == '\0')
-				return x.size() == 1 && x[0] == s[0];
-			if(s[2] == '\0')
-				return x.size() == 2 && x[0] == s[0] && x[1] == s[1];
+			if(s[1] == '\0') return x.size() == 1 && x[0] == s[0];
+			if(s[2] == '\0') return x.size() == 2 && x[0] == s[0] && x[1] == s[1];
 			return x == s;
 		}
 		String unquote(const String& s);

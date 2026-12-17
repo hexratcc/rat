@@ -38,8 +38,7 @@ namespace rat {
 				hashMix(h, (U64)k.payload);
 				hashMix(h, k.in0);
 				hashMix(h, k.in1);
-				if(k.sym)
-					hashMix(h, std::hash<String>{}(*k.sym));
+				if(k.sym) hashMix(h, std::hash<String>{}(*k.sym));
 				return (U64)h;
 			}
 		};

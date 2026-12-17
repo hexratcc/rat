@@ -2,11 +2,9 @@
 
 namespace rat::cc {
 	Failed Diagnostics::fail(const String& m) {
-		if(failed)
-			return {};
+		if(failed) return {};
 		message = m + " [@" + std::to_string(offset);
-		if(!function.empty())
-			message += " in " + function;
+		if(!function.empty()) message += " in " + function;
 		message += "]";
 		failed = true;
 		return {};

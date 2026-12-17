@@ -5,8 +5,7 @@ namespace rat::cc {
 		U32 alignedChunkWidth(U32 offset, U32 size) {
 			constexpr U32 kMaxChunkBytes = 8;
 			U32 w = kMaxChunkBytes;
-			while(w > 1 && (offset % w != 0 || offset + w > size))
-				w >>= 1;
+			while(w > 1 && (offset % w != 0 || offset + w > size)) w >>= 1;
 			return w;
 		}
 	} // namespace detail
@@ -22,8 +21,7 @@ namespace rat::cc {
 	}
 
 	Node* Emitter::declSlot(Function& fn, const Declarator& d, Type* ty, U32 size) {
-		if(d.align <= 16)
-			return fn.alloc(ty, d.align);
+		if(d.align <= 16) return fn.alloc(ty, d.align);
 		Node* raw = fn.alloc(byteArrayType(size + d.align - 16), 16);
 		return fn.and_(fn.add(raw, constSize(fn, d.align - 1)), constSize(fn, -(I64)d.align));
 	}
@@ -35,8 +33,7 @@ namespace rat::cc {
 			Node* dim;
 			if(isVlaType(cur)) {
 				dim = vlaDimCount(fn, cur);
-				if(!dim)
-					return nullptr;
+				if(!dim) return nullptr;
 			} else {
 				dim = constSize(fn, cur.array->count);
 			}
@@ -49,24 +46,19 @@ namespace rat::cc {
 	// the outer bound of arr as a node, the one bindVlaDims took or evaluated here
 	Node* Emitter::vlaDimCount(Function& fn, CType arr) {
 		auto bound = func.vlaDims.find(arr.array);
-		if(bound != func.vlaDims.end())
-			return bound->second;
+		if(bound != func.vlaDims.end()) return bound->second;
 		Value v = emitExpr(fn, arr.array->countExpr);
-		if(!v.node)
-			return nullptr;
+		if(!v.node) return nullptr;
 		return convert(fn, v.node, v.type, sizeType(lay));
 	}
 
 	// takes every bound of t the parser left open, also behind pointers, inner first
 	// a constant is folded into the type, any other is evaluated once for all later uses
 	B32 Emitter::bindVlaDims(Function* fn, CType t) {
-		if(!t.array)
-			return true;
-		if(!bindVlaDims(fn, t.array->elem))
-			return false;
+		if(!t.array) return true;
+		if(!bindVlaDims(fn, t.array->elem)) return false;
 		ArrayType* dim = const_cast<ArrayType*>(t.array);
-		if(dim->count != 0 || !dim->countExpr)
-			return true;
+		if(dim->count != 0 || !dim->countExpr) return true;
 		I64 count;
 		if(folder.evalInt(dim->countExpr, count)) {
 			if(count > 0) {
@@ -75,8 +67,7 @@ namespace rat::cc {
 			}
 			return true;
 		}
-		if(!fn)
-			return failArrayCount();
+		if(!fn) return failArrayCount();
 		Node* bound = vlaDimCount(*fn, t);
 		func.vlaDims[dim] = bound;
 		return bound != nullptr;
@@ -101,17 +92,14 @@ namespace rat::cc {
 	B32 Emitter::compoundArrayCount(const Expr* e, I64& count) {
 		CType ty = e->compound.type;
 		count = 0;
-		if(!isUnsizedArray(ty))
-			return arrayBound(ty, count) && count > 0;
+		if(!isUnsizedArray(ty)) return arrayBound(ty, count) && count > 0;
 		count = (I64)initArrayCount(arrayElem(ty), e->compound.init);
 		return count > 0;
 	}
 
 	Type* Emitter::irType(CType t) {
-		if(t.ptr > 0 || isArrayType(t) || isAggregate(t))
-			return mod.getPtr();
-		if(isFloating(t))
-			return mod.getFloat(t.bits);
+		if(t.ptr > 0 || isArrayType(t) || isAggregate(t)) return mod.getPtr();
+		if(isFloating(t)) return mod.getFloat(t.bits);
 		return mod.getInt(t.bits == 0 ? 32 : t.bits);
 	}
 
@@ -123,10 +111,8 @@ namespace rat::cc {
 	}
 
 	Node* Emitter::convert(Function& fn, Node* n, CType from, CType to) {
-		if(isComplexType(to))
-			return toComplex(fn, {n, from}, to).node;
-		if(isComplexType(from))
-			return convert(fn, complexReal(fn, {n, from}), complexElem(from), to);
+		if(isComplexType(to)) return toComplex(fn, {n, from}, to).node;
+		if(isComplexType(from)) return convert(fn, complexReal(fn, {n, from}), complexElem(from), to);
 		if(isPointer(to) && !isPointer(from) && !isFloating(from)) {
 			if(n->getOpcode() == Opcode::Constant)
 				return fn.constInt(mod.getPtr(), cast<ConstantNode>(n)->getValue());
@@ -141,25 +127,20 @@ namespace rat::cc {
 			return n;
 		B32 fromF = isFloating(from), toF = isFloating(to);
 		if(fromF || toF) {
-			if(to.isVoid())
-				return n;
+			if(to.isVoid()) return n;
 			if(fromF && toF) { // float <-> float
-				if(from.bits == to.bits)
-					return n;
+				if(from.bits == to.bits) return n;
 				return fn.convert(to.bits > from.bits ? Opcode::FPExt : Opcode::FPTrunc, n, irType(to));
 			}
 			if(fromF) { // float -> integer
-				if(to.bits == 1)
-					return fn.compare(Opcode::FNe, n, fn.constFloat(irType(from), 0.0));
+				if(to.bits == 1) return fn.compare(Opcode::FNe, n, fn.constFloat(irType(from), 0.0));
 				return fn.convert(to.isUnsigned() ? Opcode::FPToUI : Opcode::FPToSI, n, irType(to));
 			}
 			// integer -> float
 			return fn.convert(from.isUnsigned() ? Opcode::UIToFP : Opcode::SIToFP, n, irType(to));
 		}
-		if(to.isVoid())
-			return n;
-		if(to.bits == 1)
-			return fn.ne(n, fn.constInt(irType(from), 0));
+		if(to.isVoid()) return n;
+		if(to.bits == 1) return fn.ne(n, fn.constInt(irType(from), 0));
 		Node* r = n;
 		if(from.bits != to.bits) {
 			Opcode resize = Opcode::SExt;
@@ -173,11 +154,9 @@ namespace rat::cc {
 	}
 
 	Node* Emitter::reduceBitfield(Function& fn, Node* n, CType t) {
-		if(t.bitPrec == 0 || t.bitPrec >= t.bits || !isInteger(t))
-			return n;
+		if(t.bitPrec == 0 || t.bitPrec >= t.bits || !isInteger(t)) return n;
 		Type* ty = irType(t);
-		if(t.isUnsigned())
-			return fn.and_(n, fn.constInt(ty, (I64)((1ull << t.bitPrec) - 1)));
+		if(t.isUnsigned()) return fn.and_(n, fn.constInt(ty, (I64)((1ull << t.bitPrec) - 1)));
 		U32 lo = t.bits - t.bitPrec;
 		return fn.ashr(fn.shl(n, fn.constInt(ty, lo)), fn.constInt(ty, lo));
 	}
@@ -199,13 +178,11 @@ namespace rat::cc {
 		Node* baseAddr;
 		if(e->member.arrow) {
 			Value p = emitExpr(fn, e->member.base);
-			if(!p.node)
-				return false;
+			if(!p.node) return false;
 			baseAddr = p.node;
 		} else {
 			LValue base;
-			if(!emitLValue(fn, e->member.base, base))
-				return false;
+			if(!emitLValue(fn, e->member.base, base)) return false;
 			baseAddr = base.addr;
 		}
 		CType structType;
@@ -221,8 +198,7 @@ namespace rat::cc {
 
 	B32 Emitter::emitCompoundLitLValue(Function& fn, const Expr* e, LValue& out) {
 		Value v = emitExpr(fn, e);
-		if(!v.node)
-			return false;
+		if(!v.node) return false;
 		out.type = e->compound.type;
 		if(isArrayType(out.type) || isStruct(out.type)) {
 			out.addr = v.node;
@@ -252,34 +228,28 @@ namespace rat::cc {
 		}
 		if(e->kind == ExprKind::Unary && e->unary.op == ExprOp::Deref) {
 			Value p = emitExpr(fn, e->unary.operand);
-			if(!p.node)
-				return false;
+			if(!p.node) return false;
 			out.addr = p.node;
 			out.type = pointee(p.type);
 			return true;
 		}
 		if(e->kind == ExprKind::Unary && (e->unary.op == ExprOp::Real || e->unary.op == ExprOp::Imag)) {
 			LValue base;
-			if(!emitLValue(fn, e->unary.operand, base))
-				return false;
+			if(!emitLValue(fn, e->unary.operand, base)) return false;
 			if(!isComplexType(base.type) || base.isVar())
 				return diag.fail("'__real__'/'__imag__' require a complex lvalue");
 			CType re = complexElem(base.type);
 			out.addr = base.addr;
-			if(e->unary.op == ExprOp::Imag)
-				out.addr = offsetPtr(fn, base.addr, byteSize(re));
+			if(e->unary.op == ExprOp::Imag) out.addr = offsetPtr(fn, base.addr, byteSize(re));
 			out.type = re;
 			return true;
 		}
-		if(e->kind == ExprKind::Member)
-			return emitMemberLValue(fn, e, out);
-		if(e->kind == ExprKind::CompoundLit)
-			return emitCompoundLitLValue(fn, e, out);
+		if(e->kind == ExprKind::Member) return emitMemberLValue(fn, e, out);
+		if(e->kind == ExprKind::CompoundLit) return emitCompoundLitLValue(fn, e, out);
 		CType st = valueType(e->type);
 		if(isStruct(st)) {
 			Value v = emitExpr(fn, e);
-			if(!v.node)
-				return false;
+			if(!v.node) return false;
 			out.addr = v.node;
 			out.type = st;
 			return true;
@@ -288,8 +258,7 @@ namespace rat::cc {
 	}
 
 	Node* Emitter::loadLValue(Function& fn, const LValue& lv) {
-		if(lv.isVar())
-			return fn.get(lv.var);
+		if(lv.isVar()) return fn.get(lv.var);
 		B32 isVolatile = isTopVolatile(lv.type);
 		if(lv.isBitfield) {
 			U32 unitBits = byteSize(lv.type) * 8;
@@ -298,14 +267,11 @@ namespace rat::cc {
 			U32 hi = unitBits - lv.bitOffset - lv.bitWidth;
 			U32 lo = unitBits - lv.bitWidth;
 			Node* n = unit;
-			if(hi)
-				n = fn.shl(n, fn.constInt(ty, hi));
+			if(hi) n = fn.shl(n, fn.constInt(ty, hi));
 			Opcode shiftDown = lv.type.isUnsigned() ? Opcode::LShr : Opcode::AShr;
-			if(lo)
-				n = fn.binary(shiftDown, n, fn.constInt(ty, lo));
+			if(lo) n = fn.binary(shiftDown, n, fn.constInt(ty, lo));
 			Type* want = irType(lv.type);
-			if(want == ty)
-				return n;
+			if(want == ty) return n;
 			return fn.convert(Opcode::Trunc, n, want);
 		}
 		return fn.load(irType(lv.type), lv.addr, isVolatile);
@@ -326,12 +292,10 @@ namespace rat::cc {
 			Node* unit = fn.load(ty, lv.addr, isVolatile);
 			Node* cleared = fn.and_(unit, fn.constInt(ty, (I64)~shifted));
 			Node* wide = value;
-			if(value->getType() != ty)
-				wide = fn.zext(value, ty);
+			if(value->getType() != ty) wide = fn.zext(value, ty);
 			Node* masked = fn.and_(wide, fn.constInt(ty, (I64)maskBits));
 			Node* placed = masked;
-			if(lv.bitOffset)
-				placed = fn.shl(masked, fn.constInt(ty, lv.bitOffset));
+			if(lv.bitOffset) placed = fn.shl(masked, fn.constInt(ty, lv.bitOffset));
 			fn.store(lv.addr, fn.or_(cleared, placed), isVolatile);
 			return;
 		}
@@ -339,8 +303,7 @@ namespace rat::cc {
 	}
 
 	Node* Emitter::offsetPtr(Function& fn, Node* base, U64 byteOff) {
-		if(!byteOff)
-			return base;
+		if(!byteOff) return base;
 		return fn.add(base, constSize(fn, byteOff));
 	}
 
@@ -356,8 +319,7 @@ namespace rat::cc {
 
 	Node* Emitter::elemStride(Function& fn, CType ptrType) {
 		CType elem = pointee(ptrType);
-		if(hasVlaDim(elem))
-			return emitArrayByteSize(fn, elem);
+		if(hasVlaDim(elem)) return emitArrayByteSize(fn, elem);
 		return constSize(fn, byteSize(elem));
 	}
 
@@ -382,32 +344,27 @@ namespace rat::cc {
 			syms.functions[def->name] = sig;
 		}
 
-		if(!registerGlobals(unit))
-			return false;
+		if(!registerGlobals(unit)) return false;
 
 		for(const FuncDef* def : unit.functions) {
-			if(!def->aliasOf || mod.getGlobal(def->name))
-				continue;
+			if(!def->aliasOf || mod.getGlobal(def->name)) continue;
 			Linkage linkage = def->isStatic ? Linkage::Internal : Linkage::External;
 			mod.createAlias(def->name, *def->aliasOf, mod.getInt(8))->setLinkage(linkage);
 		}
 
 		for(const FuncDef* def : unit.functions) {
-			if(def->body && !def->isExternInline && !emitFunctionBody(def))
-				return false;
+			if(def->body && !def->isExternInline && !emitFunctionBody(def)) return false;
 		}
 		return checkAliases() && !diag.failed;
 	}
 
 	B32 Emitter::checkAliases() {
 		for(const Global* g : mod.globals()) {
-			if(!g->isAlias())
-				continue;
+			if(!g->isAlias()) continue;
 			const String& name = g->getName();
 			const String& target = g->getAliasTarget();
 			const Global* t = mod.getGlobal(target);
-			if((t && !t->isAlias()) || mod.getFunction(target))
-				continue;
+			if((t && !t->isAlias()) || mod.getFunction(target)) continue;
 			return diag.fail("alias '" + name + "' names '" + target + "', which is not defined here");
 		}
 		return true;
@@ -420,13 +377,10 @@ namespace rat::cc {
 		for(const Param& p : def->type->params) {
 			AbiRegs r = takeArgRegs(p.type, free);
 			regs.push_back(r);
-			for(U32 k = 0; k < r.count; ++k)
-				paramTypes.push_back(eightbyteType(r.cls[k]));
-			if(r.count)
-				continue;
+			for(U32 k = 0; k < r.count; ++k) paramTypes.push_back(eightbyteType(r.cls[k]));
+			if(r.count) continue;
 			paramTypes.push_back(irType(p.type));
-			if(isAggregate(p.type))
-				markByval(abi, (U32)paramTypes.size() - 1, p.type);
+			if(isAggregate(p.type)) markByval(abi, (U32)paramTypes.size() - 1, p.type);
 		}
 		return regs;
 	}
@@ -440,13 +394,11 @@ namespace rat::cc {
 			const Param& p = def->type->params[i];
 			if(isAggregate(p.type) && regs[i].count) {
 				Node* slot = bindEightbytes(fn, p.type, regs[i], index);
-				if(p.name)
-					func.scopes.set(*p.name, Local::mem(slot, p.type));
+				if(p.name) func.scopes.set(*p.name, Local::mem(slot, p.type));
 				continue;
 			}
 			Node* arg = fn.param(index++);
-			if(!p.name)
-				continue;
+			if(!p.name) continue;
 			if(isAggregate(p.type)) {
 				func.scopes.set(*p.name, Local::mem(arg, p.type));
 			} else if(func.addrTaken.count(*p.name) || isTopVolatile(p.type) || localsInMemory) {
@@ -456,8 +408,7 @@ namespace rat::cc {
 			} else {
 				Function::Var v = fn.declareLocal(*p.name, arg);
 				func.scopes.set(*p.name, Local::inVar(v, p.type));
-				if(isPointer(p.type) && isTopRestrict(p.type))
-					markRestrictParam(fn, v, index - 1);
+				if(isPointer(p.type) && isTopRestrict(p.type)) markRestrictParam(fn, v, index - 1);
 			}
 		}
 	}
@@ -472,16 +423,14 @@ namespace rat::cc {
 	}
 
 	void Emitter::markRestrictParam(Function& fn, Function::Var v, U32 index) {
-		if(index >= kMaxRestrictParams)
-			return;
+		if(index >= kMaxRestrictParams) return;
 		fn.getAttrs().restrictParams |= (U64)1 << index;
 		func.restrictVars.push_back({v, index});
 	}
 
 	void Emitter::dropRestrictParam(Function& fn, Function::Var v) {
 		for(const auto& [var, index] : func.restrictVars)
-			if(var == v)
-				fn.getAttrs().restrictParams &= ~((U64)1 << index);
+			if(var == v) fn.getAttrs().restrictParams &= ~((U64)1 << index);
 	}
 
 	B32 Emitter::emitFunctionBody(const FuncDef* def) {
@@ -505,32 +454,24 @@ namespace rat::cc {
 
 		func = {};
 		func.returnType = def->type->ret;
-		if(sretReturn)
-			func.sretSlot = fn->param(0);
+		if(sretReturn) func.sretSlot = fn->param(0);
 		U32 paramBase = sretReturn ? 1 : 0;
 		collectAddrTaken(def->body);
 		collectLabels(*fn, def->body);
-		if(!checkVmJumps(def->body))
-			return false;
+		if(!checkVmJumps(def->body)) return false;
 		func.scopes.push();
-		if(stmtHasVla(def->body))
-			func.sp = fn->stackSave();
+		if(stmtHasVla(def->body)) func.sp = fn->stackSave();
 		bindFunctionParams(*fn, def, paramBase, regs);
 		debugFunction(*fn, def);
 		for(const Param& p : def->type->params) {
-			if(!p.vlaBound)
-				continue;
+			if(!p.vlaBound) continue;
 			diag.offset = p.offset;
-			if(!emitExpr(*fn, p.vlaBound).node)
-				return false;
+			if(!emitExpr(*fn, p.vlaBound).node) return false;
 		}
-		if(!emitStmt(*fn, def->body))
-			return false;
+		if(!emitStmt(*fn, def->body)) return false;
 		func.scopes.pop();
-		for(auto& [name, label] : func.labels)
-			fn->seal(label.block);
-		if(!fn->blockFinished())
-			emitReturn(*fn, nullptr);
+		for(auto& [name, label] : func.labels) fn->seal(label.block);
+		if(!fn->blockFinished()) emitReturn(*fn, nullptr);
 		finishGotoRestores(*fn);
 		fn->setLoc(0); // nodes later passes create carry no line
 		// statements emitted into unreachable blocks leave anchored nodes with a

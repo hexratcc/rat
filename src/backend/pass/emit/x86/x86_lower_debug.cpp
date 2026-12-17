@@ -10,8 +10,7 @@ namespace rat {
 		for(U32 i = 0; i < body.bindings.size(); ++i) {
 			const Node* anchor = body.bindings[i].anchor;
 			I32 b = anchor ? sched->anchorBlock(anchor) : -1;
-			if(b >= 0)
-				byBlock.push_back({(U32)b, i});
+			if(b >= 0) byBlock.push_back({(U32)b, i});
 		}
 		detail::groupBy(byBlock, (U32)sched->numBlocks(), plan.first, plan.order);
 		plan.nodeEnd.assign(fn->idBound(), 0);
@@ -35,8 +34,7 @@ namespace rat {
 		const Node* v = bd.value;
 		if(!v || isa<PhiNode>(v) || isa<ConstantNode>(v)) // constants may sit in another function
 			return 0;
-		if(isParam(v))
-			return b == sched->rpo()[0] ? plan.paramsEnd : 0;
+		if(isParam(v)) return b == sched->rpo()[0] ? plan.paramsEnd : 0;
 		U32 pos = endIn(v, b, plan);
 		if(const ProjNode* vp = dyn_cast<ProjNode>(v))
 			pos = std::max(pos, endIn(vp->getProducer(), b, plan));
@@ -50,17 +48,14 @@ namespace rat {
 
 	// a vreg, an integer constant or nothing
 	MachineOperand X86LowerPass::bindingLoc(const Node* value) const {
-		if(!value)
-			return MachineOperand::none();
+		if(!value) return MachineOperand::none();
 		const Type* t = value->getType();
 		const ConstantNode* c = dyn_cast<ConstantNode>(value);
-		if(c && (t->isInt() || t->isPtr()))
-			return im(c->getValue(), opWidth(t));
+		if(c && (t->isInt() || t->isPtr())) return im(c->getValue(), opWidth(t));
 		if(c) // other constants get no vreg, they may sit in another function
 			return MachineOperand::none();
 		VReg valueVReg = vregOf[value->getId()];
-		if(valueVReg == kNoVReg)
-			return MachineOperand::none();
+		if(valueVReg == kNoVReg) return MachineOperand::none();
 		return vr(valueVReg, opWidth(t));
 	}
 

@@ -42,10 +42,8 @@ namespace rat::cli {
 			out = arg.substr(n + 1);
 			return true;
 		}
-		if(arg != name)
-			return false;
-		if(++i >= argc)
-			die(tool, arg + " expects an argument");
+		if(arg != name) return false;
+		if(++i >= argc) die(tool, arg + " expects an argument");
 		out = argv[i];
 		return true;
 	}
@@ -53,11 +51,9 @@ namespace rat::cli {
 	// "" reads stdin
 	inline B32 readInput(const C8* tool, const String& path, String& source) {
 		std::ifstream file;
-		if(!path.empty())
-			file.open(path);
+		if(!path.empty()) file.open(path);
 		std::istream& in = path.empty() ? std::cin : file;
-		if(in && readAll(in, source))
-			return true;
+		if(in && readAll(in, source)) return true;
 		String shownPath = path.empty() ? "<stdin>" : path;
 		error(tool, "cannot read '" + shownPath + "'");
 		return false;
@@ -65,8 +61,7 @@ namespace rat::cli {
 
 	inline B32 openOutput(const C8* tool, const String& path, std::ofstream& f, B32 binary = false) {
 		f.open(path, binary ? std::ios::binary : std::ios::out);
-		if(f)
-			return true;
+		if(f) return true;
 		error(tool, "cannot write '" + path + "'");
 		return false;
 	}

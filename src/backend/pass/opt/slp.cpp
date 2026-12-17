@@ -68,22 +68,18 @@ namespace rat {
 		addrs = std::move(handoff.addrs);
 		storedObjects.clear();
 		for(const List<StoreNode*>& chain : handoff.chains)
-			for(StoreNode* store : chain)
-				storedObjects.insert(addrs.get(store->getPointer()).object);
+			for(StoreNode* store : chain) storedObjects.insert(addrs.get(store->getPointer()).object);
 		U32 packsBefore = packedWindows + packedReductions;
 		movedChains.clear();
-		if(!handoff.hoists.empty())
-			movedChains = std::move(handoff.movedChains);
+		if(!handoff.hoists.empty()) movedChains = std::move(handoff.movedChains);
 		keepsHoists.assign(handoff.chains.size(), false);
 		for(U32 c = 0; c < handoff.chains.size(); ++c)
-			if(packChain(handoff.chains[c]))
-				keepsHoists[c] = true;
+			if(packChain(handoff.chains[c])) keepsHoists[c] = true;
 		// Other chains get their loads back, hoisted loads would sit far from their use
 		LoadCanonPass::unhoistLoads(handoff.hoists, keepsHoists);
 		function.eliminateDeadNodes();
 		// Walk a copy, packing adds nodes
-		for(Node* node : List<Node*>(function.begin(), function.end()))
-			packReduction(node);
+		for(Node* node : List<Node*>(function.begin(), function.end())) packReduction(node);
 		// Drop replaced scalars and rejected vectors
 		function.eliminateDeadNodes();
 		return packedWindows + packedReductions - packsBefore;
@@ -101,8 +97,7 @@ namespace rat {
 			B32 joins = prevUnread && stretch.size() < kMaxStretch;
 			for(const StoreAccess& member : stretch)
 				joins = joins && disjoint(addr, size, member.addr, member.size);
-			if(!joins)
-				packStretch(stretch);
+			if(!joins) packStretch(stretch);
 			stretch.push_back({store, addr, size}); // AddrCache gives every store a group
 		}
 		packStretch(stretch);
@@ -146,24 +141,21 @@ namespace rat {
 		}
 		I32 gain = (I32)count - 1; // stores saved
 		List<Node*> roots = tryPack({values}, std::move(stores), gain, kMinProfit);
-		if(roots.empty())
-			return false;
+		if(roots.empty()) return false;
 		window[0].store->setInput(detail::kValueInput, roots[0]);
 		for(U32 i = 1; i < count; ++i) {
 			StoreNode* store = window[i].store;
 			store->replaceAllUsesWith(store->getMemory());
 			store->clearInputs(); // a store with no control is dead
 		}
-		if(!movedChains.empty())
-			keepLaneHoists();
+		if(!movedChains.empty()) keepLaneHoists();
 		++packedWindows;
 		return true;
 	}
 
 	void SlpPass::keepLaneHoists() {
 		for(U32 i = packStart; i < vectors.size(); ++i) {
-			if(!isa<LoadNode>(vectors[i].node) && !isa<SplatNode>(vectors[i].node))
-				continue;
+			if(!isa<LoadNode>(vectors[i].node) && !isa<SplatNode>(vectors[i].node)) continue;
 			for(Node* lane : vectors[i].lanes)
 				if(lane->getId() < movedChains.size() && movedChains[lane->getId()])
 					keepsHoists[movedChains[lane->getId()] - 1] = true;
@@ -180,14 +172,11 @@ namespace rat {
 		U8 bits = typeBits(root->getType()) & (detail::kInt32Int64 | detail::kFloat);
 		B32 floatRoot = bits & detail::kFloat;
 		// Only a live last step is a root
-		if(!reassociates || !bits || !hasRule(root) || !root->hasUsers())
-			return;
+		if(!reassociates || !bits || !hasRule(root) || !root->hasUsers()) return;
 		for(Node* user : root->getUsers())
-			if(sameStep(user, root))
-				return;
-		Terms steps = {root}; // die with the pack
-		if(minMax)
-			steps.push_back(root->getInput(0)); // the compare dies with its select
+			if(sameStep(user, root)) return;
+		Terms steps = {root};													 // die with the pack
+		if(minMax) steps.push_back(root->getInput(0)); // the compare dies with its select
 		// A float root packs just its two operands, lane 0 op lane 1 is the scalar op exactly.
 		// A 2-lane f32 repeats in the upper lanes, so no extra flags, see repeatsLanes
 		U32 firstInput = minMax ? 1 : 0; // input 0 of a select is its condition
@@ -199,18 +188,15 @@ namespace rat {
 		U32 laneCount = floatRoot ? 2 : kVecBytes / root->getType()->byteSize(ptrBytes);
 		U32 vectorCount = terms.size() / laneCount;
 		// Most roots stop here, before we allocate
-		if(!vectorCount)
-			return;
+		if(!vectorCount) return;
 		List<Lanes> tuples(vectorCount);
-		for(U32 i = 0; i < vectorCount * laneCount; ++i)
-			tuples[i / laneCount].push_back(terms[i]);
+		for(U32 i = 0; i < vectorCount * laneCount; ++i) tuples[i / laneCount].push_back(terms[i]);
 		// Scalar steps saved minus vector ops, a shuffle and op per fold round, and the extract
 		I32 gain = (I32)(vectorCount * (laneCount - 1)) - 2 * (I32)(laneCount / 2) - 1;
 		vectors.clear();
 		Set<const Node*> dead(steps.begin(), steps.end());
 		List<Node*> termVectors = tryPack(tuples, std::move(dead), gain, kMinReduceProfit);
-		if(termVectors.empty())
-			return;
+		if(termVectors.empty()) return;
 		// Vectors spill around a call, then only an int reduction saving kMinProfit pays
 		B32 paysAcrossCall = !floatRoot && gain >= kMinProfit;
 		if(!paysAcrossCall && loadsBeforeCall()) {
@@ -238,8 +224,7 @@ namespace rat {
 			B32 room = terms.size() + todo.size() + 2 <= kMaxTerms; // a step adds two terms
 			if(isStep && room) {
 				steps.push_back(node);
-				if(minMax)
-					steps.push_back(node->getInput(0)); // its compare dies with it
+				if(minMax) steps.push_back(node->getInput(0)); // its compare dies with it
 				todo.push_back(node->getInput(leftInput));
 				todo.push_back(node->getInput(1));
 			} else
@@ -252,14 +237,12 @@ namespace rat {
 	// Combine the vectors, fold them into lane 0, then combine in the leftover scalar terms
 	Node* SlpPass::foldLanes(Node* root, const List<Node*>& termVectors, const Terms& terms) {
 		Node* folded = termVectors[0];
-		for(U32 i = 1; i < termVectors.size(); ++i)
-			folded = combine(root, folded, termVectors[i]);
+		for(U32 i = 1; i < termVectors.size(); ++i) folded = combine(root, folded, termVectors[i]);
 		U32 laneCount = folded->getType()->getVecLanes();
 		// Each round combines lane i with lane i ^ half, lane 0 ends up with all of them
 		for(U32 half = laneCount / 2; half; half /= 2) {
 			U16 sel = 0; // nibble i is the source of lane i
-			for(U32 i = 0; i < laneCount; ++i)
-				sel |= (U16)((i ^ half) << (ShuffleNode::kSourceBits * i));
+			for(U32 i = 0; i < laneCount; ++i) sel |= (U16)((i ^ half) << (ShuffleNode::kSourceBits * i));
 			Node* shuffle = fn->make(Opcode::Shuffle, folded->getType(), {folded, folded}, sel);
 			folded = combine(root, folded, shuffle);
 		}
@@ -271,24 +254,20 @@ namespace rat {
 
 	// a op b like root, a compare and select for min and max
 	Node* SlpPass::combine(Node* root, Node* a, Node* b) {
-		if(!isa<SelectNode>(root))
-			return fn->binary(root->getOpcode(), a, b);
+		if(!isa<SelectNode>(root)) return fn->binary(root->getOpcode(), a, b);
 		Node* compare = root->getInput(0);
 		Type* type = a->getType();
 		Type* maskType = compare->getType();
-		if(type->isVec())
-			maskType = fn->types().getVec(laneType(compare), type->getVecLanes());
+		if(type->isVec()) maskType = fn->types().getVec(laneType(compare), type->getVecLanes());
 		Node* inputs[2] = {a, b};
-		if(!picksCompareLhs(root))
-			std::swap(inputs[0], inputs[1]);
+		if(!picksCompareLhs(root)) std::swap(inputs[0], inputs[1]);
 		Node* mask = fn->make(compare->getOpcode(), maskType, NodeSpan(inputs, 2));
 		return fn->make(Opcode::Select, type, {mask, a, b});
 	}
 
 	// Selects the smaller or larger operand of a compare only it uses
 	B32 SlpPass::isMinMax(const Node* node) {
-		if(!isa<SelectNode>(node))
-			return false;
+		if(!isa<SelectNode>(node)) return false;
 		const Node* compare = node->getInput(0);
 		Opcode op = compare->getOpcode();
 		B32 orders = isFloatOrderOpcode(op) || (op >= Opcode::Slt && op <= Opcode::Ule); // int orders
@@ -298,10 +277,8 @@ namespace rat {
 
 	// Same op as root, for min and max also the same compare and direction
 	B32 SlpPass::sameStep(const Node* node, const Node* root) {
-		if(node->getOpcode() != root->getOpcode() || node->getType() != root->getType())
-			return false;
-		if(!isa<SelectNode>(root))
-			return true;
+		if(node->getOpcode() != root->getOpcode() || node->getType() != root->getType()) return false;
+		if(!isa<SelectNode>(root)) return true;
 		B32 sameCompare = node->getInput(0)->getOpcode() == root->getInput(0)->getOpcode();
 		return isMinMax(node) && sameCompare && picksCompareLhs(node) == picksCompareLhs(root);
 	}
@@ -318,11 +295,9 @@ namespace rat {
 		}
 		for(U32 i = 0; i < states.size() && i < kMaxHops; ++i)
 			for(Node* user : states[i]->getUsers()) {
-				if(isa<CallNode>(user) || isa<AsmNode>(user))
-					return true; // treat asm as a call
+				if(isa<CallNode>(user) || isa<AsmNode>(user)) return true; // treat asm as a call
 				B32 walks = isa<StoreNode>(user) || isa<PhiNode>(user);
-				if(walks && !std::count(states.begin(), states.end(), user))
-					states.push_back(user);
+				if(walks && !std::count(states.begin(), states.end(), user)) states.push_back(user);
 			}
 		return states.size() > kMaxHops; // too far, assume a call
 	}
@@ -334,29 +309,24 @@ namespace rat {
 		packStart = (U32)vectors.size();
 		budget = kMaxOps * (U32)tuples.size();
 		List<Node*> roots;
-		for(const Lanes& tuple : tuples)
-			roots.push_back(vectorize(tuple));
+		for(const Lanes& tuple : tuples) roots.push_back(vectorize(tuple));
 		// Newest first, so users die before their operands
 		for(U32 i = (U32)vectors.size(); i-- > packStart;) {
-			for(Node* lane : vectors[i].lanes)
-				gain += markDead(lane, dead);
+			for(Node* lane : vectors[i].lanes) gain += markDead(lane, dead);
 			gain -= vectors[i].cost;
 		}
-		if(gain >= minProfit && !std::count(roots.begin(), roots.end(), nullptr))
-			return roots;
+		if(gain >= minProfit && !std::count(roots.begin(), roots.end(), nullptr)) return roots;
 		rollback(packStart);
 		return {};
 	}
 
 	// lane dies when every user dies, or it is a load and the user stores it
 	B32 SlpPass::markDead(Node* lane, Set<const Node*>& dead) {
-		if(lane->getUsers().size() > kMaxUsers)
-			return false;
+		if(lane->getUsers().size() > kMaxUsers) return false;
 		for(U32 i = 0; i < lane->getUsers().size(); ++i) {
 			Node* user = lane->getUsers()[i];
 			B32 storesIt = isa<StoreNode>(user) && lane->getUserSlot(i) == detail::kValueInput;
-			if(!dead.count(user) && !(isa<LoadNode>(lane) && storesIt))
-				return false;
+			if(!dead.count(user) && !(isa<LoadNode>(lane) && storesIt)) return false;
 		}
 		return dead.insert(lane).second; // counted once
 	}
@@ -365,10 +335,8 @@ namespace rat {
 	Node* SlpPass::vectorize(const Lanes& lanes) {
 		for(U32 i = (U32)vectors.size(); i-- > 0;) { // newest first
 			const Vector& vec = vectors[i];
-			if(!std::equal(lanes.begin(), lanes.end(), vec.lanes.begin(), vec.lanes.end()))
-				continue;
-			if(i >= packStart)
-				return vec.node;
+			if(!std::equal(lanes.begin(), lanes.end(), vec.lanes.begin(), vec.lanes.end())) continue;
+			if(i >= packStart) return vec.node;
 			// Borrow an earlier pack's vector once, so its lanes count as dead here too
 			return addVector(lanes, vec.node, 0);
 		}
@@ -376,16 +344,12 @@ namespace rat {
 		if(bytes > kVecBytes || bytes < 4)
 			return nullptr; // x86 vectors are 4, 8 or 16 bytes, see opWidth
 		for(Node* lane : lanes)
-			if(lane->getType() != lanes[0]->getType())
-				return nullptr;
-		if(Node* load = wideLoad(lanes))
-			return load;
+			if(lane->getType() != lanes[0]->getType()) return nullptr;
+		if(Node* load = wideLoad(lanes)) return load;
 		U32 vectorsBefore = (U32)vectors.size(); // a failed try drops its operand vectors
-		if(Node* narrow = demote(lanes))
-			return narrow;
+		if(Node* narrow = demote(lanes)) return narrow;
 		rollback(vectorsBefore);
-		if(Node* op = vectorOp(lanes))
-			return op;
+		if(Node* op = vectorOp(lanes)) return op;
 		rollback(vectorsBefore);
 		return gather(lanes);
 	}
@@ -396,14 +360,12 @@ namespace rat {
 		U16 sel = 0;
 		Lanes low;	// first window, empty for a splat
 		Lanes high; // second window, may be empty
-		if(!lane0 || !loadWindows(lanes, lane0, sel, low, high))
-			return nullptr;
+		if(!lane0 || !loadWindows(lanes, lane0, sel, low, high)) return nullptr;
 		Type* scalarType = lane0->getType();
 		U32 size = scalarType->byteSize(ptrBytes);
 		Type* type = fn->types().getVec(scalarType, lanes.size());
 		B32 inOrder = std::equal(lanes.begin(), lanes.end(), low.begin(), low.end());
-		if(size < 4 && !inOrder)
-			return nullptr; // x86 splats and shuffles only dword and qword lanes
+		if(size < 4 && !inOrder) return nullptr; // x86 splats and shuffles only dword and qword lanes
 		if(!high.empty() && size * lanes.size() != kVecBytes)
 			return nullptr; // two windows shuffle by one shufps, only for a full vector
 		// A new load, so the scheduler can put it next to its use
@@ -413,11 +375,9 @@ namespace rat {
 					fn->make(Opcode::Load, scalarType, {lane0->getControl(), state, lane0->getPointer()});
 			return addVector(lanes, fn->make(Opcode::Splat, type, {one}), 1);
 		}
-		if(forwardStalls(cast<LoadNode>(low[0]), size * (low.size() + high.size())))
-			return nullptr;
+		if(forwardStalls(cast<LoadNode>(low[0]), size * (low.size() + high.size()))) return nullptr;
 		Node* lowLoad = windowLoad(low, type);
-		if(inOrder)
-			return lowLoad;
+		if(inOrder) return lowLoad;
 		Node* highLoad = high.empty() ? lowLoad : windowLoad(high, type);
 		return addVector(lanes, fn->make(Opcode::Shuffle, type, {lowLoad, highLoad}, sel), 1);
 	}
@@ -445,8 +405,7 @@ namespace rat {
 		Node* frame[4 * kMaxLanes - 1] = {}; // lanes win over other loads of the same bytes
 		for(U32 i = 0; i < laneCount; ++i) {
 			slots[i] = slotOf(lanes[i], lane0, frameSize);
-			if(slots[i] >= frameSize)
-				return false;
+			if(slots[i] >= frameSize) return false;
 			frame[slots[i]] = lanes[i];
 		}
 		U32 start = *std::min_element(slots, slots + laneCount);
@@ -458,20 +417,16 @@ namespace rat {
 		if(std::count(frame + start, frame + start + width, nullptr))
 			for(Node* user : lane0->getMemory()->getUsers()) {
 				U32 slot = slotOf(user, lane0, frameSize);
-				if(slot < frameSize && !frame[slot] && user->hasUsers())
-					frame[slot] = user;
+				if(slot < frameSize && !frame[slot] && user->hasUsers()) frame[slot] = user;
 			}
 		for(; std::count(frame + start, frame + start + width, nullptr); --start)
-			if(!start)
-				return false; // no full window
+			if(!start) return false; // no full window
 		for(U32 i = 0; i < laneCount; ++i) {
 			U32 source = slots[i] - start; // element in the windows
 			// With two windows, low lanes read the first and high lanes the second, so one shufps
-			if(width != laneCount && (source >= laneCount) != (2 * i >= laneCount))
-				return false;
+			if(width != laneCount && (source >= laneCount) != (2 * i >= laneCount)) return false;
 			// More than four lanes are narrow and never shuffle, see wideLoad
-			if(i < ShuffleNode::kMaxLanes)
-				sel |= (U16)(source << (ShuffleNode::kSourceBits * i));
+			if(i < ShuffleNode::kMaxLanes) sel |= (U16)(source << (ShuffleNode::kSourceBits * i));
 		}
 		low.assign(frame + start, frame + start + laneCount);
 		high.assign(frame + start + laneCount, frame + start + width);
@@ -481,8 +436,7 @@ namespace rat {
 	// Frame slot of node with lane0 in the middle, frameSize if no matching load or out of range
 	U32 SlpPass::slotOf(Node* node, LoadNode* lane0, U32 frameSize) {
 		LoadNode* load = dyn_cast<LoadNode>(node);
-		if(!load)
-			return frameSize;
+		if(!load) return frameSize;
 		Addr addr = addrs.get(load->getPointer());
 		Addr addr0 = addrs.get(lane0->getPointer());
 		B32 sameAccess = !load->isVolatile() && load->getType() == lane0->getType() &&
@@ -491,8 +445,7 @@ namespace rat {
 		I64 size = lane0->getType()->byteSize(ptrBytes);
 		I64 distance = addr.offset - addr0.offset;
 		I64 slot = distance / size + frameSize / 2;
-		if(!sameAccess || distance % size != 0 || slot < 0 || slot >= frameSize)
-			return frameSize;
+		if(!sameAccess || distance % size != 0 || slot < 0 || slot >= frameSize) return frameSize;
 		return (U32)slot;
 	}
 
@@ -506,14 +459,12 @@ namespace rat {
 				continue;
 			}
 			StoreNode* store = dyn_cast<StoreNode>(state);
-			if(!store)
-				return callWrites(state, loaded.object);
+			if(!store) return callWrites(state, loaded.object);
 			Addr addr = addrs.get(store->getPointer());
 			U32 size = store->getValue()->getType()->byteSize(ptrBytes);
 			B32 holdsAll = addr.offset <= loaded.offset && addr.offset + size >= loaded.offset + bytes;
 			// Overlap with another group is unproven, assume no stall
-			if(!disjoint(loaded, bytes, addr, size))
-				return addr.group == loaded.group && !holdsAll;
+			if(!disjoint(loaded, bytes, addr, size)) return addr.group == loaded.group && !holdsAll;
 			state = store->getMemory();
 		}
 		return false;
@@ -524,8 +475,7 @@ namespace rat {
 	B32 SlpPass::callWrites(Node* state, U32 object) {
 		ProjNode* proj = dyn_cast<ProjNode>(state);
 		CallNode* call = proj ? dyn_cast<CallNode>(proj->getProducer()) : nullptr;
-		if(!call || !object || storedObjects.count(object))
-			return false;
+		if(!call || !object || storedObjects.count(object)) return false;
 		for(U32 i = 0; i < call->getArgCount(); ++i)
 			if(call->getArg(i)->getType()->isPtr() && addrs.get(call->getArg(i)).object == object)
 				return true;
@@ -538,13 +488,11 @@ namespace rat {
 		Opcode op = lane0->getOpcode();
 		Opcode alt = op; // the other op of a blend
 		for(Node* lane : lanes)
-			if(lane->getOpcode() != op)
-				alt = lane->getOpcode();
+			if(lane->getOpcode() != op) alt = lane->getOpcode();
 		// A float blend raises the flags of both ops on every lane, addsubps does not
 		if(alt != op && lane0->getType()->isFloat() && !addSubOrder(lanes))
 			return addSubShuffled(lanes);
-		if(!budget || !opFits(lanes, alt))
-			return nullptr;
+		if(!budget || !opFits(lanes, alt)) return nullptr;
 		--budget;
 		B32 shift = isShiftOpcode(op);
 		// The shift amount stays scalar
@@ -556,8 +504,7 @@ namespace rat {
 			for(Node* lane : lanes)
 				operands.push_back(alt == op ? matchedInput(lane, lane0, k) : lane->getInput(k));
 			inputs[k] = vectorize(operands);
-			if(!inputs[k])
-				return nullptr;
+			if(!inputs[k]) return nullptr;
 			if(op == Opcode::Select &&
 				 inputs[0]->getType()->byteSize(ptrBytes) != type->byteSize(ptrBytes))
 				return nullptr; // blendv needs a mask as wide as the lanes
@@ -565,14 +512,11 @@ namespace rat {
 		if(op == Opcode::Neg || op == Opcode::Not)
 			return addVector(lanes, negOrNot(op, type, inputs[0]), 2);
 		Node* node = fn->make(op, type, NodeSpan(inputs, getOpcodeInfo(op).minInputs));
-		if(alt != op)
-			return blend(lanes, node, fn->make(alt, type, NodeSpan(inputs, 2)));
+		if(alt != op) return blend(lanes, node, fn->make(alt, type, NodeSpan(inputs, 2)));
 		I32 cost = 1;
-		if(shift && !isa<ConstantNode>(inputs[1]))
-			++cost; // a variable amount moves to xmm
+		if(shift && !isa<ConstantNode>(inputs[1])) ++cost; // a variable amount moves to xmm
 		// pshufb loads a mask. Scalar truncs are free, so their dead lanes save nothing
-		if(op == Opcode::Trunc)
-			cost += 1 + (I32)lanes.size();
+		if(op == Opcode::Trunc) cost += 1 + (I32)lanes.size();
 		return addVector(lanes, node, cost);
 	}
 
@@ -585,8 +529,7 @@ namespace rat {
 		// SSE zeroes lanes shifted past the width
 		const ConstantNode* amount = shift ? dyn_cast<ConstantNode>(lane0->getInput(1)) : nullptr;
 		B32 pastWidth = amount && (U64)amount->getValue() >= lane0->getType()->getIntWidth();
-		if((alt != op && !blendable) || pastWidth)
-			return false;
+		if((alt != op && !blendable) || pastWidth) return false;
 		B32 floatOrder = op >= Opcode::FLt && op <= Opcode::FGe;
 		// cmpltps signals on a quiet NaN, our ucomiss does not. Full width compares pack anyway,
 		// narrower ones only for a min or max user, which lowers to minps
@@ -609,12 +552,10 @@ namespace rat {
 		Node* lane0 = lanes[0];
 		Type* narrowType = lane0->getType();
 		B32 narrow = typeBits(narrowType) & detail::kNarrow;
-		if(lane0->getOpcode() != Opcode::Trunc || !narrow || !budget)
-			return nullptr;
+		if(lane0->getOpcode() != Opcode::Trunc || !narrow || !budget) return nullptr;
 		Node* wide0 = lane0->getInput(0);
 		for(Node* lane : lanes)
-			if(!demotable(lane, wide0))
-				return nullptr;
+			if(!demotable(lane, wide0)) return nullptr;
 		--budget;
 		Opcode op = wide0->getOpcode();
 		B32 shift = isShiftOpcode(op);
@@ -628,41 +569,33 @@ namespace rat {
 			Lanes operands; // input k of each wide op, narrowed
 			for(Node* lane : lanes)
 				operands.push_back(narrowOperand(lane->getInput(0)->getInput(k), narrowType));
-			if(std::count(operands.begin(), operands.end(), nullptr))
-				return nullptr;
+			if(std::count(operands.begin(), operands.end(), nullptr)) return nullptr;
 			inputs[k] = vectorize(operands);
-			if(!inputs[k])
-				return nullptr;
+			if(!inputs[k]) return nullptr;
 		}
 		Type* type = fn->types().getVec(narrowType, lanes.size());
 		Node* node = fn->make(narrowOp, type, NodeSpan(inputs, 2));
 		// SSE has no byte shift or multiply, see emitByteShift and emitByteMul
 		I32 cost = 1;
-		if(narrowType->isInt(8) && shift)
-			cost = narrowOp == Opcode::AShr ? 6 : 3;
-		if(narrowType->isInt(8) && op == Opcode::Mul)
-			cost = 8;
+		if(narrowType->isInt(8) && shift) cost = narrowOp == Opcode::AShr ? 6 : 3;
+		if(narrowType->isInt(8) && op == Opcode::Mul) cost = 8;
 		return addVector(lanes, node, cost);
 	}
 
 	// lane truncs an op like wide0 that only the trunc uses, so the op dies too
 	B32 SlpPass::demotable(const Node* lane, const Node* wide0) {
-		if(lane->getOpcode() != Opcode::Trunc)
-			return false;
+		if(lane->getOpcode() != Opcode::Trunc) return false;
 		const Node* wide = lane->getInput(0);
 		Opcode op = wide->getOpcode();
 		B32 narrowable =
 				(op >= Opcode::Add && op <= Opcode::Mul) || (op >= Opcode::And && op <= Opcode::AShr);
 		B32 sameOp = op == wide0->getOpcode() && wide->getType() == wide0->getType();
-		if(!narrowable || !sameOp || wide->getUsers().size() != 1)
-			return false;
-		if(!isShiftOpcode(op))
-			return true;
+		if(!narrowable || !sameOp || wide->getUsers().size() != 1) return false;
+		if(!isShiftOpcode(op)) return true;
 		// One amount for all lanes, a constant below the narrow width, see emitByteShift
 		const ConstantNode* amount = dyn_cast<ConstantNode>(wide->getInput(1));
 		B32 belowWidth = amount && (U64)amount->getValue() < lane->getType()->getIntWidth();
-		if(wide->getInput(1) != wide0->getInput(1) || !belowWidth)
-			return false;
+		if(wide->getInput(1) != wide0->getInput(1) || !belowWidth) return false;
 		// A right shift needs the same sext or zext as wide0
 		Opcode ext = wide->getInput(0)->getOpcode();
 		B32 extended = ext == Opcode::SExt || ext == Opcode::ZExt;
@@ -674,8 +607,7 @@ namespace rat {
 		if(const ConstantNode* constant = dyn_cast<ConstantNode>(wide))
 			return fn->constInt(narrowType, signExtend(constant->getValue(), narrowType->getIntWidth()));
 		B32 extended = wide->getOpcode() == Opcode::SExt || wide->getOpcode() == Opcode::ZExt;
-		if(!extended || wide->getInput(0)->getType() != narrowType)
-			return nullptr;
+		if(!extended || wide->getInput(0)->getType() != narrowType) return nullptr;
 		return wide->getInput(0);
 	}
 
@@ -689,10 +621,8 @@ namespace rat {
 
 	// Same node, or same opcode, and loads also need the same group
 	B32 SlpPass::alike(Node* a, Node* b) {
-		if(a->getOpcode() != b->getOpcode())
-			return false;
-		if(a == b || !isa<LoadNode>(a))
-			return true;
+		if(a->getOpcode() != b->getOpcode()) return false;
+		if(a == b || !isa<LoadNode>(a)) return true;
 		U32 group = addrs.get(cast<LoadNode>(a)->getPointer()).group;
 		return group == addrs.get(cast<LoadNode>(b)->getPointer()).group;
 	}
@@ -701,8 +631,7 @@ namespace rat {
 	Node* SlpPass::negOrNot(Opcode op, Type* type, Node* operand) {
 		Node* constant = fn->constInt(type->getVecElement(), op == Opcode::Not ? -1 : 0);
 		Node* pack = fn->make(Opcode::Pack, type, List<Node*>(type->getVecLanes(), constant));
-		if(op == Opcode::Neg)
-			return fn->binary(Opcode::Sub, pack, operand);
+		if(op == Opcode::Neg) return fn->binary(Opcode::Sub, pack, operand);
 		return fn->binary(Opcode::Xor, operand, pack);
 	}
 
@@ -730,16 +659,14 @@ namespace rat {
 		for(Node* lane : lanes) {
 			Opcode laneOp = lane->getOpcode();
 			U32& slot = laneOp == Opcode::FSub ? nextSub : nextAdd;
-			if((laneOp != Opcode::FAdd && laneOp != Opcode::FSub) || slot >= lanes.size())
-				return nullptr;
+			if((laneOp != Opcode::FAdd && laneOp != Opcode::FSub) || slot >= lanes.size()) return nullptr;
 			subsEven[slot] = lane;
 			slot += 2;
 		}
 		--budget;
 		// vectorOp, not vectorize, a failed addsubps must not turn into a gather
 		Node* inner = vectorOp(subsEven);
-		if(!inner)
-			return nullptr;
+		if(!inner) return nullptr;
 		U16 sel = 0;
 		for(U32 i = 0; i < lanes.size(); ++i) {
 			U32 source = (U32)(std::find(subsEven.begin(), subsEven.end(), lanes[i]) - subsEven.begin());
@@ -751,16 +678,14 @@ namespace rat {
 	// sub, add, sub, add, like addsubps
 	B32 SlpPass::addSubOrder(const Lanes& lanes) {
 		for(U32 i = 0; i < lanes.size(); ++i)
-			if(lanes[i]->getOpcode() != (i % 2 ? Opcode::FAdd : Opcode::FSub))
-				return false;
+			if(lanes[i]->getOpcode() != (i % 2 ? Opcode::FAdd : Opcode::FSub)) return false;
 		return true;
 	}
 
 	// 0 for i1 and non-scalar types
 	U8 SlpPass::typeBits(const Type* type) {
 		using namespace detail;
-		if(type->isPtr())
-			return kPtr;
+		if(type->isPtr()) return kPtr;
 		if(type->isFloat())
 			return (type->getFloatWidth() == 32) * kFloat32 | (type->getFloatWidth() == 64) * kFloat64;
 		return type->isInt(8) * kInt8 | type->isInt(16) * kInt16 | type->isInt(32) * kInt32 |
@@ -779,8 +704,7 @@ namespace rat {
 
 	// A compare lane is a mask as wide as its operands
 	Type* SlpPass::laneType(const Node* lane) {
-		if(!isCompareOpcode(lane->getOpcode()))
-			return lane->getType();
+		if(!isCompareOpcode(lane->getOpcode())) return lane->getType();
 		return fn->types().getInt(8 * lane->getInput(0)->getType()->byteSize(ptrBytes));
 	}
 
@@ -796,8 +720,7 @@ namespace rat {
 		}
 		// Scalars only. x86 inserts only dwords and qwords, so narrow lanes must be constants
 		U8 bits = typeBits(lane0->getType());
-		if(!bits || (variables && (bits & detail::kNarrow)))
-			return nullptr;
+		if(!bits || (variables && (bits & detail::kNarrow))) return nullptr;
 		Type* type = fn->types().getVec(lane0->getType(), lanes.size());
 		// The same variable in every lane
 		if(variables && (U32)std::count(lanes.begin(), lanes.end(), lane0) == lanes.size())
@@ -815,7 +738,6 @@ namespace rat {
 	// Drop vectors from keep on. Nodes with a cost are ours, they lose their inputs so they die
 	void SlpPass::rollback(U32 keep) {
 		for(; vectors.size() > keep; vectors.pop_back())
-			if(vectors.back().cost)
-				vectors.back().node->clearInputs();
+			if(vectors.back().cost) vectors.back().node->clearInputs();
 	}
 } // namespace rat

@@ -9,8 +9,7 @@ namespace rat {
 		const MachineOperand& d = in.defs[0];
 		const MachineOperand& s = in.uses[0];
 		assert(d.isPhys() && s.isPhys() && "regalloc leaves only reg to reg copies");
-		if(X86Target::isXmm(d.phys))
-			return copyXmm(xmmOf(d), xmmOf(s));
+		if(X86Target::isXmm(d.phys)) return copyXmm(xmmOf(d), xmmOf(s));
 		readGp(s, gpOf(d));
 	}
 
@@ -63,8 +62,7 @@ namespace rat {
 		const MachineOperand& src = in.uses[1];
 		Mem mem = memOf(in, 2);
 		assert((!in.uses[0].isFrameSlot() || src.width == 8) && "a slot store moves 8 bytes");
-		if(!src.isImm())
-			return store(mem, gpOf(src), src.width);
+		if(!src.isImm()) return store(mem, gpOf(src), src.width);
 		// narrow stores take the low imm bytes sign-extended, a qword one an imm32
 		I64 value = signExtend(src.imm, 8 * src.width);
 		a->emit(Mn::Mov, ptr(mem, src.width), imm(value));
@@ -83,11 +81,9 @@ namespace rat {
 						(in.defs[0].phys == in.uses[0].phys && in.defs[0].width == in.uses[0].width)) &&
 					 "alu def is tied to use 0");
 		Operand dst = gp(gpOf(in.uses[0]), width);
-		if(in.uses.size() == 1)
-			return a->emit(mn, dst);
+		if(in.uses.size() == 1) return a->emit(mn, dst);
 		const MachineOperand& src = in.uses[1];
-		if(src.isImm())
-			return a->emit(mn, dst, imm((I32)src.imm));
+		if(src.isImm()) return a->emit(mn, dst, imm((I32)src.imm));
 		static_assert(mnDistance(Mn::Shl, Mn::Sar) == 2, "shl, shr, sar");
 		if(mn >= Mn::Shl && mn <= Mn::Sar)
 			return a->emit(mn, dst, r8(gpOf(src))); // the count sits in cl
@@ -104,11 +100,9 @@ namespace rat {
 
 	void X86EncodePass::emitExtBits(const MachineInstr& in, B32 sign) {
 		U32 bits = (U32)in.imm;
-		if(bits == 0 || bits >= 64)
-			return;
+		if(bits == 0 || bits >= 64) return;
 		Reg d = gpOf(in.defs[0]);
-		if(sign && bits == 32)
-			return a->emit(Mn::Movsxd, r64(d), r32(d));
+		if(sign && bits == 32) return a->emit(Mn::Movsxd, r64(d), r32(d));
 		if(bits == 8 || bits == 16) {
 			Operand dst = sign ? r64(d) : r32(d);
 			return a->emit(sign ? Mn::Movsx : Mn::Movzx, dst, gp(d, bits / 8));
@@ -117,10 +111,8 @@ namespace rat {
 			a->emit(Mn::Shl, r64(d), imm(64 - bits));
 			return a->emit(Mn::Sar, r64(d), imm(64 - bits));
 		}
-		if(bits == 32)
-			return a->emit(Mn::Mov, r32(d), r32(d)); // a 32-bit self-move zero-extends
-		if(bits < 32)
-			return a->emit(Mn::And, r64(d), imm(((U32)1 << bits) - 1));
+		if(bits == 32) return a->emit(Mn::Mov, r32(d), r32(d)); // a 32-bit self-move zero-extends
+		if(bits < 32) return a->emit(Mn::And, r64(d), imm(((U32)1 << bits) - 1));
 		a->emit(Mn::Movabs, r64(R11), imm(((U64)1 << bits) - 1));
 		a->emit(Mn::And, r64(d), r64(R11));
 	}
@@ -136,8 +128,7 @@ namespace rat {
 	}
 
 	U8 X86EncodePass::laneSel(U32 lane, U32 esz) {
-		if(esz == 4)
-			return (U8)(lane | (lane << 2) | (lane << 4) | (lane << 6));
+		if(esz == 4) return (U8)(lane | (lane << 2) | (lane << 4) | (lane << 6));
 		U32 lo = 2 * lane;
 		return (U8)(lo | ((lo + 1) << 2) | (lo << 4) | ((lo + 1) << 6));
 	}
@@ -161,20 +152,17 @@ namespace rat {
 		U32 lane = (U32)in.imm;
 		U32 esz = (U32)((U64)in.imm2 >> 1);
 		U32 src = xmmOf(in.uses[0]);
-		if((in.imm2 & 1) == 0)
-			return pshufd(xmmOf(in.defs[0]), src, laneSel(lane, esz));
+		if((in.imm2 & 1) == 0) return pshufd(xmmOf(in.defs[0]), src, laneSel(lane, esz));
 		Reg d = gpOf(in.defs[0]);
 		U32 gpWidth = esz == 8 ? 8 : 4;
 		Mn xmmToGp = esz == 8 ? Mn::Movq : Mn::Movd;
-		if(lane == 0)
-			return a->emit(xmmToGp, gp(d, gpWidth), xmm(src));
+		if(lane == 0) return a->emit(xmmToGp, gp(d, gpWidth), xmm(src));
 		storeXmm(src, {RBP, fl->vecScratch}, 16);
 		load(d, {RBP, fl->vecScratch + (I32)(lane * esz)}, esz, true);
 	}
 
 	void X86EncodePass::copyXmm(U32 d, U32 s) {
-		if(d != s)
-			a->emit(Mn::Movaps, xmm(d), xmm(s));
+		if(d != s) a->emit(Mn::Movaps, xmm(d), xmm(s));
 	}
 
 	void X86EncodePass::emitFSign(const MachineInstr& in, B32 abs) {
@@ -205,10 +193,8 @@ namespace rat {
 	void X86EncodePass::fstpSlot(const MachineOperand& o) { a->emit(Mn::Fstp, tword({RBP, o.slot})); }
 
 	void X86EncodePass::emitX87StoreMem(const MachineInstr& in) {
-		if(in.imm == -1)
-			return fstpSlot(in.defs[0]);
-		if(in.imm == -2)
-			return a->emit(Mn::Fstp);
+		if(in.imm == -1) return fstpSlot(in.defs[0]);
+		if(in.imm == -2) return a->emit(Mn::Fstp);
 		fldSlot(in.uses[1]);
 		a->emit(Mn::Fstp, tword({gpOf(in.uses[0]), 0}));
 	}
@@ -241,8 +227,7 @@ namespace rat {
 		static constexpr Mn kArith[] = {Mn::Faddp, Mn::Fsubp, Mn::Fmulp, Mn::Fdivp, Mn::Fchs};
 		static_assert((U32)X86Op::X87Neg - (U32)X86Op::X87Add + 1 == std::size(kArith),
 									"X87Add..X87Neg");
-		for(const MachineOperand& slot : in.uses)
-			fldSlot(slot);
+		for(const MachineOperand& slot : in.uses) fldSlot(slot);
 		a->emit(kArith[(U32)in.op - (U32)X86Op::X87Add]);
 		fstpSlot(in.defs[0]);
 	}

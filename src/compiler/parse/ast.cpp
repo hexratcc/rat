@@ -7,8 +7,7 @@ namespace rat::cc {
 		static const String kImag = "__imag";
 		static Map<U32, StructType> layouts;
 		StructType& st = layouts[bits];
-		if(st.complete)
-			return &st;
+		if(st.complete) return &st;
 		U32 elemBytes = (bits + 7) / 8;
 		CType elem = ctFloat(bits);
 		st.size = 2 * elemBytes;
@@ -31,19 +30,15 @@ namespace rat::cc {
 
 	// arr with count as its outer bound
 	CType sizedArray(Arena& arena, CType arr, U64 count) {
-		if(arr.array->count == count && !isVlaType(arr))
-			return arr;
+		if(arr.array->count == count && !isVlaType(arr)) return arr;
 		arr.array = arena.make<ArrayType>(ArrayType{arr.array->elem, count});
 		return arr;
 	}
 
 	CType promote(CType t) {
-		if(t.isVoid() || isPointer(t))
-			return t;
-		if(detail::intPrec(t) < 32 || (t.bitPrec == 32 && !t.isUnsigned()))
-			return CType{};
-		if(t.bitPrec == 32)
-			return ctUnsigned(32);
+		if(t.isVoid() || isPointer(t)) return t;
+		if(detail::intPrec(t) < 32 || (t.bitPrec == 32 && !t.isUnsigned())) return CType{};
+		if(t.bitPrec == 32) return ctUnsigned(32);
 		return t;
 	}
 
@@ -70,19 +65,15 @@ namespace rat::cc {
 		b = promote(b);
 		U32 pa = detail::intPrec(a);
 		U32 pb = detail::intPrec(b);
-		if(pa != pb)
-			return pa > pb ? a : b;
-		if(a.isUnsigned() != b.isUnsigned())
-			return a.isUnsigned() ? a : b;
+		if(pa != pb) return pa > pb ? a : b;
+		if(a.isUnsigned() != b.isUnsigned()) return a.isUnsigned() ? a : b;
 		return a.longRank() >= b.longRank() ? a : b; // keep the higher rank
 	}
 
 	// t as an rvalue, an array decays to a pointer to its element and a function to a pointer
 	CType valueType(CType t) {
-		if(isArrayType(t))
-			return decay(t);
-		if(t.func && t.ptr == 0)
-			return pointerTo(t);
+		if(isArrayType(t)) return decay(t);
+		if(t.func && t.ptr == 0) return pointerTo(t);
 		return t;
 	}
 
@@ -105,22 +96,14 @@ namespace rat::cc {
 	CType ternaryType(const Expr* whenTrue, const Expr* whenFalse) {
 		CType a = rvalueType(whenTrue->type);
 		CType b = rvalueType(whenFalse->type);
-		if(isPointer(b) && isNullPointerConst(whenTrue))
-			return b;
-		if(isVoidType(a))
-			return a;
-		if(isVoidType(b))
-			return b;
-		if(isComplexType(a) || isComplexType(b))
-			return usualArithmetic(a, b);
-		if(isStruct(a))
-			return a;
-		if(isStruct(b))
-			return b;
-		if(isPointer(a))
-			return a;
-		if(isPointer(b))
-			return b;
+		if(isPointer(b) && isNullPointerConst(whenTrue)) return b;
+		if(isVoidType(a)) return a;
+		if(isVoidType(b)) return b;
+		if(isComplexType(a) || isComplexType(b)) return usualArithmetic(a, b);
+		if(isStruct(a)) return a;
+		if(isStruct(b)) return b;
+		if(isPointer(a)) return a;
+		if(isPointer(b)) return b;
 		return usualArithmetic(a, b);
 	}
 
@@ -128,43 +111,29 @@ namespace rat::cc {
 		U32 intPrec(CType t) { return t.bitPrec ? t.bitPrec : t.bits; }
 
 		B32 funcTypesCompatible(const FuncType* a, const FuncType* b) {
-			if(a->isVarArgs != b->isVarArgs || a->params.size() != b->params.size())
-				return false;
-			if(!typesCompatible(a->ret, b->ret))
-				return false;
+			if(a->isVarArgs != b->isVarArgs || a->params.size() != b->params.size()) return false;
+			if(!typesCompatible(a->ret, b->ret)) return false;
 			for(U32 i = 0; i < a->params.size(); ++i)
-				if(!typesCompatible(a->params[i].type, b->params[i].type))
-					return false;
+				if(!typesCompatible(a->params[i].type, b->params[i].type)) return false;
 			return true;
 		}
 	} // namespace detail
 
 	// the same type as _Generic sees it, the spelling of long and plain char counts
 	B32 typesCompatible(const CType& a, const CType& b) {
-		if(a.ptr != b.ptr || a.quals != b.quals || a.vquals != b.vquals)
-			return false;
-		if((a.func != nullptr) != (b.func != nullptr))
-			return false;
-		if(a.func)
-			return detail::funcTypesCompatible(a.func, b.func);
-		if(isArrayType(a) != isArrayType(b))
-			return false;
+		if(a.ptr != b.ptr || a.quals != b.quals || a.vquals != b.vquals) return false;
+		if((a.func != nullptr) != (b.func != nullptr)) return false;
+		if(a.func) return detail::funcTypesCompatible(a.func, b.func);
+		if(isArrayType(a) != isArrayType(b)) return false;
 		if(isArrayType(a))
 			return a.array->count == b.array->count && typesCompatible(a.array->elem, b.array->elem);
-		if((a.strukt != nullptr) != (b.strukt != nullptr))
-			return false;
-		if(a.strukt)
-			return a.strukt == b.strukt;
-		if(a.isVoid() != b.isVoid() || a.isFloat() != b.isFloat() || a.bits != b.bits)
-			return false;
-		if(a.isFloat() || a.isVoid())
-			return true;
-		if(a.isUnsigned() != b.isUnsigned())
-			return false;
-		if(a.bits == 8 && a.isPlainChar() != b.isPlainChar())
-			return false;
-		if(a.bits == 32 && a.isLong() != b.isLong())
-			return false;
+		if((a.strukt != nullptr) != (b.strukt != nullptr)) return false;
+		if(a.strukt) return a.strukt == b.strukt;
+		if(a.isVoid() != b.isVoid() || a.isFloat() != b.isFloat() || a.bits != b.bits) return false;
+		if(a.isFloat() || a.isVoid()) return true;
+		if(a.isUnsigned() != b.isUnsigned()) return false;
+		if(a.bits == 8 && a.isPlainChar() != b.isPlainChar()) return false;
+		if(a.bits == 32 && a.isLong() != b.isLong()) return false;
 		return a.bits != 64 || a.isLongLong() == b.isLongLong();
 	}
 
@@ -175,8 +144,7 @@ namespace rat::cc {
 		if(!prefixed && name != "abs" && name != "labs" && name != "llabs" && name != "alloca")
 			return false;
 		String stem = name;
-		if(prefixed)
-			stem = name.substr(10);
+		if(prefixed) stem = name.substr(10);
 		if(stem == "strlen" || stem == "labs") {
 			out = {longBits};
 			out.set(CType::Long);
@@ -203,24 +171,20 @@ namespace rat::cc {
 		};
 		// clang-format on
 		auto found = kTypes.find(stem);
-		if(found == kTypes.end())
-			return false;
+		if(found == kTypes.end()) return false;
 		out = found->second;
 		return true;
 	}
 
 	namespace detail {
 		const C8* floatName(U32 bits) {
-			if(bits == 32)
-				return "float";
+			if(bits == 32) return "float";
 			return bits == 128 ? "long double" : "double";
 		}
 
 		const C8* intName(U32 bits) {
-			if(bits == 8)
-				return "char";
-			if(bits == 16)
-				return "short";
+			if(bits == 8) return "char";
+			if(bits == 16) return "short";
 			return bits == 32 ? "int" : "long";
 		}
 
@@ -229,8 +193,7 @@ namespace rat::cc {
 			s.append(t.ptr, '*');
 			s += ")(";
 			for(U32 i = 0; i < t.func->params.size(); ++i) {
-				if(i)
-					s += ", ";
+				if(i) s += ", ";
 				s += typeName(t.func->params[i].type);
 			}
 			if(t.func->isVarArgs)
@@ -243,8 +206,7 @@ namespace rat::cc {
 	} // namespace detail
 
 	String typeName(CType t) {
-		if(t.func)
-			return detail::funcTypeName(t);
+		if(t.func) return detail::funcTypeName(t);
 		String s;
 		if(t.array)
 			s = typeName(t.array->elem) + "[" + std::to_string(t.array->count) + "]";

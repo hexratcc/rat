@@ -36,8 +36,7 @@ namespace rat::detail {
 		U32 row = 0;
 		for(U32 mn = 0; mn <= kMnCount; ++mn) {
 			index[mn] = (U16)row;
-			while(row < std::size(kForms) && (U32)kForms[row].mnemonic == mn)
-				++row;
+			while(row < std::size(kForms) && (U32)kForms[row].mnemonic == mn) ++row;
 		}
 		return index;
 	}
@@ -46,8 +45,7 @@ namespace rat::detail {
 
 	constexpr B32 everyMnHasForms() {
 		for(U32 mn = 0; mn < kMnCount; ++mn)
-			if(kFormIndex[mn] == kFormIndex[mn + 1])
-				return false;
+			if(kFormIndex[mn] == kFormIndex[mn + 1]) return false;
 		return kFormIndex[kMnCount] == std::size(kForms);
 	}
 	static_assert(everyMnHasForms(), "kForms rows grouped in Mn order, each Mn has some");
@@ -57,86 +55,59 @@ namespace rat::detail {
 
 	U32 gpFits(const Operand& o) {
 		switch(o.width) {
-		case 1:
-			return specBit(Reg8) | specBit(Rm8) | (o.reg == RCX ? specBit(Cl) : 0);
-		case 2:
-			return specBit(Reg16) | specBit(Rm16);
-		case 4:
-			return specBit(Reg32) | specBit(Rm32);
-		case 8:
-			return specBit(Reg64) | specBit(Rm64);
-		default:
-			return 0;
+		case 1: return specBit(Reg8) | specBit(Rm8) | (o.reg == RCX ? specBit(Cl) : 0);
+		case 2: return specBit(Reg16) | specBit(Rm16);
+		case 4: return specBit(Reg32) | specBit(Rm32);
+		case 8: return specBit(Reg64) | specBit(Rm64);
+		default: return 0;
 		}
 	}
 
 	U32 memFits(const Operand& o) {
 		switch(o.width) {
-		case 1:
-			return specBit(MAny) | specBit(Rm8) | specBit(M8);
-		case 2:
-			return specBit(MAny) | specBit(Rm16) | specBit(M16);
-		case 4:
-			return specBit(MAny) | specBit(Rm32) | specBit(M32) | specBit(XmmM32);
-		case 8:
-			return specBit(MAny) | specBit(Rm64) | specBit(M64) | specBit(XmmM64);
-		case 10:
-			return specBit(MAny) | specBit(M80);
-		case 16:
-			return specBit(MAny) | specBit(XmmM128);
-		default:
-			return specBit(MAny);
+		case 1: return specBit(MAny) | specBit(Rm8) | specBit(M8);
+		case 2: return specBit(MAny) | specBit(Rm16) | specBit(M16);
+		case 4: return specBit(MAny) | specBit(Rm32) | specBit(M32) | specBit(XmmM32);
+		case 8: return specBit(MAny) | specBit(Rm64) | specBit(M64) | specBit(XmmM64);
+		case 10: return specBit(MAny) | specBit(M80);
+		case 16: return specBit(MAny) | specBit(XmmM128);
+		default: return specBit(MAny);
 		}
 	}
 
 	U32 immFits(I64 value) {
 		U32 fits = specBit(Imm64);
-		if(value >= INT32_MIN && value <= (I64)UINT32_MAX)
-			fits |= specBit(Imm32);
-		if(value == (I32)value)
-			fits |= specBit(Simm32);
-		if(value >= -32768 && value <= 65535)
-			fits |= specBit(Imm16);
-		if(value >= -128 && value <= 255)
-			fits |= specBit(Imm8);
-		if(value >= -128 && value <= 127)
-			fits |= specBit(Simm8);
+		if(value >= INT32_MIN && value <= (I64)UINT32_MAX) fits |= specBit(Imm32);
+		if(value == (I32)value) fits |= specBit(Simm32);
+		if(value >= -32768 && value <= 65535) fits |= specBit(Imm16);
+		if(value >= -128 && value <= 255) fits |= specBit(Imm8);
+		if(value >= -128 && value <= 127) fits |= specBit(Simm8);
 		return fits;
 	}
 
 	U32 immSize(OperandSpec spec) {
 		switch(spec) {
 		case Imm8:
-		case Simm8:
-			return 1;
-		case Imm16:
-			return 2;
+		case Simm8: return 1;
+		case Imm16: return 2;
 		case Imm32:
 		case Simm32:
-		case Rel32:
-			return 4;
-		case Imm64:
-			return 8;
-		default:
-			return 0;
+		case Rel32: return 4;
+		case Imm64: return 8;
+		default: return 0;
 		}
 	}
 
 	U32 fitMask(const Operand& o) {
 		switch(o.kind) {
-		case OperandKind::Gp:
-			return gpFits(o);
+		case OperandKind::Gp: return gpFits(o);
 		case OperandKind::Xmm:
 			return specBit(Xmm) | specBit(XmmM32) | specBit(XmmM64) | specBit(XmmM128) |
 						 (o.reg ? 0 : specBit(Xmm0));
-		case OperandKind::Mem:
-			return memFits(o);
-		case OperandKind::Imm:
-			return immFits(o.value);
-		case OperandKind::Rel:
-			return specBit(Rel32);
-		default:
-			return specBit(OperandSpec::None);
+		case OperandKind::Mem: return memFits(o);
+		case OperandKind::Imm: return immFits(o.value);
+		case OperandKind::Rel: return specBit(Rel32);
+		default: return specBit(OperandSpec::None);
 		}
 	}
 } // namespace rat::detail
@@ -167,8 +138,7 @@ namespace rat::x86 {
 #undef RAT_X86_NAME
 		};
 		String name = kNames[(U32)mn];
-		for(C8& c : name)
-			c = (C8)std::tolower((U8)c);
+		for(C8& c : name) c = (C8)std::tolower((U8)c);
 		return name;
 	}
 } // namespace rat::x86

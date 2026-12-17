@@ -16,17 +16,14 @@ namespace rat {
 	U32 DebugBody::addLoc(SrcLoc src, U32 scope) {
 		const DebugLoc& last = locs.back();
 		B32 sameSrc = last.src.file == src.file && last.src.line == src.line && last.src.col == src.col;
-		if(locs.size() <= 1 || last.scope != scope || !sameSrc)
-			locs.push_back({src, scope});
+		if(locs.size() <= 1 || last.scope != scope || !sameSrc) locs.push_back({src, scope});
 		return (U32)locs.size() - 1;
 	}
 	// a constant keeps its value wherever it sits, so it needs no link
 	void DebugBody::link(Node* n, U32 binding) {
-		if(!n || isa<ConstantNode>(n))
-			return;
+		if(!n || isa<ConstantNode>(n)) return;
 		U32 id = n->getId();
-		if(id >= refHead.size())
-			refHead.resize(std::max(id + 1, (U32)refHead.size() * 2), 0);
+		if(id >= refHead.size()) refHead.resize(std::max(id + 1, (U32)refHead.size() * 2), 0);
 		refs.push_back({binding, refHead[id]});
 		refHead[id] = (U32)refs.size();
 	}
@@ -44,16 +41,14 @@ namespace rat {
 		if(id < refHead.size())
 			for(U32 r = refHead[id]; r; r = refs[r - 1].next) {
 				DebugBinding& b = bindings[refs[r - 1].binding];
-				if(b.anchor == arm)
-					b.value = nullptr;
+				if(b.anchor == arm) b.value = nullptr;
 			}
 		retarget(arm, to);
 	}
 
 	void DebugBody::retarget(Node* from, Node* to) {
 		U32 id = from->getId();
-		if(id >= refHead.size())
-			return;
+		if(id >= refHead.size()) return;
 		U32 r = refHead[id];
 		refHead[id] = 0;
 		for(; r; r = refs[r - 1].next) {
@@ -65,8 +60,7 @@ namespace rat {
 					*slot = to;
 					moved = true;
 				}
-			if(moved)
-				link(to, binding);
+			if(moved) link(to, binding);
 		}
 	}
 } // namespace rat

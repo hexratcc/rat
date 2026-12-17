@@ -10,20 +10,13 @@ namespace rat {
 
 	namespace detail {
 		U8 classify(U32 type, U64 flags) {
-			if(!(flags & SHF_ALLOC))
-				return BNone;
-			if(flags & SHF_TLS)
-				return type == SHT_NOBITS ? BTbss : BTdata;
-			if(type == SHT_INIT_ARRAY)
-				return BInitArray;
-			if(type == SHT_FINI_ARRAY)
-				return BFiniArray;
-			if(flags & SHF_EXECINSTR)
-				return BText;
-			if(type == SHT_NOBITS)
-				return BBss;
-			if(flags & SHF_WRITE)
-				return BData;
+			if(!(flags & SHF_ALLOC)) return BNone;
+			if(flags & SHF_TLS) return type == SHT_NOBITS ? BTbss : BTdata;
+			if(type == SHT_INIT_ARRAY) return BInitArray;
+			if(type == SHT_FINI_ARRAY) return BFiniArray;
+			if(flags & SHF_EXECINSTR) return BText;
+			if(type == SHT_NOBITS) return BBss;
+			if(flags & SHF_WRITE) return BData;
 			return BRodata;
 		}
 
@@ -70,8 +63,7 @@ namespace rat {
 		B32 readAt(std::ifstream& f, U64 offset, U64 n, List<U8>& out) {
 			f.seekg(0, std::ios::end);
 			U64 fileSize = (U64)f.tellg();
-			if(!f || n > fileSize || offset > fileSize - n)
-				return false;
+			if(!f || n > fileSize || offset > fileSize - n) return false;
 			out.resize(n);
 			f.seekg((std::streamoff)offset);
 			f.read((C8*)out.data(), (std::streamsize)n);
@@ -88,8 +80,7 @@ namespace rat {
 			List<U8> img, const String& path, InObject& obj, Set<String>& seenGroups, String& err) {
 		List<SectionHeader> shdrs;
 		const U8* shstr = nullptr;
-		if(!detail::parseShdrs(img, shdrs, shstr, err))
-			return false;
+		if(!detail::parseShdrs(img, shdrs, shstr, err)) return false;
 		if(le::rd16(&img[16]) != ET_REL) {
 			err = "'" + path + "' is not a relocatable object";
 			return false;
@@ -110,22 +101,19 @@ namespace rat {
 			s.fileOff = sh.offset;
 			s.size = sh.size;
 			s.bucket = detail::classify(sh.type, sh.flags);
-			if(s.bucket == BRodata && s.name == ".eh_frame")
-				s.bucket = BEhFrame;
+			if(s.bucket == BRodata && s.name == ".eh_frame") s.bucket = BEhFrame;
 			if(s.bucket == BNone && sh.type == SHT_PROGBITS && s.name.rfind(".debug_", 0) == 0)
 				s.bucket = BDebug;
 			s.keep = s.bucket != BNone;
 			debugCompressed |= s.bucket == BDebug && (sh.flags & SHF_COMPRESSED);
-			if(sh.type == SHT_SYMTAB)
-				symSec = i;
+			if(sh.type == SHT_SYMTAB) symSec = i;
 		}
 		// compressed debug sections are not read, drop all of the object's debug info
 		if(debugCompressed) {
 			const C8* dropped = "': compressed debug sections, debug info dropped\n";
 			std::cerr << "ratl: warning: '" << path << dropped;
 			for(InSection& s : obj.sections)
-				if(s.bucket == BDebug)
-					s.keep = false;
+				if(s.bucket == BDebug) s.keep = false;
 		}
 		if(!symSec) {
 			err = "'" + path + "' has no symbol table";
@@ -137,19 +125,15 @@ namespace rat {
 		// comdat dup, drop only later copies' init and fini members (dup ctors corrupt state)
 		for(const SectionHeader& sh : shdrs) {
 			B32 comdat = sh.type == SHT_GROUP && (le::rd32(&im[sh.offset]) & GRP_COMDAT);
-			if(!comdat || sh.link != symSec)
-				continue;
+			if(!comdat || sh.link != symSec) continue;
 			const U8* sigSym = &im[sym.offset + (U64)sh.info * 24];
 			String sig = (const C8*)(strtab + le::rd32(sigSym));
-			if(sig.empty() || seenGroups.insert(sig).second)
-				continue;														 // first or unnamed, keep whole
-			for(U64 m = 1; m < sh.size / 4; ++m) { // entry 0 is flags word
+			if(sig.empty() || seenGroups.insert(sig).second) continue; // first or unnamed, keep whole
+			for(U64 m = 1; m < sh.size / 4; ++m) {										 // entry 0 is flags word
 				U32 sidx = le::rd32(&im[sh.offset + m * 4]);
-				if(sidx >= obj.sections.size())
-					continue;
+				if(sidx >= obj.sections.size()) continue;
 				InSection& member = obj.sections[sidx];
-				if(member.bucket == BInitArray || member.bucket == BFiniArray)
-					member.keep = false;
+				if(member.bucket == BInitArray || member.bucket == BFiniArray) member.keep = false;
 			}
 		}
 
@@ -237,8 +221,7 @@ namespace rat {
 		for(U64 i = 0; i < shnum; ++i) {
 			const U8* sym = &table[i * 64];
 			U32 link = le::rd32(sym + 40);
-			if(le::rd32(sym + 4) != SHT_DYNSYM || link >= shnum)
-				continue;
+			if(le::rd32(sym + 4) != SHT_DYNSYM || link >= shnum) continue;
 			const U8* str = &table[(U64)link * 64];
 			B32 dynsymRead = detail::readAt(f, le::rd64(sym + 24), le::rd64(sym + 32), lib.dynsym);
 			if(!dynsymRead || !detail::readAt(f, le::rd64(str + 24), le::rd64(str + 32), lib.dynstr))
@@ -254,8 +237,7 @@ namespace rat {
 		const C8* suffixes[] = {".so.6", ".so.1", ".so"};
 		for(const String& dir : paths) {
 			String base = dir;
-			if(!base.empty() && base.back() != '/')
-				base += '/';
+			if(!base.empty() && base.back() != '/') base += '/';
 			for(const C8* suf : suffixes) {
 				String cand = base + "lib" + l + suf;
 				struct stat st;
@@ -273,13 +255,11 @@ namespace rat {
 		String probeHostLoader() {
 			std::ifstream f("/proc/self/exe", std::ios::binary);
 			List<U8> header, phdrs, interp;
-			if(!readAt(f, 0, 64, header))
-				return String();
+			if(!readAt(f, 0, 64, header)) return String();
 			U64 phoff = le::rd64(&header[32]);
 			U16 phentsize = le::rd16(&header[54]);
 			U16 phnum = le::rd16(&header[56]);
-			if(phentsize < 56 || !readAt(f, phoff, (U64)phnum * phentsize, phdrs))
-				return String();
+			if(phentsize < 56 || !readAt(f, phoff, (U64)phnum * phentsize, phdrs)) return String();
 			for(U16 i = 0; i < phnum; ++i) {
 				const U8* ph = &phdrs[(U64)i * phentsize];
 				if(le::rd32(ph) != PT_INTERP || !readAt(f, le::rd64(ph + 8), le::rd64(ph + 32), interp))
@@ -298,15 +278,12 @@ namespace rat {
 			String line;
 			while(std::getline(f, line)) {
 				auto slash = line.find('/');
-				if(slash == String::npos)
-					continue;
+				if(slash == String::npos) continue;
 				String path = line.substr(slash);
 				auto base = path.find_last_of('/');
-				if(path.find(".so", base) == String::npos)
-					continue;
+				if(path.find(".so", base) == String::npos) continue;
 				String dir = path.substr(0, base);
-				if(seen.insert(dir).second)
-					out.push_back(dir);
+				if(seen.insert(dir).second) out.push_back(dir);
 			}
 			return out;
 		}

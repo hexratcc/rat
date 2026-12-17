@@ -16,10 +16,8 @@ namespace rat::cc {
 		String escapeDepPath(const String& path) {
 			String out;
 			for(C8 c : path) {
-				if(c == ' ' || c == '#')
-					out += '\\';
-				if(c == '$')
-					out += '$';
+				if(c == ' ' || c == '#') out += '\\';
+				if(c == '$') out += '$';
 				out += c;
 			}
 			return out;
@@ -46,18 +44,14 @@ namespace rat::cc {
 				kept.push_back(detail::escapeDepPath(header));
 		String target = deps.target.empty() ? detail::escapeDepPath(object) : deps.target;
 		String text = target + ": " + detail::escapeDepPath(source);
-		for(const String& header : kept)
-			text += " \\\n " + header;
+		for(const String& header : kept) text += " \\\n " + header;
 		text += "\n";
 		if(deps.phonyHeaders)
-			for(const String& header : kept)
-				text += "\n" + header + ":\n";
+			for(const String& header : kept) text += "\n" + header + ":\n";
 		String path = deps.path;
-		if(path.empty())
-			path = std::filesystem::path(object).replace_extension(".d").string();
+		if(path.empty()) path = std::filesystem::path(object).replace_extension(".d").string();
 		std::ofstream file(path);
-		if(file << text)
-			return true;
+		if(file << text) return true;
 		err = "cannot write '" + path + "'";
 		return false;
 	}
@@ -71,21 +65,18 @@ namespace rat::cc {
 			return false;
 		}
 		close(fd);
-		if(detail::gTempObjects.empty())
-			std::atexit(removeTempObjects);
+		if(detail::gTempObjects.empty()) std::atexit(removeTempObjects);
 		detail::gTempObjects.push_back(path);
 		return true;
 	}
 
 	void removeTempObjects() {
-		for(const String& path : detail::gTempObjects)
-			std::remove(path.c_str());
+		for(const String& path : detail::gTempObjects) std::remove(path.c_str());
 		detail::gTempObjects.clear();
 	}
 
 	void removeFailedOutput(const String& path) {
 		std::error_code ec;
-		if(std::filesystem::is_regular_file(path, ec))
-			std::remove(path.c_str());
+		if(std::filesystem::is_regular_file(path, ec)) std::remove(path.c_str());
 	}
 } // namespace rat::cc

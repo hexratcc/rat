@@ -29,8 +29,7 @@ namespace rat::cc {
 		field = nullptr;
 		CType base = valueType(e->member.base->type);
 		structType = e->member.arrow ? pointee(base) : base;
-		if(structType.strukt)
-			field = structType.strukt->find(*e->member.name);
+		if(structType.strukt) field = structType.strukt->find(*e->member.name);
 	}
 
 	// false when the size is not a constant or not known yet
@@ -38,18 +37,14 @@ namespace rat::cc {
 		CType t = operand->type;
 		if(operand->kind == ExprKind::CompoundLit && isArrayType(t)) {
 			I64 count;
-			if(!compoundArrayCount(operand, count))
-				return failArrayCount();
+			if(!compoundArrayCount(operand, count)) return failArrayCount();
 			out = (U64)count * byteSize(arrayElem(t));
 			return true;
 		}
-		if(hasVlaDim(t))
-			return false;
-		if(operand->kind == ExprKind::Ident && isUnsizedArray(t))
-			return false;
+		if(hasVlaDim(t)) return false;
+		if(operand->kind == ExprKind::Ident && isUnsizedArray(t)) return false;
 		out = byteSize(t);
-		if(t.func && t.ptr == 0)
-			out = 1; // as gcc
+		if(t.func && t.ptr == 0) out = 1; // as gcc
 		return true;
 	}
 } // namespace rat::cc

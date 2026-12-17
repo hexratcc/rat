@@ -108,8 +108,7 @@ namespace rat::cc {
 		constexpr B32 isLongLong() const { return has(LongLong); }
 		// integer rank of the long variants, long long > long > int
 		constexpr U32 longRank() const {
-			if(isLongLong())
-				return 2;
+			if(isLongLong()) return 2;
 			return isLong() ? 1 : 0;
 		}
 		constexpr B32 isComplex() const { return has(Complex); }
@@ -168,8 +167,7 @@ namespace rat::cc {
 	// the typedef or enum t spells at its outer level, null once a derived type wraps it
 	constexpr const NamedType* outerNamedType(CType t) {
 		const NamedType* n = t.named;
-		if(!n)
-			return nullptr;
+		if(!n) return nullptr;
 		CType a = n->type;
 		B32 sameDerivation = t.ptr == a.ptr && t.array == a.array && t.func == a.func;
 		B32 sameBase = t.strukt == a.strukt && t.base == a.base && t.bits == a.bits && t.mods == a.mods;
@@ -206,8 +204,7 @@ namespace rat::cc {
 
 		const Field* find(const String& name) const {
 			for(const Field& f : fields)
-				if(f.name && *f.name == name)
-					return &f;
+				if(f.name && *f.name == name) return &f;
 			return nullptr;
 		}
 	};
@@ -228,15 +225,13 @@ namespace rat::cc {
 	}
 	inline B32 hasVlaDim(CType t) {
 		for(CType c = t; c.ptr == 0 && c.array != nullptr; c = c.array->elem)
-			if(isVlaType(c))
-				return true;
+			if(isVlaType(c)) return true;
 		return false;
 	}
 	// a bound the parser could not fold anywhere in t, also behind pointers
 	inline B32 hasUnfoldedDim(CType t) {
 		for(const ArrayType* dim = t.array; dim != nullptr; dim = dim->elem.array)
-			if(dim->count == 0 && dim->countExpr != nullptr)
-				return true;
+			if(dim->count == 0 && dim->countExpr != nullptr) return true;
 		return false;
 	}
 
@@ -268,8 +263,7 @@ namespace rat::cc {
 		return plain;
 	}
 	constexpr CType pointee(CType t) {
-		if(!t.ptr)
-			return t;
+		if(!t.ptr) return t;
 		U32 ownQual = t.ptr < 32 ? 1u << t.ptr : 0u; // the qualifiers of the pointer itself
 		t.quals &= ~ownQual;
 		t.vquals &= ~ownQual;
@@ -284,36 +278,26 @@ namespace rat::cc {
 	// a volatile array has volatile elements
 	constexpr CType decay(CType t) {
 		CType elem = t.array->elem;
-		if(isTopVolatile(t))
-			setTopVolatile(elem);
+		if(isTopVolatile(t)) setTopVolatile(elem);
 		return pointerTo(elem);
 	}
 
 	constexpr U64 typeSize(CType t, U32 pointerBytes) {
-		if(t.ptr > 0)
-			return pointerBytes;
-		if(isArrayType(t))
-			return t.array->count * typeSize(t.array->elem, pointerBytes);
-		if(t.strukt)
-			return t.strukt->size;
-		if(t.isVoid())
-			return 1;
+		if(t.ptr > 0) return pointerBytes;
+		if(isArrayType(t)) return t.array->count * typeSize(t.array->elem, pointerBytes);
+		if(t.strukt) return t.strukt->size;
+		if(t.isVoid()) return 1;
 		// C99 6.2.5p13: a complex type has the same representation as an array of
 		// two of its corresponding real type (real part first).
-		if(t.isComplex())
-			return 2 * ((t.bits + 7) / 8);
+		if(t.isComplex()) return 2 * ((t.bits + 7) / 8);
 		return (t.bits + 7) / 8;
 	}
 
 	constexpr U32 typeAlign(CType t, U32 pointerBytes) {
-		if(t.ptr > 0)
-			return pointerBytes;
-		if(isArrayType(t))
-			return typeAlign(t.array->elem, pointerBytes);
-		if(t.strukt)
-			return t.strukt->align;
-		if(t.isVoid())
-			return 1;
+		if(t.ptr > 0) return pointerBytes;
+		if(isArrayType(t)) return typeAlign(t.array->elem, pointerBytes);
+		if(t.strukt) return t.strukt->align;
+		if(t.isVoid()) return 1;
 		return (t.bits + 7) / 8;
 	}
 
@@ -490,15 +474,13 @@ namespace rat::cc {
 
 	template <typename V> const V* ScopeMap<V>::get(const String& key) const {
 		for(auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope)
-			if(auto it = scope->find(key); it != scope->end())
-				return &it->second;
+			if(auto it = scope->find(key); it != scope->end()) return &it->second;
 		return nullptr;
 	}
 
 	template <typename V> B32 ScopeMap<V>::lookup(const String& key, V& out) const {
 		const V* found = get(key);
-		if(found)
-			out = *found;
+		if(found) out = *found;
 		return found != nullptr;
 	}
 
@@ -529,8 +511,7 @@ namespace rat::cc {
 	}
 
 	constexpr B32 compoundBaseOp(ExprOp op, ExprOp& base) {
-		if(op < ExprOp::AddAssign || op > ExprOp::XorAssign)
-			return false;
+		if(op < ExprOp::AddAssign || op > ExprOp::XorAssign) return false;
 		// clang-format off
 		constexpr ExprOp kBase[] = {
 				ExprOp::Add, ExprOp::Sub, ExprOp::Mul,    ExprOp::Div,   ExprOp::Rem,

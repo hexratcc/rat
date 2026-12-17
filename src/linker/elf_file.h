@@ -169,8 +169,7 @@ namespace rat {
 		// the section bytes and header table at the end of out, the file header patched
 		inline void appendSections(List<U8>& out, List<OutSection>& secs, U16 shstrIndex) {
 			for(OutSection& s : secs) {
-				if(!s.bytes)
-					continue;
+				if(!s.bytes) continue;
 				le::padTo(out, alignUp(out.size(), s.header.align));
 				s.header.offset = out.size();
 				s.header.size = s.bytes->size();
@@ -180,8 +179,7 @@ namespace rat {
 			le::wr(&out[40], out.size(), 8);	// e_shoff
 			le::wr(&out[60], secs.size(), 2); // e_shnum
 			le::wr(&out[62], shstrIndex, 2);	// e_shstrndx
-			for(const OutSection& s : secs)
-				putSectionHeader(out, s.header);
+			for(const OutSection& s : secs) putSectionHeader(out, s.header);
 		}
 
 		inline B32 hasElfMagic(const U8* p) { return memcmp(p, "\177ELF", 4) == 0; }

@@ -15,8 +15,7 @@ namespace rat::cc {
 		}
 
 		B32 parseOverflowName(const String& name, U32 longBits, OvfForm& out) {
-			if(name.rfind("__builtin_", 0) != 0)
-				return false;
+			if(name.rfind("__builtin_", 0) != 0) return false;
 			String stem = name.substr(10);
 			if(stem.size() > 11 && stem.compare(stem.size() - 11, 11, "_overflow_p") == 0) {
 				out.predicate = true;
@@ -26,15 +25,11 @@ namespace rat::cc {
 			} else {
 				return false;
 			}
-			if(stem.size() == 3)
-				return stemOp(stem, 0, out.op);
-			if(out.predicate || stem.size() < 4)
-				return false;
+			if(stem.size() == 3) return stemOp(stem, 0, out.op);
+			if(out.predicate || stem.size() < 4) return false;
 			B32 uns = stem[0] == 'u';
-			if(!uns && stem[0] != 's')
-				return false;
-			if(!stemOp(stem, 1, out.op))
-				return false;
+			if(!uns && stem[0] != 's') return false;
+			if(!stemOp(stem, 1, out.op)) return false;
 			CType t;
 			t.set(CType::Unsigned, uns);
 			String w = stem.substr(4);
@@ -57,16 +52,13 @@ namespace rat::cc {
 		B32 exactInSigned64(Opcode op, CType a, CType b) {
 			U32 sa = signedWidth(a);
 			U32 sb = signedWidth(b);
-			if(op == Opcode::Mul)
-				return sa + sb <= 65;
+			if(op == Opcode::Mul) return sa + sb <= 65;
 			return std::max(sa, sb) + 1 <= 64;
 		}
 
 		B32 exactInUnsigned64(Opcode op, CType a, CType b) {
-			if(op == Opcode::Sub || !a.isUnsigned() || !b.isUnsigned())
-				return false;
-			if(op == Opcode::Mul)
-				return a.bits + b.bits <= 64;
+			if(op == Opcode::Sub || !a.isUnsigned() || !b.isUnsigned()) return false;
+			if(op == Opcode::Mul) return a.bits + b.bits <= 64;
 			return std::max(a.bits, b.bits) + 1 <= 64;
 		}
 	} // namespace detail
@@ -126,8 +118,7 @@ namespace rat::cc {
 
 	Node* Emitter::wideFits(Function& fn, Wide v, CType rt) {
 		Node* hiOk = fn.eq(v.hi, wideHigh(fn, v.lo, rt.isUnsigned()));
-		if(rt.bits >= 64)
-			return hiOk;
+		if(rt.bits >= 64) return hiOk;
 		// a narrower rt also checks the low half like an exact 64-bit result
 		return fn.and_(hiOk, fitsIn64(fn, v.lo, rt, true));
 	}
@@ -136,16 +127,12 @@ namespace rat::cc {
 		Type* t = r->getType();
 		U32 n = rt.bits;
 		if(rt.isUnsigned()) {
-			if(n < 64)
-				return fn.compare(Opcode::Ule, r, fn.constInt(t, (I64)((1ull << n) - 1)));
-			if(!sgn)
-				return fn.constBool(true);
+			if(n < 64) return fn.compare(Opcode::Ule, r, fn.constInt(t, (I64)((1ull << n) - 1)));
+			if(!sgn) return fn.constBool(true);
 			return fn.compare(Opcode::Sle, fn.constInt(t, 0), r);
 		}
-		if(!sgn)
-			return fn.compare(Opcode::Ule, r, fn.constInt(t, (I64)((1ull << (n - 1)) - 1)));
-		if(n >= 64)
-			return fn.constBool(true);
+		if(!sgn) return fn.compare(Opcode::Ule, r, fn.constInt(t, (I64)((1ull << (n - 1)) - 1)));
+		if(n >= 64) return fn.constBool(true);
 		Node* biased = fn.add(r, fn.constInt(t, (I64)(1ull << (n - 1))));
 		return fn.compare(Opcode::Ule, biased, fn.constInt(t, (I64)((1ull << n) - 1)));
 	}
@@ -153,15 +140,12 @@ namespace rat::cc {
 	B32 Emitter::emitOverflowBuiltin(Function& fn, const Expr* e, Value& out) {
 		const String& b = *e->call.callee;
 		detail::OvfForm f;
-		if(!detail::parseOverflowName(b, lay.longBits, f))
-			return false;
-		if(e->args.size() != 3)
-			return failBuiltin("'" + b + "' expects three arguments");
+		if(!detail::parseOverflowName(b, lay.longBits, f)) return false;
+		if(e->args.size() != 3) return failBuiltin("'" + b + "' expects three arguments");
 		Value a0 = emitExpr(fn, e->args[0]);
 		Value a1 = emitExpr(fn, e->args[1]);
 		Value a2 = emitExpr(fn, e->args[2]);
-		if(!a0.node || !a1.node || !a2.node)
-			return true;
+		if(!a0.node || !a1.node || !a2.node) return true;
 		if(!f.predicate && !isPointer(a2.type))
 			return failBuiltin("the last argument of '" + b + "' must be a pointer to an integer");
 
@@ -199,8 +183,7 @@ namespace rat::cc {
 			fits = wideFits(fn, r, rt);
 			value = convert(fn, r.lo, ctUnsigned(64), rt);
 		}
-		if(!f.predicate)
-			fn.store(a2.node, value);
+		if(!f.predicate) fn.store(a2.node, value);
 		Node* overflowed = fn.eq(fits, fn.constBool(false));
 		out = {fromBool(fn, overflowed), ctInt()};
 		return true;

@@ -26,8 +26,7 @@ namespace rat {
 			while(i < s.size()) {
 				if(s[i] == 'v' && i + 1 < s.size() && std::isdigit((U8)s[i + 1])) {
 					U32 j = i + 1;
-					while(j < s.size() && std::isdigit((U8)s[j]))
-						++j;
+					while(j < s.size() && std::isdigit((U8)s[j])) ++j;
 					out.push_back((U32)std::stoul(s.substr(i + 1, j - i - 1)));
 					i = j;
 				} else {
@@ -47,16 +46,13 @@ namespace rat {
 						++depth;
 					else if(c == ')')
 						--depth;
-					if(depth == 0)
-						break;
+					if(depth == 0) break;
 				}
 			} else if(after.rfind('<', 0) == 0) {
 				end = after.find('>');
-				if(end != String::npos)
-					++end;
+				if(end != String::npos) ++end;
 			}
-			if(end == String::npos)
-				end = after.size();
+			if(end == String::npos) end = after.size();
 			typeStr = after.substr(0, end);
 			remainder = after.substr(end);
 		}
@@ -64,8 +60,7 @@ namespace rat {
 		B32 takeQuoted(const String& s, String& name, String& rest) {
 			U64 q1 = s.find('"');
 			U64 q2 = (q1 == String::npos) ? String::npos : s.find('"', q1 + 1);
-			if(q2 == String::npos)
-				return false;
+			if(q2 == String::npos) return false;
 			name = s.substr(q1 + 1, q2 - q1 - 1);
 			rest = s.substr(q2 + 1);
 			return true;
@@ -87,8 +82,7 @@ namespace rat {
 		}
 
 		B32 parseIndex(const String& digits, U32& out) {
-			if(!allDigits(digits))
-				return false;
+			if(!allDigits(digits)) return false;
 			errno = 0;
 			U64 v = std::strtoul(digits.c_str(), nullptr, 10);
 			out = (U32)v;
@@ -98,8 +92,7 @@ namespace rat {
 		B32 opcodeForMnemonic(const String& m, Opcode& op) {
 			for(U32 i = (U32)Opcode::Start; i <= (U32)Opcode::Select; ++i) {
 				op = (Opcode)i;
-				if(m == getOpcodeInfo(op).mnemonic)
-					return true;
+				if(m == getOpcodeInfo(op).mnemonic) return true;
 			}
 			return false;
 		}
@@ -120,14 +113,11 @@ namespace rat {
 			while(std::getline(in, line)) {
 				++lineNo;
 				String t = trim(stripAnsi(line));
-				if(skip(t))
-					continue;
+				if(skip(t)) continue;
 				if(t.rfind("func ", 0) == 0) {
-					if(!parseFunction(t, in))
-						return false;
+					if(!parseFunction(t, in)) return false;
 				} else if(t.rfind("const ", 0) == 0 || t.rfind("var ", 0) == 0) {
-					if(!parseGlobal(t))
-						return false;
+					if(!parseGlobal(t)) return false;
 				} else {
 					return fail("expected a 'func', 'const' or 'var', got: " + t);
 				}
@@ -142,24 +132,17 @@ namespace rat {
 
 		Type* Parser::parseType(const String& s) {
 			String t = trim(s);
-			if(t.empty())
-				return failNull("empty type");
+			if(t.empty()) return failNull("empty type");
 			if(t.front() == '(') {
-				if(t.back() != ')')
-					return failNull("unbalanced tuple type: " + t);
+				if(t.back() != ')') return failNull("unbalanced tuple type: " + t);
 				List<Type*> elems;
-				if(!parseTypeList(t.substr(1, t.size() - 2), elems))
-					return nullptr;
+				if(!parseTypeList(t.substr(1, t.size() - 2), elems)) return nullptr;
 				return mod.getTuple(elems);
 			}
-			if(t.front() == '[' || t.front() == '<')
-				return parseCounted(t);
-			if(t == "ctrl")
-				return mod.getControl();
-			if(t == "mem")
-				return mod.getMemory();
-			if(t == "ptr")
-				return mod.getPtr();
+			if(t.front() == '[' || t.front() == '<') return parseCounted(t);
+			if(t == "ctrl") return mod.getControl();
+			if(t == "mem") return mod.getMemory();
+			if(t == "ptr") return mod.getPtr();
 			if(t.size() >= 2 && t[0] == 'i' && allDigits(t.substr(1)))
 				return mod.getInt((U32)std::stoul(t.substr(1)));
 			if(t.size() >= 2 && t[0] == 'f' && allDigits(t.substr(1)))
@@ -172,18 +155,15 @@ namespace rat {
 			String kind = isArray ? "array" : "vector";
 			String countName = isArray ? "array count" : "vector lane count";
 			C8 close = isArray ? ']' : '>';
-			if(t.back() != close)
-				return failNull("unbalanced " + kind + " type: " + t);
+			if(t.back() != close) return failNull("unbalanced " + kind + " type: " + t);
 			String inner = t.substr(1, t.size() - 2);
 			U64 x = inner.find(" x ");
 			if(x == String::npos)
 				return failNull(kind + " type must be '" + t.front() + "N x T" + close + "': " + t);
 			String countStr = trim(inner.substr(0, x));
-			if(!allDigits(countStr))
-				return failNull("bad " + countName + " in: " + t);
+			if(!allDigits(countStr)) return failNull("bad " + countName + " in: " + t);
 			Type* elem = parseType(inner.substr(x + 3));
-			if(!elem)
-				return nullptr;
+			if(!elem) return nullptr;
 			U32 count = (U32)std::stoul(countStr);
 			return isArray ? mod.getArray(elem, count) : mod.getVec(elem, count);
 		}
@@ -192,13 +172,10 @@ namespace rat {
 			U32 depth = 0;
 			String cur;
 			for(C8 c : s) {
-				if(c == '(')
-					++depth;
-				if(c == ')')
-					--depth;
+				if(c == '(') ++depth;
+				if(c == ')') --depth;
 				if(c == ',' && depth == 0) {
-					if(!flushType(cur, out, restricts))
-						return false;
+					if(!flushType(cur, out, restricts)) return false;
 				} else {
 					cur.push_back(c);
 				}
@@ -209,13 +186,11 @@ namespace rat {
 		B32 Parser::flushType(String& cur, List<Type*>& out, U64* restricts) {
 			String e = trim(cur);
 			cur.clear();
-			if(e.empty())
-				return true;
+			if(e.empty()) return true;
 			if(restricts && takeSuffix(e, " restrict") && out.size() < kMaxRestrictParams)
 				*restricts |= (U64)1 << out.size();
 			Type* et = parseType(e);
-			if(!et)
-				return false;
+			if(!et) return false;
 			out.push_back(et);
 			return true;
 		}
@@ -230,11 +205,9 @@ namespace rat {
 			String name = trim(rest.substr(0, colon));
 			String typeStr = trim(rest.substr(colon + 3, eq - (colon + 3)));
 			String initStr = trim(rest.substr(eq + 3));
-			if(name.empty())
-				return fail("global has no name: " + line);
+			if(name.empty()) return fail("global has no name: " + line);
 			Type* ty = parseType(typeStr);
-			if(!ty)
-				return false;
+			if(!ty) return false;
 			List<U8> init;
 			B32 quoted = initStr.size() >= 2 && initStr.front() == '"' && initStr.back() == '"';
 			if(!quoted || !decodeBytes(initStr.substr(1, initStr.size() - 2), init))
@@ -260,14 +233,12 @@ namespace rat {
 
 			List<Type*> params;
 			U64 restricts = 0;
-			if(!parseTypeList(paramsStr, params, &restricts))
-				return false;
+			if(!parseTypeList(paramsStr, params, &restricts)) return false;
 
 			Type* ret = nullptr;
 			if(retStr != "void") {
 				ret = parseType(retStr);
-				if(!ret)
-					return false;
+				if(!ret) return false;
 			}
 
 			Function* fn = mod.createFunction(name, params, ret);
@@ -284,49 +255,41 @@ namespace rat {
 					closed = true;
 					break;
 				}
-				if(skip(t))
-					continue;
+				if(skip(t)) continue;
 				ParsedNode p;
-				if(!parseNodeLine(t, p))
-					return false;
+				if(!parseNodeLine(t, p)) return false;
 				parsed.push_back(std::move(p));
 			}
-			if(!closed)
-				return fail("missing '}' to close function " + name);
+			if(!closed) return fail("missing '}' to close function " + name);
 
 			return materialize(fn, parsed) && wireDeferredInputs(parsed);
 		}
 
 		B32 Parser::parseNodeLine(const String& line, ParsedNode& pn) {
 			U64 eq = line.find(" = ");
-			if(eq == String::npos)
-				return fail("expected ' = ' in: " + line);
+			if(eq == String::npos) return fail("expected ' = ' in: " + line);
 			String lhs = trim(line.substr(0, eq));
 			if(lhs.empty() || lhs[0] != 'v' || !parseIndex(lhs.substr(1), pn.id))
 				return fail("bad result name '" + lhs + "'");
 
 			String rest = line.substr(eq + 3);
 			U64 colon = rest.find(" : ");
-			if(colon == String::npos)
-				return fail("expected ' : ' in: " + line);
+			if(colon == String::npos) return fail("expected ' : ' in: " + line);
 			String mnem = trim(rest.substr(0, colon));
-			if(!opcodeForMnemonic(mnem, pn.op))
-				return fail("unknown mnemonic '" + mnem + "'");
+			if(!opcodeForMnemonic(mnem, pn.op)) return fail("unknown mnemonic '" + mnem + "'");
 
 			String typeStr;
 			String remainder;
 			splitTypeToken(ltrim(rest.substr(colon + 3)), typeStr, remainder);
 			pn.ty = parseType(typeStr);
-			if(!pn.ty)
-				return false;
+			if(!pn.ty) return false;
 			return parsePayload(trim(remainder), line, pn);
 		}
 
 		B32 Parser::parsePayload(const String& remainder, const String& line, ParsedNode& pn) {
 			switch(pn.op) {
 			case Opcode::Constant: {
-				if(remainder.empty())
-					return fail("constant is missing its value: " + line);
+				if(remainder.empty()) return fail("constant is missing its value: " + line);
 				errno = 0;
 				C8* cend = nullptr;
 				pn.imm = (I64)std::strtoll(remainder.c_str(), &cend, 10);
@@ -334,8 +297,7 @@ namespace rat {
 					return fail("bad constant value '" + remainder + "'");
 				return true;
 			}
-			case Opcode::Proj:
-				return parseProj(remainder, line, pn);
+			case Opcode::Proj: return parseProj(remainder, line, pn);
 			case Opcode::Call:
 			case Opcode::Global: {
 				String rest;
@@ -353,15 +315,13 @@ namespace rat {
 				if(!takeQuoted(remainder, text, rest))
 					return fail("asm node is missing its quoted template: " + line);
 				List<U8> bytes;
-				if(!decodeBytes(text, bytes))
-					return fail("malformed asm template: " + line);
+				if(!decodeBytes(text, bytes)) return fail("malformed asm template: " + line);
 				pn.name.assign(bytes.begin(), bytes.end());
 				pn.operands = parseVRefs(rest);
 				return true;
 			}
 			case Opcode::Alloc:
-				if(remainder.empty())
-					return fail("alloc node is missing its type: " + line);
+				if(remainder.empty()) return fail("alloc node is missing its type: " + line);
 				pn.allocType = parseType(remainder);
 				return pn.allocType != nullptr;
 			case Opcode::Region:
@@ -374,14 +334,10 @@ namespace rat {
 			case Opcode::Add:
 			case Opcode::Sub:
 			case Opcode::Mul:
-			case Opcode::Shl:
-				pn.flag = hasKeyword(remainder, "nsw") ? NodeFlag::Nsw : NodeFlag{};
-				break;
+			case Opcode::Shl: pn.flag = hasKeyword(remainder, "nsw") ? NodeFlag::Nsw : NodeFlag{}; break;
 			case Opcode::Extract:
-			case Opcode::Shuffle:
-				return parseLaneOp(remainder, line, pn);
-			default:
-				break;
+			case Opcode::Shuffle: return parseLaneOp(remainder, line, pn);
+			default: break;
 			}
 			pn.operands = parseVRefs(remainder); // a leading keyword holds no v ref
 			return true;
@@ -396,8 +352,7 @@ namespace rat {
 		// strip a trailing word that follows other text, then trim the rest
 		B32 Parser::takeSuffix(String& body, const C8* word) {
 			U32 n = (U32)std::strlen(word);
-			if(body.size() <= n || body.compare(body.size() - n, n, word) != 0)
-				return false;
+			if(body.size() <= n || body.compare(body.size() - n, n, word) != 0) return false;
 			body = trim(body.substr(0, body.size() - n));
 			return true;
 		}
@@ -452,15 +407,12 @@ namespace rat {
 			Opcode op = pn.op;
 			I8 maxInputs = getOpcodeInfo(op).maxInputs;
 			U32 count = (U32)maxInputs;
-			if(maxInputs < 0 || op == Opcode::Return)
-				count = (U32)pn.operands.size();
-			if(op == Opcode::Region || op == Opcode::Phi)
-				count = 0;
+			if(maxInputs < 0 || op == Opcode::Return) count = (U32)pn.operands.size();
+			if(op == Opcode::Region || op == Opcode::Phi) count = 0;
 			List<Node*> in;
 			for(U32 i = 0; i < count; ++i) {
 				Node* input = operand(pn, i);
-				if(!input)
-					return nullptr;
+				if(!input) return nullptr;
 				in.push_back(input);
 			}
 			B32 startProj = op == Opcode::Proj && in[0] == fn->getStart();
@@ -480,11 +432,9 @@ namespace rat {
 		// a record is ready once every operand it references already exists, Region and Phi
 		// are exempt since their inputs are wired in a later pass
 		B32 Parser::ready(const ParsedNode& pn) const {
-			if(pn.op == Opcode::Region || pn.op == Opcode::Phi)
-				return true;
+			if(pn.op == Opcode::Region || pn.op == Opcode::Phi) return true;
 			for(U32 v : pn.operands)
-				if(!byId.count(v))
-					return false;
+				if(!byId.count(v)) return false;
 			return true;
 		}
 
@@ -502,11 +452,9 @@ namespace rat {
 			while(progress) {
 				progress = false;
 				for(U32 k = 0; k < nodes.size(); ++k) {
-					if(done[k] || !ready(nodes[k]))
-						continue;
+					if(done[k] || !ready(nodes[k])) continue;
 					Node* n = makeNode(fn, nodes[k]);
-					if(!n)
-						return false;
+					if(!n) return false;
 					byId[nodes[k].id] = n;
 					done[k] = true;
 					progress = true;
@@ -521,13 +469,11 @@ namespace rat {
 
 		B32 Parser::wireDeferredInputs(const List<ParsedNode>& nodes) {
 			for(const ParsedNode& pn : nodes) {
-				if(pn.op != Opcode::Region && pn.op != Opcode::Phi && pn.op != Opcode::Stop)
-					continue;
+				if(pn.op != Opcode::Region && pn.op != Opcode::Phi && pn.op != Opcode::Stop) continue;
 				Node* n = byId[pn.id];
 				for(U32 i = 0; i < pn.operands.size(); ++i) {
 					Node* in = operand(pn, i);
-					if(!in)
-						return false;
+					if(!in) return false;
 					n->addInput(in);
 				}
 			}

@@ -66,8 +66,7 @@ namespace rat::cc {
 			Node* re = fn.binary(Opcode::FDiv, rnum, denom);
 			return makeComplex(fn, ct, re, im);
 		}
-		default:
-			return diag.fail("invalid operator on a complex operand");
+		default: return diag.fail("invalid operator on a complex operand");
 		}
 	}
 } // namespace rat::cc

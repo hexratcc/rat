@@ -21,15 +21,13 @@ namespace rat {
 			std::sort(files.begin(), files.end());
 			std::sort(subdirs.begin(), subdirs.end());
 			out.insert(out.end(), files.begin(), files.end());
-			for(const String& s : subdirs)
-				collectCases(s, ext, out);
+			for(const String& s : subdirs) collectCases(s, ext, out);
 		}
 
 		String findDir(const List<String>& candidates) {
 			std::error_code ec;
 			for(const String& c : candidates)
-				if(std::filesystem::is_directory(c, ec))
-					return c;
+				if(std::filesystem::is_directory(c, ec)) return c;
 			return "";
 		}
 
@@ -86,17 +84,14 @@ namespace rat {
 		for(U32 t = 1; t < std::min<U64>(jobs, cases.size()); ++t)
 			pool.emplace_back(&detail::SuiteRun::work, &run, std::cref(spec), std::cref(cases));
 		run.work(spec, cases);
-		for(std::thread& t : pool)
-			t.join();
+		for(std::thread& t : pool) t.join();
 
 		if(!quiet && !run.failures.empty()) {
 			std::sort(run.failures.begin(), run.failures.end());
 			std::cout << "\n=== failures ===\n";
-			for(const String& path : run.failures)
-				std::cout << "FAIL  " << path << "\n";
+			for(const String& path : run.failures) std::cout << "FAIL  " << path << "\n";
 		}
-		if(!quiet)
-			std::cout << "\n" << run.passed << " passed, " << run.failures.size() << " failed\n";
+		if(!quiet) std::cout << "\n" << run.passed << " passed, " << run.failures.size() << " failed\n";
 		return run.failures.empty() ? 0 : 1;
 	}
 } // namespace rat

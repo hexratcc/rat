@@ -31,8 +31,7 @@ namespace rat {
 	// n has users and all of them are op
 	B32 X86LowerPass::onlyUsedBy(const Node* n, Opcode op) {
 		for(Node* u : n->getUsers())
-			if(u->getOpcode() != op)
-				return false;
+			if(u->getOpcode() != op) return false;
 		return n->hasUsers();
 	}
 
@@ -42,8 +41,7 @@ namespace rat {
 		if(!t || !t->isInt() || !fillsOperand(intBits(t)) || isa<LoadNode>(n) || isa<ConstantNode>(n))
 			return false;
 		for(Node* u : n->getUsers())
-			if(u->getOpcode() == Opcode::SExt)
-				return true;
+			if(u->getOpcode() == Opcode::SExt) return true;
 		return false;
 	}
 
@@ -59,8 +57,7 @@ namespace rat {
 		for(U32 i = 0; i < lanes; ++i) {
 			U32 s = n->getSource(i);
 			Node*& want = parity[i % 2];
-			if(s % lanes != i || (want && want != from[s / lanes]))
-				return nullptr;
+			if(s % lanes != i || (want && want != from[s / lanes])) return nullptr;
 			want = from[s / lanes];
 		}
 		BinaryNode* sub = dyn_cast<BinaryNode>(parity[0]);
@@ -70,24 +67,20 @@ namespace rat {
 		B32 sameOrder = sub->getLHS() == add->getLHS() && sub->getRHS() == add->getRHS();
 		// fadd commutes, so gvn may keep it with swapped operands
 		B32 swapped = sub->getLHS() == add->getRHS() && sub->getRHS() == add->getLHS();
-		if(!sameOrder && !swapped)
-			return nullptr;
+		if(!sameOrder && !swapped) return nullptr;
 		return sub;
 	}
 
 	B32 X86LowerPass::addSubOnly(const Node* n) {
 		Opcode op = n->getOpcode();
-		if(!n->getType()->isVec() || (op != Opcode::FAdd && op != Opcode::FSub))
-			return false;
+		if(!n->getType()->isVec() || (op != Opcode::FAdd && op != Opcode::FSub)) return false;
 		for(Node* u : n->getUsers())
-			if(!isa<ShuffleNode>(u) || !addSubOf(cast<ShuffleNode>(u)))
-				return false;
+			if(!isa<ShuffleNode>(u) || !addSubOf(cast<ShuffleNode>(u))) return false;
 		return n->hasUsers();
 	}
 
 	U32 X86LowerPass::log2Scale(I64 c) {
-		if(c == 2 || c == 4 || c == 8)
-			return (U32)countTrailingZeros64((U64)c);
+		if(c == 2 || c == 4 || c == 8) return (U32)countTrailingZeros64((U64)c);
 		return 0;
 	}
 
@@ -98,8 +91,7 @@ namespace rat {
 
 	B32 X86LowerPass::scaleOf(Node* n, Node*& idx, U32& scaleLog2) {
 		BinaryNode* b = dyn_cast<BinaryNode>(n);
-		if(!b || opWidth(n->getType()) != 8)
-			return false;
+		if(!b || opWidth(n->getType()) != 8) return false;
 		I64 c = 0;
 		Node* x = nullptr;
 		U32 sc = 0;
@@ -113,8 +105,7 @@ namespace rat {
 				x = b->getRHS();
 			sc = log2Scale(c);
 		}
-		if(!x || sc == 0)
-			return false;
+		if(!x || sc == 0) return false;
 		idx = x;
 		scaleLog2 = sc;
 		return true;
@@ -135,12 +126,10 @@ namespace rat {
 		}
 		m.base = work;
 		BinaryNode* add = asAdd(work);
-		if(!add)
-			return m;
+		if(!add) return m;
 		Node* ops[2] = {add->getRHS(), add->getLHS()};
 		for(U32 i = 0; i < 2; ++i) {
-			if(!scaleOf(ops[i], m.index, m.scaleLog2))
-				continue;
+			if(!scaleOf(ops[i], m.index, m.scaleLog2)) continue;
 			m.base = ops[1 - i];
 			m.scaleNode = ops[i];
 			return m;
@@ -159,31 +148,25 @@ namespace rat {
 		} else {
 			a.base = gpValue(m.base);
 		}
-		if(m.index)
-			a.index = gpValue(m.index);
+		if(m.index) a.index = gpValue(m.index);
 		return a;
 	}
 
 	B32 X86LowerPass::addressOnlyAdd(Node* n) {
-		if(!asAdd(n) || n->getUsers().empty())
-			return false;
-		if(decodeAddr(n).base == n)
-			return false; // no disp and no index to fold
+		if(!asAdd(n) || n->getUsers().empty()) return false;
+		if(decodeAddr(n).base == n) return false; // no disp and no index to fold
 		for(Node* u : n->getUsers()) {
 			// x87 mem ops take no disp or index, so the add stays
 			if(LoadNode* ld = dyn_cast<LoadNode>(u)) {
-				if(ld->getPointer() != n || isX87Ty(ld->getType()))
-					return false;
+				if(ld->getPointer() != n || isX87Ty(ld->getType())) return false;
 			} else if(StoreNode* st = dyn_cast<StoreNode>(u)) {
 				if(st->getPointer() != n || st->getValue() == n || isX87Ty(st->getValue()->getType()))
 					return false;
 			} else if(isa<BinaryNode>(u)) {
 				// ptr + const chains decompose n through the user's own addr match
-				if(!addressOnlyAdd(u))
-					return false;
+				if(!addressOnlyAdd(u)) return false;
 				AddrMatch um = decodeAddr(u);
-				if(um.base == n || um.index == n)
-					return false;
+				if(um.base == n || um.index == n) return false;
 			} else {
 				return false;
 			}
@@ -194,11 +177,9 @@ namespace rat {
 	B32 X86LowerPass::addressOnlyScale(Node* n) {
 		Node* idx = nullptr;
 		U32 sc = 0;
-		if(!scaleOf(n, idx, sc) || n->getUsers().empty())
-			return false;
+		if(!scaleOf(n, idx, sc) || n->getUsers().empty()) return false;
 		for(Node* u : n->getUsers())
-			if(!addressOnlyAdd(u) || decodeAddr(u).scaleNode != n)
-				return false;
+			if(!addressOnlyAdd(u) || decodeAddr(u).scaleNode != n) return false;
 		return true;
 	}
 
@@ -216,8 +197,7 @@ namespace rat {
 			return store(X86Op::FStore, a, vr(sseValue(val), w));
 		if(ConstantNode* c = dyn_cast<ConstantNode>(val)) {
 			I64 v = c->getValue();
-			if(w < 8 || v == (I64)(I32)v)
-				return store(X86Op::Store, a, im(v, w));
+			if(w < 8 || v == (I64)(I32)v) return store(X86Op::Store, a, im(v, w));
 		}
 		MachineOperand src = vr(gpValue(val), w);
 		// base, index and src may all spill but only 2 gp scratch exist
@@ -242,34 +222,28 @@ namespace rat {
 			load(X86Op::Load, vregOf[l->getId()], w, a);
 		} else if(isSseTy(l->getType())) {
 			load(X86Op::FLoad, vregFor(l), w, a);
-			if(repeatsLanes(l->getType()) && !readsLowLanes(l))
-				repeatLowHalf(vregFor(l));
+			if(repeatsLanes(l->getType()) && !readsLowLanes(l)) repeatLowHalf(vregFor(l));
 		} else if(splatOnlyLoad(l)) {
 			vregOf[l->getId()] = fresh(kFp); // movss/movsd, no gp round trip
 			load(X86Op::FLoad, vregOf[l->getId()], w, a);
 		} else {
 			// zero-extended unless every user sign-extends, a movsxd load ran slower than a mov on zen 3
 			B32 sign = onlyUsedBy(l, Opcode::SExt);
-			if(fillsOperand(intBits(l->getType())))
-				extOf[l->getId()] = extFor(sign);
+			if(fillsOperand(intBits(l->getType()))) extOf[l->getId()] = extFor(sign);
 			load(X86Op::Load, vregFor(l), w, a, sign);
 		}
 	}
 
 	void X86LowerPass::maskBits(VReg d, U32 bits) {
-		if(bits == 0 || bits >= 64)
-			return;
+		if(bits == 0 || bits >= 64) return;
 		MachineInstr& m = put(X86Op::MaskBits, {vr(d)}, {vr(d)}, (I64)bits);
-		if(bits > 32)
-			m.clobbers = detail::physBit(detail::gpPhys(R11)); // a wide mask goes through r11
+		if(bits > 32) m.clobbers = detail::physBit(detail::gpPhys(R11)); // a wide mask goes through r11
 	}
 
 	// the bits above bits become copies of the sign or zero
 	void X86LowerPass::extendBits(VReg d, U32 bits, B32 sign) {
-		if(!sign || bits == 1)
-			return maskBits(d, bits);
-		if(bits > 0 && bits < 64)
-			put(X86Op::SignExtBits, {vr(d)}, {vr(d)}, (I64)bits);
+		if(!sign || bits == 1) return maskBits(d, bits);
+		if(bits > 0 && bits < 64) put(X86Op::SignExtBits, {vr(d)}, {vr(d)}, (I64)bits);
 	}
 
 	VReg X86LowerPass::widened(VReg s, U32 bits, B32 sign) {
@@ -282,8 +256,7 @@ namespace rat {
 	// n for a reader of its whole dword
 	VReg X86LowerPass::dwordValue(Node* n, B32 sign) {
 		U32 bits = intBits(n->getType());
-		if(bits >= 32 || bits == 1 || extOf[n->getId()] == extFor(sign))
-			return gpValue(n);
+		if(bits >= 32 || bits == 1 || extOf[n->getId()] == extFor(sign)) return gpValue(n);
 		if(ConstantNode* c = dyn_cast<ConstantNode>(n))
 			return gpConst(dwordImm(c->getValue(), bits, sign));
 		return widened(gpValue(n), bits, sign);
@@ -295,10 +268,8 @@ namespace rat {
 
 	// v of an int of bits, as a reader of its whole dword sees it
 	I64 X86LowerPass::dwordImm(I64 v, U32 bits, B32 sign) {
-		if(bits >= 32)
-			return v;
-		if(sign)
-			return signExtend(v, bits);
+		if(bits >= 32) return v;
+		if(sign) return signExtend(v, bits);
 		return v & (((I64)1 << bits) - 1);
 	}
 
@@ -309,10 +280,8 @@ namespace rat {
 		// clang-format on
 		static_assert((U32)Opcode::Rotr - (U32)Opcode::Add + 1 == 15, "kMns must cover Add..Rotr");
 		Opcode op = n->getOpcode();
-		if(n->getType() && n->getType()->isVec())
-			return emitVecBinary(n);
-		if(op >= Opcode::FAdd && op <= Opcode::FDiv)
-			return emitFloatBinary(n);
+		if(n->getType() && n->getType()->isVec()) return emitVecBinary(n);
+		if(op >= Opcode::FAdd && op <= Opcode::FDiv) return emitFloatBinary(n);
 		Mn mn = kMns[(U32)op - (U32)Opcode::Add];
 		if(op >= Opcode::SDiv && op <= Opcode::URem)
 			emitDiv(n, mn);
@@ -372,12 +341,10 @@ namespace rat {
 		U32 w = gpWidth(n->getType());
 		mov(vr(d), vr(lhs));
 		// a narrow right shift pulls in the bits above the width
-		if(bits < 32 && (mn == Mn::Shr || mn == Mn::Sar))
-			extendBits(d, bits, mn == Mn::Sar);
+		if(bits < 32 && (mn == Mn::Shr || mn == Mn::Sar)) extendBits(d, bits, mn == Mn::Sar);
 		I64 count = 0;
 		B32 immCount = immOf(n->getRHS(), count);
-		if(rotate && !immCount)
-			return; // degenerate, should not happen
+		if(rotate && !immCount) return; // degenerate, should not happen
 		if(rotate) {
 			put(X86Op::Alu, {vr(d)}, {vr(d), im(count & (bits - 1))}, detail::mnDesc(mn, bits == 64));
 		} else if(immCount) {
@@ -414,10 +381,8 @@ namespace rat {
 		U32 esz = et->byteSize(ptrBytes);
 		Opcode op = n->getOpcode();
 		B32 isInt = et->isInt();
-		if(isShiftOpcode(op))
-			return emitVecShift(n);
-		if(isInt && op == Opcode::Mul && esz == 1)
-			return emitByteMul(n);
+		if(isShiftOpcode(op)) return emitVecShift(n);
+		if(isInt && op == Opcode::Mul && esz == 1) return emitByteMul(n);
 		Mn mn;
 		if(!isInt && op >= Opcode::FAdd && op <= Opcode::FDiv) {
 			mn = fpMn(detail::kFpArith[(U32)op - (U32)Opcode::FAdd], true, esz);
@@ -472,8 +437,7 @@ namespace rat {
 		vshiftImm(left ? Mn::Psllw : Mn::Psrlw, d, cnt);
 		loadVec(mask, List<U8>(16, kept));
 		varith(Mn::Pand, d, d, mask);
-		if(op != Opcode::AShr)
-			return;
+		if(op != Opcode::AShr) return;
 		VReg sign = fresh(kFp);
 		loadVec(sign, List<U8>(16, (U8)(0x80 >> cnt)));
 		varith(Mn::Pxor, d, d, sign);
@@ -514,8 +478,7 @@ namespace rat {
 		VReg v = sseValue(n->getVector());
 		VReg d = vregFor(n);
 		// float lane 0 is the low bits of the vector, a copy the allocator can coalesce
-		if(!isInt && n->getLane() == 0)
-			return mov(vr(d, esz), vr(v, 16));
+		if(!isInt && n->getLane() == 0) return mov(vr(d, esz), vr(v, 16));
 		if(isInt && n->getLane() != 0 && fl->vecScratch == 0)
 			fl->vecScratch = reserve(16); // staged through memory
 		I64 desc = ((I64)esz << 1) | isInt;
@@ -528,14 +491,11 @@ namespace rat {
 		List<U8> bytes(16, 0);
 		for(U32 i = 0; i < n->getLaneCount(); ++i) {
 			ConstantNode* c = dyn_cast<ConstantNode>(n->getLane(i));
-			if(!c)
-				continue;
+			if(!c) continue;
 			U64 v = (U64)c->getValue();
-			for(U32 b = 0; b < esz; ++b)
-				bytes[i * esz + b] = (U8)(v >> (8 * b));
+			for(U32 b = 0; b < esz; ++b) bytes[i * esz + b] = (U8)(v >> (8 * b));
 			if(repeatsLanes(n->getType()))
-				for(U32 b = 0; b < esz; ++b)
-					bytes[(i + 2) * esz + b] = (U8)(v >> (8 * b));
+				for(U32 b = 0; b < esz; ++b) bytes[(i + 2) * esz + b] = (U8)(v >> (8 * b));
 		}
 		return bytes;
 	}
@@ -555,15 +515,12 @@ namespace rat {
 			packLaneZero(n, d, esz, isInt);
 		B32 allConstant = true;
 		for(U32 i = 0; i < n->getLaneCount(); ++i) {
-			if(isa<ConstantNode>(n->getLane(i)))
-				continue;
+			if(isa<ConstantNode>(n->getLane(i))) continue;
 			allConstant = false;
-			if(i || fromPool)
-				insertLane(d, n->getLane(i), i, esz, isInt);
+			if(i || fromPool) insertLane(d, n->getLane(i), i, esz, isInt);
 		}
 		// the pool bytes repeat the constant lanes already, see constLanes
-		if(repeatsLanes(n->getType()) && !allConstant && !readsLowLanes(n))
-			repeatLowHalf(d);
+		if(repeatsLanes(n->getType()) && !allConstant && !readsLowLanes(n)) repeatLowHalf(d);
 	}
 
 	void X86LowerPass::packLaneZero(PackNode* n, VReg d, U32 esz, B32 isInt) {
@@ -576,16 +533,14 @@ namespace rat {
 		}
 		U8 zero = 0; // insertps zero mask
 		for(U32 i = 1; i < n->getLaneCount(); ++i)
-			if(isa<ConstantNode>(n->getLane(i)))
-				zero |= (U8)(1 << i);
+			if(isa<ConstantNode>(n->getLane(i))) zero |= (U8)(1 << i);
 		VReg s = sseValue(lane);
 		if(zero && esz == 8) {
 			instr(Mn::Movq, vr(d, 16), {vr(s, 16)});
 			return;
 		}
 		mov(vr(d, esz), vr(s, esz));
-		if(zero)
-			vmerge(Mn::Insertps, d, d, zero); // zeroes the constant lanes
+		if(zero) vmerge(Mn::Insertps, d, d, zero); // zeroes the constant lanes
 	}
 
 	void X86LowerPass::insertLane(VReg d, Node* lane, U32 i, U32 esz, B32 isInt) {
@@ -611,8 +566,7 @@ namespace rat {
 		U32 src[4] = {0, 1, 2, 3};
 		for(U32 i = 0; i < lanes; ++i) {
 			U32 s = n->getSource(i);
-			for(U32 k = 0; k < per; ++k)
-				src[i * per + k] = s / lanes * 4 + s % lanes * per + k;
+			for(U32 k = 0; k < per; ++k) src[i * per + k] = s / lanes * 4 + s % lanes * per + k;
 		}
 		if(repeatsLanes(vt)) {
 			src[2] = src[0];
@@ -622,8 +576,7 @@ namespace rat {
 		mask = 0;
 		inPlace = true;
 		for(U32 i = 0; i < 4; ++i) {
-			if(n->getFirst() == n->getSecond())
-				src[i] &= 3;
+			if(n->getFirst() == n->getSecond()) src[i] &= 3;
 			sel |= (U8)((src[i] & 3) << (2 * i));
 			mask |= (U8)((src[i] >> 2) << i);
 			inPlace &= (src[i] & 3) == i;
@@ -648,8 +601,7 @@ namespace rat {
 			varith(Mn::Blendps, d, a, b, mask);
 			return;
 		}
-		if(mask == 15 || mask == 3)
-			std::swap(a, b); // the low half comes from second
+		if(mask == 15 || mask == 3) std::swap(a, b); // the low half comes from second
 		if(mask == 0 || mask == 15) {
 			instr(Mn::Pshufd, vr(d, 16), {vr(a, 16)}, sel);
 		} else if(mask == 12 || mask == 3) {
@@ -674,8 +626,7 @@ namespace rat {
 			s = d;
 		}
 		instr(reverse ? Mn::Bsr : Mn::Bsf, vr(d), {vr(s)}, -1, w == 64);
-		if(reverse)
-			alu(Mn::Xor, d, im((I64)bits - 1));
+		if(reverse) alu(Mn::Xor, d, im((I64)bits - 1));
 	}
 
 	void X86LowerPass::emitPopcnt(UnaryNode* n) {
@@ -713,8 +664,7 @@ namespace rat {
 
 	// fneg flips and fabs clears the sign bit of each lane, sqrtps or sqrtpd for a vector
 	void X86LowerPass::emitFloatUnary(UnaryNode* n) {
-		if(gpSignOp(n))
-			return emitGpSign(n);
+		if(gpSignOp(n)) return emitGpSign(n);
 		Opcode op = n->getOpcode();
 		Type* type = n->getType();
 		if(op == Opcode::FNeg && isX87Ty(type)) {
@@ -756,12 +706,9 @@ namespace rat {
 
 	void X86LowerPass::emitUnary(UnaryNode* n) {
 		Opcode uop = n->getOpcode();
-		if(uop == Opcode::Clz || uop == Opcode::Ctz)
-			return emitBitScan(n, uop == Opcode::Clz);
-		if(uop == Opcode::Popcnt)
-			return emitPopcnt(n);
-		if(uop == Opcode::FNeg || uop == Opcode::FSqrt || uop == Opcode::FAbs)
-			return emitFloatUnary(n);
+		if(uop == Opcode::Clz || uop == Opcode::Ctz) return emitBitScan(n, uop == Opcode::Clz);
+		if(uop == Opcode::Popcnt) return emitPopcnt(n);
+		if(uop == Opcode::FNeg || uop == Opcode::FSqrt || uop == Opcode::FAbs) return emitFloatUnary(n);
 		U32 bits = intBits(n->getType());
 		U32 w = gpWidth(n->getType());
 		VReg s = gpValue(n->getOperand());
@@ -771,8 +718,7 @@ namespace rat {
 			put(X86Op::Alu, {vr(d)}, {vr(d)}, detail::mnDesc(Mn::Bswap, w == 8));
 		} else if(uop == Opcode::Neg) {
 			put(X86Op::Alu, {vr(d, w)}, {vr(d, w)}, detail::mnDesc(Mn::Neg, w == 8));
-			if(bits == 1)
-				maskBits(d, 1);
+			if(bits == 1) maskBits(d, 1);
 		} else {
 			put(X86Op::Alu, {vr(d)}, {vr(d)}, detail::mnDesc(Mn::Not, true));
 		}
@@ -781,17 +727,14 @@ namespace rat {
 	// a constant holds its int sign-extended, see gpValue, and zero-extended too when not negative
 	B32 X86LowerPass::holdsExt(const Node* n, Ext ext) const {
 		const ConstantNode* c = dyn_cast<ConstantNode>(n);
-		if(!c)
-			return extOf[n->getId()] == ext;
+		if(!c) return extOf[n->getId()] == ext;
 		return ext == Ext::Sign || signExtend(c->getValue(), intBits(n->getType())) >= 0;
 	}
 
 	// sign extension keeps the signed and the unsigned order, zero extension the unsigned one
 	B32 X86LowerPass::fitsWideCmp(const CompareNode* n) const {
-		if(!fillsOperand(intBits(n->getLHS()->getType())))
-			return false;
-		if(holdsExt(n->getLHS(), Ext::Sign) && holdsExt(n->getRHS(), Ext::Sign))
-			return true;
+		if(!fillsOperand(intBits(n->getLHS()->getType()))) return false;
+		if(holdsExt(n->getLHS(), Ext::Sign) && holdsExt(n->getRHS(), Ext::Sign)) return true;
 		B32 zero = holdsExt(n->getLHS(), Ext::Zero) && holdsExt(n->getRHS(), Ext::Zero);
 		return zero && !signedOrder(n);
 	}
@@ -830,8 +773,7 @@ namespace rat {
 
 	// flags only, returns the cc for the caller's jcc, setcc or cmov
 	U8 X86LowerPass::emitCmp(CompareNode* n) {
-		if(n->getOpcode() >= Opcode::FEq)
-			return emitFpCmp(n);
+		if(n->getOpcode() >= Opcode::FEq) return emitFpCmp(n);
 		if(fitsWideCmp(n))
 			emitWideCmp(n);
 		else
@@ -840,8 +782,7 @@ namespace rat {
 	}
 
 	void X86LowerPass::emitSelect(SelectNode* n) {
-		if(n->getType()->isVec())
-			return emitVecSelect(n);
+		if(n->getType()->isVec()) return emitVecSelect(n);
 		Node* cond = n->getCondition();
 		// a scalar float select is a min or max, see checkSelect in verify.cpp
 		if(n->getType()->isFloat()) {
@@ -870,11 +811,9 @@ namespace rat {
 		VReg l = sseValue(c->getLHS());
 		VReg r = sseValue(c->getRHS());
 		invert = op == Opcode::Ne || op == Opcode::Sle || op == Opcode::Ult;
-		if(!et->isFloat())
-			return vecIntMask(op, l, r, esz);
+		if(!et->isFloat()) return vecIntMask(op, l, r, esz);
 		VReg m = fresh(kFp);
-		if(op == Opcode::FGt || op == Opcode::FGe)
-			std::swap(l, r);
+		if(op == Opcode::FGt || op == Opcode::FGe) std::swap(l, r);
 		U8 pred = detail::kVecFpPred[(U32)op - (U32)Opcode::FEq];
 		varith(esz == 8 ? Mn::Cmppd : Mn::Cmpps, m, l, r, pred);
 		return m;
@@ -887,13 +826,11 @@ namespace rat {
 			return m;
 		}
 		if(op == Opcode::Slt || op == Opcode::Sle) {
-			if(op == Opcode::Slt)
-				std::swap(l, r);
+			if(op == Opcode::Slt) std::swap(l, r);
 			varith(Mn::Pcmpgtd, m, l, r);
 			return m;
 		}
-		if(op == Opcode::Ult)
-			std::swap(l, r);
+		if(op == Opcode::Ult) std::swap(l, r);
 		VReg t = fresh(kFp);
 		varith(Mn::Pminud, t, l, r);
 		varith(Mn::Pcmpeqd, m, t, l);
@@ -905,16 +842,14 @@ namespace rat {
 		Opcode op = c->getOpcode();
 		B32 isSigned = signedOrder(c);
 		B32 isUnsigned = op == Opcode::Ult || op == Opcode::Ule;
-		if(!armsAreOperands(c, n->getTrue(), n->getFalse()))
-			return false;
+		if(!armsAreOperands(c, n->getTrue(), n->getFalse())) return false;
 		// picking the rhs of a less-than is a max, of a greater-than a min
 		B32 picksRhs = !picksCompareLhs(n);
 		if(isFloatOrderOpcode(op)) {
 			emitFMinMax(n, picksRhs == (op == Opcode::FLt));
 			return true;
 		}
-		if(!(isSigned || isUnsigned) || opWidth(n->getType()->getVecElement()) != 4)
-			return false;
+		if(!(isSigned || isUnsigned) || opWidth(n->getType()->getVecElement()) != 4) return false;
 		constexpr Mn kMinMax[2][2] = {{Mn::Pminsd, Mn::Pminud}, {Mn::Pmaxsd, Mn::Pmaxud}};
 		VReg rhs = sseValue(c->getRHS());
 		VReg lhs = sseValue(c->getLHS());
@@ -934,8 +869,7 @@ namespace rat {
 
 	void X86LowerPass::emitVecSelect(SelectNode* n) {
 		CompareNode* c = cast<CompareNode>(n->getCondition());
-		if(emitMinMax(n, c))
-			return;
+		if(emitMinMax(n, c)) return;
 		B32 invert = false;
 		VReg m = vecMask(c, invert);
 		// an int compare of <2 x i32> leaves lanes 2 and 3 of its mask open, a float compare repeats them
@@ -947,8 +881,7 @@ namespace rat {
 		}
 		Node* t = n->getTrue();
 		Node* f = n->getFalse();
-		if(invert)
-			std::swap(t, f);
+		if(invert) std::swap(t, f);
 		Mn blendv = opWidth(n->getType()->getVecElement()) == 8 ? Mn::Blendvpd : Mn::Blendvps;
 		VReg onTrue = sseValue(t);
 		VReg onFalse = sseValue(f);
@@ -979,8 +912,7 @@ namespace rat {
 			VReg rhs = sseValue(n->getRHS());
 			put(X86Op::FCmp, {vr(d)}, {vr(lhs, w), vr(rhs, w)}, (I64)cc, swap);
 		}
-		if(op != Opcode::FEq && op != Opcode::FNe)
-			return;
+		if(op != Opcode::FEq && op != Opcode::FNe) return;
 		U8 parityCc = op == Opcode::FEq ? CC_NP : CC_P;
 		Mn combine = op == Opcode::FEq ? Mn::And : Mn::Or;
 		VReg t = fresh(kGp);
@@ -990,21 +922,16 @@ namespace rat {
 
 	void X86LowerPass::emitConvert(ConvertNode* n) {
 		Node* src = n->getOperand();
-		if(n->getType()->isVec())
-			return emitVecConvert(n);
-		if(isX87Ty(n->getType()) || isX87Ty(src->getType()))
-			return emitConvertX87(n);
+		if(n->getType()->isVec()) return emitVecConvert(n);
+		if(isX87Ty(n->getType()) || isX87Ty(src->getType())) return emitConvertX87(n);
 		switch(n->getOpcode()) {
 		case Opcode::Trunc:
 		case Opcode::SExt:
-		case Opcode::ZExt:
-			return emitIntResize(n);
+		case Opcode::ZExt: return emitIntResize(n);
 		case Opcode::SIToFP:
-		case Opcode::UIToFP:
-			return emitIntToFP(n);
+		case Opcode::UIToFP: return emitIntToFP(n);
 		case Opcode::FPToSI:
-		case Opcode::FPToUI:
-			return emitFPToInt(n);
+		case Opcode::FPToUI: return emitFPToInt(n);
 		case Opcode::FPExt:			// f32 -> f64 by cvtss2sd
 		case Opcode::FPTrunc: { // f64 -> f32 by cvtsd2ss
 			U32 sw = opWidth(src->getType());
@@ -1012,14 +939,12 @@ namespace rat {
 			instr(scalarMn(Mn::Cvtss2sd, sw), vr(vregFor(n), opWidth(n->getType())), {vr(s, sw)});
 			return;
 		}
-		default:
-			return;
+		default: return;
 		}
 	}
 
 	void X86LowerPass::emitVecConvert(ConvertNode* n) {
-		if(n->getOpcode() == Opcode::Trunc)
-			return emitVecTrunc(n);
+		if(n->getOpcode() == Opcode::Trunc) return emitVecTrunc(n);
 		Node* src = n->getOperand();
 		U32 sw = opWidth(src->getType()->getVecElement());
 		U32 dw = opWidth(n->getType()->getVecElement());
@@ -1043,8 +968,7 @@ namespace rat {
 				mn = Mn::Pmovsxdq;
 			else if(dw == 8)
 				mn = Mn::Pmovsxwq;
-			if(op == Opcode::ZExt)
-				mn = pmovzxMn(mn);
+			if(op == Opcode::ZExt) mn = pmovzxMn(mn);
 		}
 		VReg s = sseValue(src);
 		if(op == Opcode::SIToFP && repeatsLanes(n->getType())) {
@@ -1063,8 +987,7 @@ namespace rat {
 		U32 sw = opWidth(src->getType()->getVecElement());
 		U32 dw = opWidth(n->getType()->getVecElement());
 		List<U8> picks(16, 0x80); // bit 7 zeroes a byte
-		for(U32 i = 0; i < n->getType()->getVecLanes() * dw; ++i)
-			picks[i] = (U8)(i / dw * sw + i % dw);
+		for(U32 i = 0; i < n->getType()->getVecLanes() * dw; ++i) picks[i] = (U8)(i / dw * sw + i % dw);
 		VReg mask = fresh(kFp);
 		loadVec(mask, picks);
 		varith(Mn::Pshufb, vregFor(n), sseValue(src), mask);
@@ -1077,10 +1000,8 @@ namespace rat {
 		VReg d = vregFor(n);
 		mov(vr(d), vr(s));
 		U32 srcBits = intBits(src->getType());
-		if(op == Opcode::Trunc && intBits(n->getType()) == 1)
-			maskBits(d, 1);
-		if(op == Opcode::Trunc || srcBits == 1)
-			return;
+		if(op == Opcode::Trunc && intBits(n->getType()) == 1) maskBits(d, 1);
+		if(op == Opcode::Trunc || srcBits == 1) return;
 		B32 sign = op == Opcode::SExt;
 		if(extOf[src->getId()] == extFor(sign))
 			return; // extended at its def, see emitLoad, extendAtDef and emitPhiCopies
@@ -1093,12 +1014,10 @@ namespace rat {
 		U32 w = opWidth(n->getType());
 		U32 sb = intBits(src->getType());
 		VReg s = gpValue(src);
-		if(isUnsigned && sb >= 64)
-			return emitU64ToFP(n, s, w);
+		if(isUnsigned && sb >= 64) return emitU64ToFP(n, s, w);
 		// an unsigned int converts from its zero-extended qword
 		B32 wide = isUnsigned || sb > 32;
-		if(isUnsigned || (sb > 1 && sb < 32))
-			s = widened(s, sb, !isUnsigned);
+		if(isUnsigned || (sb > 1 && sb < 32)) s = widened(s, sb, !isUnsigned);
 		U32 sw = wide ? 8 : 4;
 		instr(scalarMn(Mn::Cvtsi2ss, w), vr(vregFor(n), w), {vr(s, sw)}, -1, wide);
 	}
@@ -1139,8 +1058,7 @@ namespace rat {
 		// an f32 result narrows the f64 sum
 		VReg sum = w == 8 ? vregFor(n) : fresh(kFp);
 		farith(Mn::Addsd, sum, scaled, dl, 8);
-		if(w != 8)
-			instr(Mn::Cvtsd2ss, vr(vregFor(n), 4), {vr(sum)});
+		if(w != 8) instr(Mn::Cvtsd2ss, vr(vregFor(n), 4), {vr(sum)});
 	}
 
 	// x in an xmm or an x87 slot, k holds 2^63 alike. below 2^63 x converts as is, else x - 2^63
@@ -1218,8 +1136,7 @@ namespace rat {
 		case Opcode::SIToFP:
 		case Opcode::UIToFP: {
 			U32 bits = intBits(st);
-			if(op == Opcode::UIToFP && bits >= 64)
-				return emitU64ToX87(n, s);
+			if(op == Opcode::UIToFP && bits >= 64) return emitU64ToX87(n, s);
 			// fild reads all 64 bits
 			VReg wide = widened(s, bits, op == Opcode::SIToFP);
 			put(X86Op::X87FromInt, {sl(x87SlotOf(n))}, {vr(wide)});
@@ -1234,8 +1151,7 @@ namespace rat {
 			}
 			put(X86Op::X87ToInt, {vr(vregFor(n))}, {sl(x)});
 			return;
-		default:
-			return;
+		default: return;
 		}
 	}
 } // namespace rat

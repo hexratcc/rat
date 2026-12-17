@@ -16,22 +16,19 @@ namespace rat {
 
 	Function* Module::getFunction(const String& name) const {
 		for(Function* fn : funcs)
-			if(fn->getName() == name)
-				return fn;
+			if(fn->getName() == name) return fn;
 		return nullptr;
 	}
 
 	void Module::removeFunction(Function* fn) {
 		auto it = std::find(funcs.begin(), funcs.end(), fn);
-		if(it != funcs.end())
-			funcs.erase(it);
+		if(it != funcs.end()) funcs.erase(it);
 	}
 
 	Global* Module::createGlobal(
 			const String& name, Type* type, B32 isConst, List<U8> init, List<Reloc> relocs) {
 		if(type && type->byteSize(8) > 0) {
-			while(!init.empty() && init.back() == 0)
-				init.pop_back();
+			while(!init.empty() && init.back() == 0) init.pop_back();
 			init.shrink_to_fit();
 		}
 		Global* g = arena.make<Global>(name, type, isConst, std::move(init), std::move(relocs));

@@ -37,32 +37,26 @@ namespace rat::cc {
 				cp = b0 & 0x07;
 				extra = 3;
 			}
-			for(U32 k = 0; k < extra && i < n; ++k, ++i)
-				cp = (cp << 6) | ((U8)bytes[i] & 0x3F);
+			for(U32 k = 0; k < extra && i < n; ++k, ++i) cp = (cp << 6) | ((U8)bytes[i] & 0x3F);
 			return cp;
 		}
 
 		// largest escape value the encoding prefix of a literal can hold
 		U32 escapeMaxVal(C8 prefix) {
 			switch(prefix) {
-			case 'u':
-				return 0xFFFFu;
+			case 'u': return 0xFFFFu;
 			case 'L':
-			case 'U':
-				return 0xFFFFFFFFu;
-			default:
-				return 0xFFu;
+			case 'U': return 0xFFFFFFFFu;
+			default: return 0xFFu;
 			}
 		}
 
 		Pair<U32, U32> quotedRange(const String& s, C8 quote) {
 			U32 begin = 0; // skip any encoding prefix
-			while(begin < s.size() && s[begin] != quote)
-				++begin;
+			while(begin < s.size() && s[begin] != quote) ++begin;
 			++begin;
 			U32 end = (U32)s.size();
-			if(end > 0 && s[end - 1] == quote)
-				--end;
+			if(end > 0 && s[end - 1] == quote) --end;
 			return {begin, end};
 		}
 
@@ -73,8 +67,7 @@ namespace rat::cc {
 				appendCodeUnits(out, 0xDC00 + (v & 0x3FF), 2);
 				return;
 			}
-			for(U32 k = 0; k < unitBytes; ++k)
-				out.push_back((C8)(U8)(cp >> (8 * k)));
+			for(U32 k = 0; k < unitBytes; ++k) out.push_back((C8)(U8)(cp >> (8 * k)));
 		}
 	} // namespace detail
 
@@ -106,14 +99,12 @@ namespace rat::cc {
 		} else if(end >= 1 && s[0] == '0') {
 			base = 8;
 		}
-		if(start == end)
-			return fail(tok, "expected hex digits after '0x'");
+		if(start == end) return fail(tok, "expected hex digits after '0x'");
 
 		U64 v = 0;
 		for(U32 i = start; i < end; ++i) {
 			I32 d = hexVal(s[i]);
-			if(d < 0 || d >= base)
-				return fail(tok, "invalid digit in integer constant");
+			if(d < 0 || d >= base) return fail(tok, "invalid digit in integer constant");
 			v = v * (U64)base + (U64)d;
 		}
 
@@ -142,8 +133,7 @@ namespace rat::cc {
 		for(U32 i = firstPair * 2; i < std::size(kCandidates); ++i) {
 			const Candidate& c = kCandidates[i];
 			B32 isUnsignedType = (c.mods & CType::Unsigned) != 0;
-			if(isUnsigned && !isUnsignedType)
-				continue; // a u suffix never gives a signed type
+			if(isUnsigned && !isUnsignedType) continue; // a u suffix never gives a signed type
 			if(dec && !isUnsigned && isUnsignedType)
 				continue; // a decimal without u never gives an unsigned type
 			U32 valueBits = isUnsignedType ? c.bits : c.bits - 1;
@@ -164,8 +154,7 @@ namespace rat::cc {
 		B32 prefixed = s.size() != 0 && s[0] != '\'';
 		auto [i, end] = detail::quotedRange(s, '\'');
 
-		if(i >= end)
-			return fail(tok, "empty character constant");
+		if(i >= end) return fail(tok, "empty character constant");
 
 		I64 v = 0;
 		U32 count = 0;
@@ -175,8 +164,7 @@ namespace rat::cc {
 				++i;
 				B32 wide = detail::ucnAt(s, i, end) || maxVal > 0xFFu;
 				U32 val;
-				if(const C8* why = detail::decodeEscape(s, i, end, maxVal, val))
-					return fail(tok, why);
+				if(const C8* why = detail::decodeEscape(s, i, end, maxVal, val)) return fail(tok, why);
 				c = wide ? (I64)(I32)val : (I64)(I8)(U8)val;
 			} else if(prefixed) {
 				c = (I64)detail::utf8Decode(s, i, end); // L/u/U hold one code point
@@ -211,8 +199,7 @@ namespace rat::cc {
 			++i;
 			B32 wide = detail::ucnAt(s, i, end) || maxVal > 0xFFu;
 			U32 val;
-			if(const C8* why = detail::decodeEscape(s, i, end, maxVal, val))
-				return fail(tok, why);
+			if(const C8* why = detail::decodeEscape(s, i, end, maxVal, val)) return fail(tok, why);
 			// a wide escape carries its full value, it is not cut to a byte
 			if(unitBytes != 1)
 				detail::appendCodeUnits(out, val, unitBytes);

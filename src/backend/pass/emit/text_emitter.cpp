@@ -49,8 +49,7 @@ namespace rat {
 
 		if(const ProjNode* proj = dyn_cast<ProjNode>(node)) {
 			*os << Green << "  #" << proj->getIndex() << Reset;
-			if(*proj->getLabel())
-				*os << Green << " \"" << proj->getLabel() << "\"" << Reset;
+			if(*proj->getLabel()) *os << Green << " \"" << proj->getLabel() << "\"" << Reset;
 			*os << Green << " of " << Reset;
 			ref(proj->getProducer());
 			return;
@@ -75,8 +74,7 @@ namespace rat {
 			payload = "volatile";
 		else if(node->hasFlag(NodeFlag::Nsw))
 			payload = "nsw";
-		if(!payload.empty())
-			*os << Green << "  " << payload << Reset;
+		if(!payload.empty()) *os << Green << "  " << payload << Reset;
 
 		emitOperands(node);
 	}
@@ -84,19 +82,16 @@ namespace rat {
 	void TextEmitterPass::emitFunction(const Function& fn) {
 		*os << "func " << fn.getName() << "(";
 		for(U32 i = 0; i < fn.getParamCount(); ++i) {
-			if(i)
-				*os << ", ";
+			if(i) *os << ", ";
 			fn.getParamType(i)->print(*os);
-			if(i < kMaxRestrictParams && (fn.getAttrs().restrictParams >> i & 1))
-				*os << " restrict";
+			if(i < kMaxRestrictParams && (fn.getAttrs().restrictParams >> i & 1)) *os << " restrict";
 		}
 		*os << ") -> ";
 		if(fn.returnsValue())
 			fn.getReturnType()->print(*os);
 		else
 			*os << "void";
-		if(fn.getAttrs().noInline)
-			*os << " noinline";
+		if(fn.getAttrs().noInline) *os << " noinline";
 		*os << " {\n";
 
 		for(const Node* node : fn) {
@@ -120,8 +115,7 @@ namespace rat {
 		}
 
 		for(const Function* fn : module) {
-			if(any)
-				*os << "\n";
+			if(any) *os << "\n";
 			any = true;
 			emitFunction(*fn);
 		}

@@ -4,49 +4,32 @@ namespace rat::cc {
 	namespace detail {
 		B32 walkExprChildren(AstWalk& w, const Expr* e) {
 			switch(e->kind) {
-			case ExprKind::Unary:
-				return walkExpr(w, e->unary.operand);
-			case ExprKind::Binary:
-				return walkExpr(w, e->binary.lhs) && walkExpr(w, e->binary.rhs);
+			case ExprKind::Unary: return walkExpr(w, e->unary.operand);
+			case ExprKind::Binary: return walkExpr(w, e->binary.lhs) && walkExpr(w, e->binary.rhs);
 			case ExprKind::Ternary:
-				if(!walkExpr(w, e->ternary.cond) || !walkExpr(w, e->ternary.whenTrue))
-					return false;
+				if(!walkExpr(w, e->ternary.cond) || !walkExpr(w, e->ternary.whenTrue)) return false;
 				return walkExpr(w, e->ternary.whenFalse);
-			case ExprKind::Comma:
-				return walkExpr(w, e->comma.lhs) && walkExpr(w, e->comma.rhs);
-			case ExprKind::Cast:
-				return walkExpr(w, e->cast.operand);
-			case ExprKind::Sizeof:
-				return !w.sizeofOperand || walkExpr(w, e->sizeOf.operand);
-			case ExprKind::AlignOf:
-				return !w.alignOfOperand || walkExpr(w, e->sizeOf.operand);
-			case ExprKind::Member:
-				return walkExpr(w, e->member.base);
-			case ExprKind::Call:
-				return walkExpr(w, e->call.target);
-			case ExprKind::VaArg:
-				return walkExpr(w, e->vaArg.ap);
-			case ExprKind::CompoundLit:
-				return !w.compoundLitInit || walkExpr(w, e->compound.init);
-			case ExprKind::StmtExpr:
-				return !w.stmtExprBody || walkStmt(w, e->stmtExpr.body);
-			default:
-				return true;
+			case ExprKind::Comma: return walkExpr(w, e->comma.lhs) && walkExpr(w, e->comma.rhs);
+			case ExprKind::Cast: return walkExpr(w, e->cast.operand);
+			case ExprKind::Sizeof: return !w.sizeofOperand || walkExpr(w, e->sizeOf.operand);
+			case ExprKind::AlignOf: return !w.alignOfOperand || walkExpr(w, e->sizeOf.operand);
+			case ExprKind::Member: return walkExpr(w, e->member.base);
+			case ExprKind::Call: return walkExpr(w, e->call.target);
+			case ExprKind::VaArg: return walkExpr(w, e->vaArg.ap);
+			case ExprKind::CompoundLit: return !w.compoundLitInit || walkExpr(w, e->compound.init);
+			case ExprKind::StmtExpr: return !w.stmtExprBody || walkStmt(w, e->stmtExpr.body);
+			default: return true;
 			}
 		}
 
 		// args holds the call arguments and the initializer-list elements. It is
 		// empty for every other kind, so it is walked last for all of them.
 		B32 walkExpr(AstWalk& w, const Expr* e) {
-			if(!e)
-				return true;
-			if(!w.onExpr(e))
-				return false;
-			if(!walkExprChildren(w, e))
-				return false;
+			if(!e) return true;
+			if(!w.onExpr(e)) return false;
+			if(!walkExprChildren(w, e)) return false;
 			for(const Expr* a : e->args)
-				if(!walkExpr(w, a))
-					return false;
+				if(!walkExpr(w, a)) return false;
 			return true;
 		}
 
@@ -54,52 +37,39 @@ namespace rat::cc {
 			switch(s->kind) {
 			case StmtKind::Compound:
 				for(const Stmt* child : s->body)
-					if(!walkStmt(w, child))
-						return false;
+					if(!walkStmt(w, child)) return false;
 				return true;
 			case StmtKind::Decl:
-				if(!w.exprChildren)
-					return true;
+				if(!w.exprChildren) return true;
 				for(const Declarator& d : s->decls)
-					if(!walkExpr(w, d.init))
-						return false;
+					if(!walkExpr(w, d.init)) return false;
 				return true;
 			case StmtKind::If:
-				if(w.exprChildren && !walkExpr(w, s->expr))
-					return false;
+				if(w.exprChildren && !walkExpr(w, s->expr)) return false;
 				return walkStmt(w, s->thenBody) && walkStmt(w, s->elseBody);
 			case StmtKind::Switch:
-				if(!w.nestedSwitch)
-					return true;
+				if(!w.nestedSwitch) return true;
 				[[fallthrough]];
 			case StmtKind::While:
 			case StmtKind::DoWhile:
 			case StmtKind::Case:
-				if(w.exprChildren && !walkExpr(w, s->expr))
-					return false;
+				if(w.exprChildren && !walkExpr(w, s->expr)) return false;
 				return walkStmt(w, s->thenBody);
 			case StmtKind::For:
-				if(w.forInit && !walkStmt(w, s->forInit))
-					return false;
-				if(w.exprChildren && (!walkExpr(w, s->expr) || !walkExpr(w, s->forPost)))
-					return false;
+				if(w.forInit && !walkStmt(w, s->forInit)) return false;
+				if(w.exprChildren && (!walkExpr(w, s->expr) || !walkExpr(w, s->forPost))) return false;
 				return walkStmt(w, s->thenBody);
 			case StmtKind::Label:
-			case StmtKind::Default:
-				return walkStmt(w, s->thenBody);
+			case StmtKind::Default: return walkStmt(w, s->thenBody);
 			case StmtKind::Return:
-			case StmtKind::Expr:
-				return !w.exprChildren || walkExpr(w, s->expr);
-			default:
-				return true;
+			case StmtKind::Expr: return !w.exprChildren || walkExpr(w, s->expr);
+			default: return true;
 			}
 		}
 
 		B32 walkStmt(AstWalk& w, const Stmt* s) {
-			if(!s)
-				return true;
-			if(!w.onStmt(s))
-				return false;
+			if(!s) return true;
+			if(!w.onStmt(s)) return false;
 			B32 ok = walkStmtChildren(w, s);
 			w.afterStmt(s);
 			return ok;
@@ -172,8 +142,7 @@ namespace rat::cc {
 		};
 
 		B32 LabelNamesWalk::onStmt(const Stmt* s) {
-			if(s->kind == StmtKind::Label)
-				names.insert(*s->label);
+			if(s->kind == StmtKind::Label) names.insert(*s->label);
 			return true;
 		}
 
@@ -188,8 +157,7 @@ namespace rat::cc {
 		};
 
 		B32 RefersToWalk::onExpr(const Expr* e) {
-			if(e->kind != ExprKind::Ident)
-				return true;
+			if(e->kind != ExprKind::Ident) return true;
 			return !e->ident.name || *e->ident.name != name;
 		}
 
@@ -242,37 +210,26 @@ namespace rat::cc {
 			switch(s->kind) {
 			case StmtKind::Decl:
 				for(const Declarator& d : s->decls)
-					if(hasUnfoldedDim(d.type))
-						scope.push_back(&d);
+					if(hasUnfoldedDim(d.type)) scope.push_back(&d);
 				return true; // in scope to the end of the enclosing block
-			case StmtKind::Switch:
-				switches.push_back(scope);
-				break;
+			case StmtKind::Switch: switches.push_back(scope); break;
 			case StmtKind::Case:
 			case StmtKind::Default:
-				if(!switches.empty())
-					cases.push_back({s, switches.back(), scope});
+				if(!switches.empty()) cases.push_back({s, switches.back(), scope});
 				return true; // a label opens no scope, its statement may be a declaration
-			case StmtKind::Label:
-				labels.try_emplace(*s->label, scope);
-				return true;
-			case StmtKind::Goto:
-				gotos.push_back({s, scope});
-				break;
-			default:
-				break;
+			case StmtKind::Label: labels.try_emplace(*s->label, scope); return true;
+			case StmtKind::Goto: gotos.push_back({s, scope}); break;
+			default: break;
 			}
 			marks.push_back((U32)scope.size());
 			return true;
 		}
 
 		void VmJumpWalk::afterStmt(const Stmt* s) {
-			if(s->kind == StmtKind::Decl || isLabeledStmt(s))
-				return;
+			if(s->kind == StmtKind::Decl || isLabeledStmt(s)) return;
 			scope.resize(marks.back());
 			marks.pop_back();
-			if(s->kind == StmtKind::Switch)
-				switches.pop_back();
+			if(s->kind == StmtKind::Switch) switches.pop_back();
 		}
 	} // namespace detail
 
@@ -290,15 +247,13 @@ namespace rat::cc {
 		detail::VmJumpWalk w;
 		detail::walkStmt(w, s);
 		for(const auto& [label, atSwitch, atLabel] : w.cases) {
-			if(!entersVmScope(atSwitch, atLabel))
-				continue;
+			if(!entersVmScope(atSwitch, atLabel)) continue;
 			diag.offset = label->offset;
 			return diag.fail("switch jumps into scope of identifier with variably modified type");
 		}
 		for(const auto& [jump, from] : w.gotos) {
 			auto target = w.labels.find(*jump->label);
-			if(target == w.labels.end() || !entersVmScope(from, target->second))
-				continue;
+			if(target == w.labels.end() || !entersVmScope(from, target->second)) continue;
 			diag.offset = jump->offset;
 			return diag.fail("jump into scope of identifier with variably modified type");
 		}
@@ -309,11 +264,9 @@ namespace rat::cc {
 	B32 Emitter::entersVmScope(const List<const Declarator*>& from,
 														 const List<const Declarator*>& to) {
 		U32 shared = 0;
-		while(shared < from.size() && shared < to.size() && from[shared] == to[shared])
-			++shared;
+		while(shared < from.size() && shared < to.size() && from[shared] == to[shared]) ++shared;
 		for(U32 i = shared; i < to.size(); ++i)
-			if(isVariablyModified(to[i]->type))
-				return true;
+			if(isVariablyModified(to[i]->type)) return true;
 		return false;
 	}
 

@@ -63,8 +63,7 @@ namespace detail {
 		for(const String& name : machineNames)
 			if(!pm.add(createMachinePass(name, out)))
 				cli::die(kTool, "unknown machine pass '" + name + "' (see -list-passes)");
-		if(!machineNames.empty())
-			return;
+		if(!machineNames.empty()) return;
 		pm.add(createMachinePass("x86-lower", out));
 		MachinePass* regalloc = pm.add(createMachinePass("regalloc", out));
 		static_cast<RegAllocPass*>(regalloc)->setLocal(!optimize);
@@ -111,17 +110,14 @@ namespace detail {
 
 	// -X<v> and -X <v>
 	String joinedValue(const List<String>& args, U64& i, U64 nameSize) {
-		if(args[i].size() > nameSize)
-			return args[i].substr(nameSize);
+		if(args[i].size() > nameSize) return args[i].substr(nameSize);
 		return nextArg(kTool, args, i, args[i].c_str());
 	}
 
 	// the gcc and clang spellings, the last one wins
 	U32 parseDebugLevel(const String& arg) {
-		if(arg == "-g" || arg == "-ggdb" || arg == "-gdwarf" || arg == "-gdwarf-5")
-			return 2;
-		if(arg == "-gline-tables-only")
-			return 1;
+		if(arg == "-g" || arg == "-ggdb" || arg == "-gdwarf" || arg == "-gdwarf-5") return 2;
+		if(arg == "-gline-tables-only") return 1;
 		U32 digit = arg.rfind("-ggdb", 0) == 0 ? 5 : 2;
 		if(arg.size() != digit + 1 || arg[digit] < '0' || arg[digit] > '3')
 			cli::die(kTool, "unknown option '" + arg + "'");
@@ -216,10 +212,8 @@ namespace detail {
 		for(U64 i = 0; i < args.size(); ++i) {
 			const String& arg = args[i];
 			cli::stdFlags(kTool, arg, usage);
-			if(parseOption(args, i, opt, linkerText))
-				continue;
-			if(arg.size() > 1 && arg[0] == '-')
-				cli::die(kTool, "unknown option '" + arg + "'");
+			if(parseOption(args, i, opt, linkerText)) continue;
+			if(arg.size() > 1 && arg[0] == '-') cli::die(kTool, "unknown option '" + arg + "'");
 			opt.inputs.push_back(arg);
 		}
 		addLinkerArgs(linkerText, opt);
@@ -229,8 +223,7 @@ namespace detail {
 	TransUnit* parse(TokenStream& ts, Arena& arena) {
 		Parser parser(ts, arena, TargetLayout());
 		TransUnit* unit = parser.parseUnit();
-		if(!unit)
-			std::cerr << parser.error() << "\n";
+		if(!unit) std::cerr << parser.error() << "\n";
 		return unit;
 	}
 
@@ -241,20 +234,17 @@ namespace detail {
 		PhaseClock::time_point t0 = PhaseClock::now();
 		TransUnit* unit = parse(ts, arena);
 		F64 parseMs = msSince(t0);
-		if(!unit)
-			return 1;
+		if(!unit) return 1;
 
 		Module& mod = *new Module;
 		B32 noOptPasses = opt.passSpec.empty() && opt.extraPasses.empty();
 		B32 localsInMemory = opt.optLevel == 0 && (opt.debugLevel > 1 || noOptPasses);
 		Emitter emitter(mod, TargetLayout(), localsInMemory);
-		if(opt.debugLevel)
-			emitter.enableDebug(ts, opt.debugLevel > 1);
+		if(opt.debugLevel) emitter.enableDebug(ts, opt.debugLevel > 1);
 		t0 = PhaseClock::now();
 		B32 emitOk = emitter.emit(*unit);
 		F64 emitMs = msSince(t0);
-		for(const String& w : emitter.warnings())
-			std::cerr << ts.file() << ": " << w << "\n";
+		for(const String& w : emitter.warnings()) std::cerr << ts.file() << ": " << w << "\n";
 		if(!emitOk) {
 			std::cerr << ts.file() << ": " << emitter.error() << "\n";
 			return 1;
@@ -267,10 +257,8 @@ namespace detail {
 		PassManager& pm = *new PassManager(target);
 		addPasses(pm, opt, os);
 		pm.run(mod);
-		if(opt.passStats)
-			pm.printStats(mod, std::cerr);
-		if(opt.timePasses)
-			pm.printTimingReport(std::cerr);
+		if(opt.passStats) pm.printStats(mod, std::cerr);
+		if(opt.timePasses) pm.printTimingReport(std::cerr);
 		return 0;
 	}
 
@@ -278,32 +266,26 @@ namespace detail {
 		String source;
 		String readPath = input == "-" ? "" : input;
 		PhaseClock::time_point tRead = PhaseClock::now();
-		if(!cli::readInput(kTool, readPath, source))
-			return false;
+		if(!cli::readInput(kTool, readPath, source)) return false;
 		String path = readPath.empty() ? "<stdin>" : input;
 		gReadMs = msSince(tRead);
-		if(!opt.noPredefs)
-			source = builtinPredefs() + "#line 1 \"" + path + "\"\n" + source;
+		if(!opt.noPredefs) source = builtinPredefs() + "#line 1 \"" + path + "\"\n" + source;
 
 		String ppErr;
 		PhaseClock::time_point tPp = PhaseClock::now();
 		B32 ppOk = preprocessToTokens(path, source, opt.pp, ts, text, ppErr);
 		gPpMs = msSince(tPp);
-		if(!ppOk)
-			cli::error(kTool, ppErr);
+		if(!ppOk) cli::error(kTool, ppErr);
 		return ppOk;
 	}
 
 	I32 preprocessOnly(const Options& opt) {
-		if(opt.inputs.size() > 1)
-			return cli::error(kTool, "-E takes one input");
+		if(opt.inputs.size() > 1) return cli::error(kTool, "-E takes one input");
 		String pped;
 		TokenStream ts;
-		if(!preprocess(opt, opt.inputs.empty() ? "-" : opt.inputs[0], ts, &pped))
-			return 1;
+		if(!preprocess(opt, opt.inputs.empty() ? "-" : opt.inputs[0], ts, &pped)) return 1;
 		std::ofstream file;
-		if(!opt.output.empty() && !cli::openOutput(kTool, opt.output, file))
-			return 1;
+		if(!opt.output.empty() && !cli::openOutput(kTool, opt.output, file)) return 1;
 		std::ostream& out = opt.output.empty() ? std::cout : file;
 		out << pped;
 		return 0;
@@ -311,11 +293,9 @@ namespace detail {
 
 	I32 compileFile(const Options& opt, const String& input, const String& object) {
 		TokenStream& ts = *new TokenStream; // never freed, as the compile state
-		if(!preprocess(opt, input, ts, nullptr))
-			return 1;
+		if(!preprocess(opt, input, ts, nullptr)) return 1;
 		std::ofstream file;
-		if(!cli::openOutput(kTool, object, file, true))
-			return 1;
+		if(!cli::openOutput(kTool, object, file, true)) return 1;
 		I32 status = emitViaModule(opt, ts, file);
 		file.close();
 		if(status) {
@@ -340,29 +320,22 @@ namespace detail {
 				continue;
 			}
 			String object = opt.compileOnly && !opt.output.empty() ? opt.output : objectNameOf(input);
-			if(!opt.compileOnly && !makeTempObject(object, err))
-				return cli::error(kTool, err);
-			if(I32 status = compileFile(opt, input, object))
-				return status;
+			if(!opt.compileOnly && !makeTempObject(object, err)) return cli::error(kTool, err);
+			if(I32 status = compileFile(opt, input, object)) return status;
 			opt.link.inputs.push_back(object);
 		}
-		if(opt.compileOnly)
-			return 0;
+		if(opt.compileOnly) return 0;
 		opt.link.output = opt.output.empty() ? "a.out" : opt.output;
-		if(rat::link(opt.link, err))
-			return 0;
+		if(rat::link(opt.link, err)) return 0;
 		return cli::error(kTool, err);
 	}
 
 	I32 run(I32 argc, C8** argv) {
 		Options opt = parseArgs(argc, argv);
 
-		if(!opt.noStdInc)
-			opt.pp.includeDirs.push_back(builtinIncludeDir());
-		if(opt.preprocessOnly)
-			return preprocessOnly(opt);
-		if(opt.inputs.empty())
-			return cli::error(kTool, "no input files");
+		if(!opt.noStdInc) opt.pp.includeDirs.push_back(builtinIncludeDir());
+		if(opt.preprocessOnly) return preprocessOnly(opt);
+		if(opt.inputs.empty()) return cli::error(kTool, "no input files");
 		return compileAndLink(opt);
 	}
 } // namespace detail
