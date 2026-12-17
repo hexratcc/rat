@@ -15,7 +15,7 @@ for exe in ("bin/rat-test", "bin/asm-test", "bin/cc"):
     if not os.access(exe, os.X_OK):
         sys.exit("missing binaries, run make")
 
-jobs, _quiet, bench, reps, names = lib.parse_args(sys.argv[1:])
+jobs, _quiet, bench, perf, reps, names = lib.parse_args(sys.argv[1:])
 run_ir = not names and not bench
 if not names:
     names = sorted(child.name for child in TEST.iterdir() if (child / "run.py").is_file())
@@ -52,7 +52,7 @@ for name in names:
     runner = TEST / name / "run.py"
     if not runner.is_file():
         sys.exit(f"no such suite: {name}")
-    ok &= report([sys.executable, str(runner), f"-j{jobs}", f"-r{reps}", "-q"] + (["bench"] if bench else []))
+    ok &= report([sys.executable, str(runner), f"-j{jobs}", f"-r{reps}", "-q"] + (["bench"] if bench else []) + (["perf"] if perf else []))
 
 if bench:
     if counts["BENCH"]:

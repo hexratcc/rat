@@ -53,14 +53,14 @@ def bench():
         for script in sorted((tree / "test/benchmark").glob("*.wren")):
 
             def sample(exe=exe, script=script):
-                result = subprocess.run([str(Path(exe).resolve()), str(script.relative_to(tree))], cwd=tree, capture_output=True, text=True)
+                result = s.exe([Path(exe).resolve(), script.relative_to(tree)], cwd=tree, capture_output=True, text=True)
                 s.log(result.stdout + result.stderr)
                 elapsed = re.search(r"elapsed: ([\d.]+)", result.stdout)
                 if result.returncode != 0 or not elapsed:
                     return None
                 return float(elapsed.group(1))
 
-            t = s.bench_min(sample)
+            t = s.bench_min(script.stem, sample)
             if t is None:
                 s.fail(f"{cc} {script.stem}", f"see {s.dir}/build.log")
             else:

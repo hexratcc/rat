@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[3]
 BASE = ["-D_DEFAULT_SOURCE"]
 BENCH_NAME_W = 36
 BENCH_VAL_W = 10
+# counted per bench run with `bench perf`, user space only
+PERF_EVENTS = ("instructions:u", "cycles:u", "branch-misses:u")
 
 
 class BuildError(Exception):
@@ -16,13 +18,15 @@ class BuildError(Exception):
 
 
 def parse_args(argv):
-    jobs, quiet, bench, reps, rest = os.cpu_count(), False, False, 10, []
+    jobs, quiet, bench, perf, reps, rest = os.cpu_count(), False, False, False, 10, []
     args = iter(argv)
     for arg in args:
         if arg == "-q":
             quiet = True
         elif arg == "bench":
             bench = True
+        elif arg == "perf":
+            perf = True
         elif arg == "-j":
             jobs = int(next(args))
         elif arg.startswith("-j"):
@@ -33,7 +37,20 @@ def parse_args(argv):
             reps = int(arg[2:])
         else:
             rest.append(arg)
-    return jobs, quiet, bench, reps, rest
+    return jobs, quiet, bench, perf, reps, rest
+
+
+def perf_metrics(counts):
+    insn, cycles = counts["instructions:u"], counts["cycles:u"]
+    return {"insn(G)": insn / 1e9, "cycles(G)": cycles / 1e9, "IPC": insn / cycles, "br-miss(M)": counts["branch-misses:u"] / 1e6}
+
+
+def check_perf():
+    if not shutil.which("perf"):
+        sys.exit("bench perf needs perf on PATH")
+    probe = subprocess.run(["perf", "stat", "-e", "instructions:u", "true"], capture_output=True, text=True)
+    if probe.returncode != 0:
+        sys.exit(f"bench perf cannot count, perf says\n{probe.stderr.strip()}")
 
 
 def host_compilers():
@@ -64,7 +81,13 @@ class Suite:
         self.name = name
         self.here = Path("src/compiler/test") / name
         self.out = Path("build/test") / name
-        self.jobs, self.quiet, self.bench_mode, self.reps, self.args = parse_args(sys.argv[1:])
+        self.jobs, self.quiet, self.bench_mode, perf, self.reps, self.args = parse_args(sys.argv[1:])
+        self.perf = perf and self.bench_mode
+        if self.perf:
+            check_perf()
+        self.counters = {}  # counters of the last exe() run
+        self.scale = 1.0  # a sample sets it when its metric is per unit of work
+        self.perf_rows = {}  # test -> cc -> counters of its fastest sample
         self.ratcc = tool("RATCC", "bin/cc")
         self.hostcc = os.environ.get("HOSTCC", "cc")
         self.passed = 0
@@ -98,14 +121,38 @@ class Suite:
         self.flags = []
         self.ldlibs = []
 
-    def bench_min(self, sample):
-        vals = []
+    def exe(self, cmd, **kwargs):
+        if not self.perf:
+            return subprocess.run([str(part) for part in cmd], **kwargs)
+        stat = (self.dir / "perf.csv").resolve()  # the exe may run in another cwd
+        perf = ["perf", "stat", "-x,", "-e", ",".join(PERF_EVENTS), "-o", stat]
+        result = subprocess.run([str(part) for part in perf + cmd], **kwargs)
+        self.counters = {}
+        if not stat.is_file():
+            return result
+        for line in stat.read_text().splitlines():
+            fields = line.split(",")  # value,unit,event,...
+            if len(fields) < 3 or not fields[0].isdigit():
+                continue  # header, <not counted>, <not supported>
+            # hybrid cpus split an event per core type, like cpu_core/instructions:u/
+            event = fields[2].strip("/").split("/")[-1]
+            if event in PERF_EVENTS:
+                self.counters[event] = self.counters.get(event, 0) + int(fields[0])
+        return result
+
+    def bench_min(self, test, sample):
+        best, best_counters = None, {}
         for _ in range(self.reps):
+            self.counters, self.scale = {}, 1.0
             v = sample()
             if v is None:
                 return None
-            vals.append(v)
-        return min(vals)
+            if best is None or v < best:
+                best = v
+                best_counters = {event: count * self.scale for event, count in self.counters.items()}
+        if len(best_counters) == len(PERF_EVENTS) and best_counters["cycles:u"] > 0:
+            self.perf_rows.setdefault(test, {})[self.cc] = best_counters
+        return best
 
     def compare(self, results):
         for test, vals in results.items():
@@ -116,6 +163,17 @@ class Suite:
                     self.totals[cc] = self.totals.get(cc, 0) + vals[cc]
             print(row, flush=True)
             self.benches += 1
+            self.compare_perf(test)
+
+    def compare_perf(self, test):
+        by_cc = {cc: perf_metrics(counts) for cc, counts in self.perf_rows.get(test, {}).items()}
+        if not by_cc:
+            return
+        for label in next(iter(by_cc.values())):
+            row = "PERF  " + f"  {label}".ljust(BENCH_NAME_W)
+            for cc in ("rat", "gcc", "clang"):
+                row += f"{round(by_cc[cc][label], 3):>{BENCH_VAL_W}g}" if cc in by_cc else f"{'-':>{BENCH_VAL_W}}"
+            print(row, flush=True)
 
     def log(self, text):
         if text:

@@ -9,5 +9,6 @@ pkgs.mkShell {
 		pkgs.clang-tools
 		pkgs.python3
 		pkgs.gdb
+		pkgs.perf
 	];
 }

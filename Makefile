@@ -71,7 +71,7 @@ test: all
 	./src/compiler/test/run.py $(SUITES)
 
 bench: all
-	./src/compiler/test/run.py bench $(SUITES)
+	./src/compiler/test/run.py bench $(if $(filter 1,$(PERF)),perf) $(SUITES)
 
 clean:
 	rm -rf build bin

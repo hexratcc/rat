@@ -28,7 +28,7 @@ def build(reference=False):
 
 def render(exe, size, out):
     with open(cray / "scene") as scene:
-        return subprocess.run([str(exe), "-s", size, "-o", str(out)], stdin=scene, capture_output=True, text=True)
+        return s.exe([exe, "-s", size, "-o", out], stdin=scene, capture_output=True, text=True)
 
 
 def suite():
@@ -58,7 +58,7 @@ def bench():
                 return None
             return int(took.group(1)) / 1000
 
-        t = s.bench_min(sample)
+        t = s.bench_min("render", sample)
         if t is None:
             s.fail(f"{cc} render", "no timing output")
         else:

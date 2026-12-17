@@ -73,13 +73,13 @@ def bench():
                 continue
 
             def sample(exe=exe):
-                result = subprocess.run([str(exe)], capture_output=True, text=True)
+                result = s.exe([exe], capture_output=True, text=True)
                 try:
                     return float(result.stdout)
                 except ValueError:
                     return None
 
-            t = s.bench_min(sample)
+            t = s.bench_min(name, sample)
             if t is None:
                 s.fail(f"{cc} {name}", "no timing output")
             else:

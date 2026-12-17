@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -11,6 +10,7 @@ s = lib.Suite("coremark")
 s.require_checkout()
 coremark = s.here / "coremark"
 SRCS = ("core_list_join.c", "core_main.c", "core_matrix.c", "core_state.c", "core_util.c", "posix/core_portme.c")
+TEST = "coremark (s/100k iters)"
 
 
 def build():
@@ -19,8 +19,15 @@ def build():
     return s.link("coremark", sorted(s.dir.glob("*.o")))
 
 
+# final iteration count plus the 10, 100, ... runs that calibrated it, see core_main.c
+# final = calibrated * (1 + 10 / seconds), so stripping trailing zeros leaves that factor
+def iterations_run(final):
+    calibrated = final // int(str(final).rstrip("0"))
+    return final + (10 * calibrated - 10) // 9
+
+
 def run(exe):
-    result = subprocess.run([str(exe)], capture_output=True, text=True)
+    result = s.exe([exe], capture_output=True, text=True)
     s.log(result.stdout + result.stderr)
     return result
 
@@ -45,16 +52,19 @@ def bench():
         def sample(exe=exe):
             result = run(exe)
             rate = re.search(r"Iterations/Sec   : ([\d.]+)", result.stdout)
-            if result.returncode != 0 or not rate or "Correct operation validated" not in result.stdout:
+            iters = re.search(r"Iterations       : (\d+)", result.stdout)
+            if result.returncode != 0 or not rate or not iters or "Correct operation validated" not in result.stdout:
                 return None
+            # counters per 100k iterations too
+            s.scale = 100000 / iterations_run(int(iters.group(1)))
             # seconds per 100k iterations, so lower is better like the rest
             return 100000 / float(rate.group(1))
 
-        t = s.bench_min(sample)
+        t = s.bench_min(TEST, sample)
         if t is None:
             s.fail(f"{cc} run", f"see {s.dir}/build.log")
         else:
-            results.setdefault("coremark (s/100k iters)", {})[cc] = round(t, 3)
+            results.setdefault(TEST, {})[cc] = round(t, 3)
     if not s.quiet:
         lib.bench_header()
     s.compare(results)
