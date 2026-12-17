@@ -1,5 +1,4 @@
-#ifndef RAT_TARGET_OBJECTFILE_H
-#define RAT_TARGET_OBJECTFILE_H
+#pragma once
 
 #include "core.h"
 
@@ -92,5 +91,3 @@ namespace rat {
 		static_assert(std::size(kElfSections) == ObjectFile::SectionCount, "one entry per Section");
 	} // namespace detail
 } // namespace rat
-
-#endif

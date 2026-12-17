@@ -1,5 +1,4 @@
-#ifndef RAT_IR_TYPE_H
-#define RAT_IR_TYPE_H
+#pragma once
 
 #include "core.h"
 
@@ -83,5 +82,3 @@ namespace rat {
 		Map<U32, Type*> floats;
 	};
 } // namespace rat
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef RAT_IR_MODULE_H
-#define RAT_IR_MODULE_H
+#pragma once
 
 #include "core.h"
 #include "ir/debug_info.h"
@@ -70,5 +69,3 @@ namespace rat {
 		Map<String, Global*> globIndex;
 	};
 } // namespace rat
-
-#endif

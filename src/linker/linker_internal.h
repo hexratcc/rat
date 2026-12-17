@@ -1,5 +1,4 @@
-#ifndef RAT_RATL_LINKERINTERNAL_H
-#define RAT_RATL_LINKERINTERNAL_H
+#pragma once
 
 #include "elf_read.h"
 #include "linker.h"
@@ -169,5 +168,3 @@ namespace rat {
 		B32 writeFile(const List<U8>& out);
 	};
 } // namespace rat
-
-#endif

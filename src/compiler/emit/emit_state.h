@@ -1,5 +1,4 @@
-#ifndef RAT_CC_EMIT_STATE_H
-#define RAT_CC_EMIT_STATE_H
+#pragma once
 
 #include "parse/ast.h"
 
@@ -145,5 +144,3 @@ namespace rat::cc {
 		Map<String, String> stringPool; // string-literal bytes -> interned symbol
 	};
 } // namespace rat::cc
-
-#endif

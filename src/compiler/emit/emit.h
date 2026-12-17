@@ -1,5 +1,4 @@
-#ifndef RAT_CC_EMIT_H
-#define RAT_CC_EMIT_H
+#pragma once
 
 #include "emit/emit_state.h"
 #include "parse/const_eval.h"
@@ -465,5 +464,3 @@ namespace rat::cc {
 		ConstFolder folder{*this};
 	};
 } // namespace rat::cc
-
-#endif

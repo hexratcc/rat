@@ -1,5 +1,4 @@
-#ifndef RAT_CC_CONST_EVAL_H
-#define RAT_CC_CONST_EVAL_H
+#pragma once
 
 #include "parse/ast.h"
 #include "target_layout.h"
@@ -40,5 +39,3 @@ namespace rat::cc {
 	CType sizeType(const TargetLayout& lay);
 	CType ptrDiffType(const TargetLayout& lay);
 } // namespace rat::cc
-
-#endif

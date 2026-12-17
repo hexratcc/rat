@@ -1,5 +1,4 @@
-#ifndef RAT_CODEGEN_MACHINEFUNCTION_H
-#define RAT_CODEGEN_MACHINEFUNCTION_H
+#pragma once
 
 #include "core.h"
 
@@ -112,5 +111,3 @@ namespace rat {
 		void reset(); // keeps the block storage
 	};
 } // namespace rat
-
-#endif

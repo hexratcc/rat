@@ -5,8 +5,7 @@
 // are iterated to a fixpoint so a chain of internal helpers that only call one
 // another falls away together.
 
-#ifndef RAT_PASS_OPT_DEADFUNCELIM_H
-#define RAT_PASS_OPT_DEADFUNCELIM_H
+#pragma once
 
 #include "core.h"
 #include "pass/pass.h"
@@ -20,5 +19,3 @@ namespace rat {
 		Map<const Function*, Pair<U64, List<String>>> refCache;
 	};
 } // namespace rat
-
-#endif

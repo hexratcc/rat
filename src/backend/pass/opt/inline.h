@@ -8,8 +8,7 @@
 //   Representation", ACM SIGPLAN Workshop on IRs, 1995
 // - S. Muchnick, "Advanced Compiler Design and Implementation", 1997, ch. 15
 
-#ifndef RAT_PASS_OPT_INLINE_H
-#define RAT_PASS_OPT_INLINE_H
+#pragma once
 
 #include "core.h"
 #include "ir/opcode.h"
@@ -59,5 +58,3 @@ namespace rat {
 		List<Node*> ctrls, mems, vals;
 	};
 } // namespace rat
-
-#endif

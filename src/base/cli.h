@@ -1,5 +1,4 @@
-#ifndef RAT_BASE_CLI_H
-#define RAT_BASE_CLI_H
+#pragma once
 
 #include <cstdlib>
 #include <fstream>
@@ -83,5 +82,3 @@ namespace rat::cli {
 		return 3;
 	}
 } // namespace rat::cli
-
-#endif

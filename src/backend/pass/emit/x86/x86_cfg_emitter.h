@@ -1,7 +1,6 @@
 // Graphviz DOT dump of the machine block CFG
 
-#ifndef RAT_PASS_EMIT_X86CFGEMITTER_H
-#define RAT_PASS_EMIT_X86CFGEMITTER_H
+#pragma once
 
 #include "core.h"
 #include "pass/pass.h"
@@ -19,5 +18,3 @@ namespace rat {
 		U32 fnIndex = 0;
 	};
 } // namespace rat
-
-#endif

@@ -6,8 +6,7 @@
 //   Representation of Aliases and Indirect Memory Operations in SSA Form",
 //   Compiler Construction (CC), 1996
 
-#ifndef RAT_ANALYSIS_ALIASANALYSIS_H
-#define RAT_ANALYSIS_ALIASANALYSIS_H
+#pragma once
 
 #include "analysis/address.h"
 #include "core.h"
@@ -40,5 +39,3 @@ namespace rat {
 		mutable AddrCache addrs;
 	};
 } // namespace rat
-
-#endif

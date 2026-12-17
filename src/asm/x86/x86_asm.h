@@ -1,5 +1,4 @@
-#ifndef RAT_ASM_X86ASM_H
-#define RAT_ASM_X86ASM_H
+#pragma once
 
 #include "core.h"
 
@@ -152,5 +151,3 @@ namespace rat::x86 {
 		void immediate(const Operand& o, U32 bytes);
 	};
 } // namespace rat::x86
-
-#endif

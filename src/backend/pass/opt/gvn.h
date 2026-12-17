@@ -6,8 +6,7 @@
 //   in Programs", POPL, 1988
 // - C. Click, "Global Code Motion / Global Value Numbering", PLDI, 1995
 
-#ifndef RAT_PASS_OPT_GVN_H
-#define RAT_PASS_OPT_GVN_H
+#pragma once
 
 #include "core.h"
 #include "hash.h"
@@ -62,5 +61,3 @@ namespace rat {
 		List<U8> keyed; // id -> hashed in the current sweep
 	};
 } // namespace rat
-
-#endif

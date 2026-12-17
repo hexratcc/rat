@@ -6,8 +6,7 @@
 // emission always happens into the current insertion block (setInsertBlock). a block collects its
 // predecessor control edges as other blocks jump to it and must be sealed once no further
 // predecessors can appear.
-#ifndef RAT_IR_FUNCTION_H
-#define RAT_IR_FUNCTION_H
+#pragma once
 
 #include "core.h"
 #include "ir/debug_info.h"
@@ -233,5 +232,3 @@ namespace rat {
 		Node* lastEffect = nullptr; // store or call last made, for debug bindings
 	};
 } // namespace rat
-
-#endif

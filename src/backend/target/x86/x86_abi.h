@@ -1,5 +1,4 @@
-#ifndef RAT_TARGET_X86ABI_H
-#define RAT_TARGET_X86ABI_H
+#pragma once
 
 #include "core.h"
 
@@ -70,5 +69,3 @@ namespace rat {
 		U32 stackAlign = 16; // of the stack arguments, above 16 the caller realigns rsp
 	};
 } // namespace rat
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef RAT_RATL_LINKER_H
-#define RAT_RATL_LINKER_H
+#pragma once
 
 #include "core.h"
 
@@ -20,5 +19,3 @@ namespace rat {
 	String nextArg(const C8* tool, const List<String>& args, U64& i, const C8* what);
 	B32 parseLinkOption(const C8* tool, const List<String>& args, U64& i, LinkOptions& opt);
 } // namespace rat
-
-#endif

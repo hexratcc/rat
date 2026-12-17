@@ -1,5 +1,4 @@
-#ifndef RAT_CC_PARSER_DETAIL_H
-#define RAT_CC_PARSER_DETAIL_H
+#pragma once
 
 #include "lex/lexer.h"
 #include "parse/ast.h"
@@ -40,5 +39,3 @@ namespace rat::cc::detail {
 	B32 isAbsName(const String& name);
 	Pair<U32, U32> quotedRange(const String& s, C8 quote);
 } // namespace rat::cc::detail
-
-#endif

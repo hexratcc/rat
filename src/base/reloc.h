@@ -1,5 +1,4 @@
-#ifndef RAT_BASE_RELOC_H
-#define RAT_BASE_RELOC_H
+#pragma once
 
 #include "core.h"
 
@@ -18,5 +17,3 @@ namespace rat {
 		I64 addend;
 	};
 } // namespace rat
-
-#endif

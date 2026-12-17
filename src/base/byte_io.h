@@ -1,5 +1,4 @@
-#ifndef RAT_BYTEIO_H
-#define RAT_BYTEIO_H
+#pragma once
 
 #include "core.h"
 
@@ -73,5 +72,3 @@ namespace rat {
 		}
 	} // namespace le
 } // namespace rat
-
-#endif

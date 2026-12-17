@@ -1,5 +1,4 @@
-#ifndef RAT_CC_AST_H
-#define RAT_CC_AST_H
+#pragma once
 
 #include "core.h"
 
@@ -553,5 +552,3 @@ namespace rat::cc {
 		B32 funcTypesCompatible(const FuncType* a, const FuncType* b);
 	} // namespace detail
 } // namespace rat::cc
-
-#endif

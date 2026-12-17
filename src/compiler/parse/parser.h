@@ -1,5 +1,4 @@
-#ifndef RAT_CC_PARSER_H
-#define RAT_CC_PARSER_H
+#pragma once
 
 #include "lex/token_stream.h"
 #include "parse/ast.h"
@@ -241,5 +240,3 @@ namespace rat::cc {
 		Map<String, CType> linkedObjects; // the type of each object with linkage
 	};
 } // namespace rat::cc
-
-#endif

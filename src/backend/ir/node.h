@@ -11,8 +11,7 @@
 // (then/else), a call yields control, memory, and optionally a value.
 // every node is a plain Node, the subclasses below are data-less typed views over it
 
-#ifndef RAT_IR_NODE_H
-#define RAT_IR_NODE_H
+#pragma once
 
 #include "core.h"
 #include "ir/opcode.h"
@@ -407,5 +406,3 @@ namespace rat {
 	// user lists def among its inputs
 	B32 listsAsInput(const Node* user, const Node* def);
 } // namespace rat
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef RAT_PASS_VERIFY_H
-#define RAT_PASS_VERIFY_H
+#pragma once
 
 #include "core.h"
 #include "ir/opcode.h"
@@ -57,5 +56,3 @@ namespace rat {
 		std::ostream* os;
 	};
 } // namespace rat
-
-#endif

@@ -1,8 +1,7 @@
 // direct call graph of a module: its call cycles and a bottom-up function order (callees
 // before callers), both from tarjan's strongly connected components
 
-#ifndef RAT_ANALYSIS_CALL_GRAPH_H
-#define RAT_ANALYSIS_CALL_GRAPH_H
+#pragma once
 
 #include "core.h"
 
@@ -29,5 +28,3 @@ namespace rat {
 		List<U8> onStack;
 	};
 } // namespace rat
-
-#endif

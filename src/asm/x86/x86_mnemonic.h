@@ -1,5 +1,4 @@
-#ifndef RAT_ASM_X86MNEMONIC_H
-#define RAT_ASM_X86MNEMONIC_H
+#pragma once
 
 #include "core.h"
 
@@ -64,5 +63,3 @@ namespace rat::x86 {
 	static_assert(mnDistance(Mn::Cvttss2si, Mn::Cvttsd2si) == 1, "cvt ss then sd");
 	static_assert(mnDistance(Mn::Pmovsxbd, Mn::Pmovzxbd) == 4, "pmovzx follow pmovsx");
 } // namespace rat::x86
-
-#endif

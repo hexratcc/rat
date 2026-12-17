@@ -1,5 +1,4 @@
-#ifndef RAT_RATL_ELFREAD_H
-#define RAT_RATL_ELFREAD_H
+#pragma once
 
 #include "core.h"
 #include "elf_file.h"
@@ -118,5 +117,3 @@ namespace rat {
 	const String& hostLoader();
 	const List<String>& hostLibDirs();
 } // namespace rat
-
-#endif

@@ -1,7 +1,6 @@
 // widens counted i32 loop induction variables to i64
 
-#ifndef RAT_PASS_OPT_STRENGTHREDUCE_H
-#define RAT_PASS_OPT_STRENGTHREDUCE_H
+#pragma once
 
 #include "core.h"
 
@@ -27,5 +26,3 @@ namespace rat {
 		static U32 widen(Function& fn, PhiNode* p, I64 step, U32 recIdx);
 	};
 } // namespace rat
-
-#endif

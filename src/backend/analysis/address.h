@@ -1,8 +1,7 @@
 // a pointer as base + sum(scale * var) + constant. Pointers with equal base and terms share a
 // group id, and two accesses in one group are disjoint when their byte ranges do not overlap
 
-#ifndef RAT_ANALYSIS_ADDRESS_H
-#define RAT_ANALYSIS_ADDRESS_H
+#pragma once
 
 #include "core.h"
 
@@ -56,5 +55,3 @@ namespace rat {
 
 	B32 disjoint(const Addr& a, U32 sizeA, const Addr& b, U32 sizeB);
 } // namespace rat
-
-#endif

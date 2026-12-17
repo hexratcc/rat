@@ -3,8 +3,7 @@
 // schedule stays acyclic (C). slp moves the loads of a chain back when it packs nothing and no
 // new load has a lane it moved
 
-#ifndef RAT_PASS_OPT_LOADCANON_H
-#define RAT_PASS_OPT_LOADCANON_H
+#pragma once
 
 #include "core.h"
 
@@ -87,5 +86,3 @@ namespace rat {
 		static void unhoistLoads(const List<Hoist>& hoists, const List<B32>& keepsHoists);
 	};
 } // namespace rat
-
-#endif

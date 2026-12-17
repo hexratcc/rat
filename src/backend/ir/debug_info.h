@@ -1,6 +1,5 @@
 // target-agnostic source-level debug description
-#ifndef RAT_IR_DEBUGINFO_H
-#define RAT_IR_DEBUGINFO_H
+#pragma once
 
 #include "core.h"
 
@@ -137,5 +136,3 @@ namespace rat {
 		DebugType* makeType(DebugType::Kind kind, String name, U32 size);
 	};
 } // namespace rat
-
-#endif

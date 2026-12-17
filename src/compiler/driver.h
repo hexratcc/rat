@@ -1,5 +1,4 @@
-#ifndef RAT_CC_DRIVER_H
-#define RAT_CC_DRIVER_H
+#pragma once
 
 #include "core.h"
 
@@ -28,5 +27,3 @@ namespace rat::cc {
 	// keeps devices like /dev/null
 	void removeFailedOutput(const String& path);
 } // namespace rat::cc
-
-#endif

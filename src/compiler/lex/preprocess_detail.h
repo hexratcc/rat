@@ -1,5 +1,4 @@
-#ifndef RAT_CC_PREPROCESS_DETAIL_H
-#define RAT_CC_PREPROCESS_DETAIL_H
+#pragma once
 
 #include <deque>
 #include <optional>
@@ -282,5 +281,3 @@ namespace rat::cc {
 		};
 	} // namespace detail
 } // namespace rat::cc
-
-#endif

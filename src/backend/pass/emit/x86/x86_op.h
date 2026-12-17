@@ -1,5 +1,4 @@
-#ifndef RAT_PASS_EMIT_X86OP_H
-#define RAT_PASS_EMIT_X86OP_H
+#pragma once
 
 #include "core.h"
 
@@ -146,5 +145,3 @@ namespace rat {
 		List<I32> allocOff; // node id -> alloca frame offset, kNoSlot none
 	};
 } // namespace rat
-
-#endif

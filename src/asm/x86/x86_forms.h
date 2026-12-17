@@ -1,5 +1,4 @@
-#ifndef RAT_ASM_X86FORMS_H
-#define RAT_ASM_X86FORMS_H
+#pragma once
 
 #include "core.h"
 
@@ -71,5 +70,3 @@ namespace rat::detail {
 	// a bit per OperandSpec the operand matches
 	U32 fitMask(const x86::Operand& o);
 } // namespace rat::detail
-
-#endif

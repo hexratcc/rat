@@ -1,5 +1,4 @@
-#ifndef RAT_TARGET_TARGET_H
-#define RAT_TARGET_TARGET_H
+#pragma once
 
 #include "core.h"
 
@@ -72,5 +71,3 @@ namespace rat {
 		RegisterInfo info;
 	};
 } // namespace rat
-
-#endif

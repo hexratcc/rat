@@ -1,5 +1,4 @@
-#ifndef RAT_CODEGEN_REGALLOC_H
-#define RAT_CODEGEN_REGALLOC_H
+#pragma once
 
 #include "core.h"
 
@@ -84,5 +83,3 @@ namespace rat {
 		List<Pair<VReg, PhysReg>> temps; // spilled bundle -> its temp, for the current instr
 	};
 } // namespace rat
-
-#endif

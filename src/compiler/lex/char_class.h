@@ -1,5 +1,4 @@
-#ifndef RAT_CC_CHARCLASS_H
-#define RAT_CC_CHARCLASS_H
+#pragma once
 
 #include "core.h"
 
@@ -42,5 +41,3 @@ namespace rat::cc {
 		return false;
 	}
 } // namespace rat::cc
-
-#endif

@@ -5,8 +5,7 @@
 //   Multimedia Instruction Sets", PLDI, 2000
 // - C. Click, "Global Code Motion / Global Value Numbering", PLDI, 1995
 
-#ifndef RAT_PASS_OPT_SLP_H
-#define RAT_PASS_OPT_SLP_H
+#pragma once
 
 #include "core.h"
 
@@ -107,5 +106,3 @@ namespace rat {
 		List<B32> keepsHoists; // per chain, see runOnFunction
 	};
 } // namespace rat
-
-#endif

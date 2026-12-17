@@ -1,5 +1,4 @@
-#ifndef RAT_IR_TEXTPARSER_H
-#define RAT_IR_TEXTPARSER_H
+#pragma once
 
 #include "core.h"
 #include "ir/opcode.h"
@@ -73,5 +72,3 @@ namespace rat {
 	// parse the textual IR form back into a module
 	B32 parseText(const String& text, Module& module, std::ostream& errors);
 } // namespace rat
-
-#endif

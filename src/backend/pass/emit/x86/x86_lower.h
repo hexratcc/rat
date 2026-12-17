@@ -1,5 +1,4 @@
-#ifndef RAT_PASS_EMIT_X86LOWER_H
-#define RAT_PASS_EMIT_X86LOWER_H
+#pragma once
 
 #include "core.h"
 
@@ -248,5 +247,3 @@ namespace rat {
 		List<I32> x87Slot; // node id -> 16-byte x87 frame slot, an rbp offset
 	};
 } // namespace rat
-
-#endif

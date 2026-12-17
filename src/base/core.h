@@ -1,5 +1,4 @@
-#ifndef RAT_CORE_H
-#define RAT_CORE_H
+#pragma once
 
 #include <algorithm>
 #include <cassert>
@@ -224,5 +223,3 @@ namespace rat {
 		List<Dtor> dtors;
 	};
 } // namespace rat
-
-#endif

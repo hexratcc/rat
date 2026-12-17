@@ -1,5 +1,4 @@
-#ifndef RAT_PASS_EMIT_TEXTEMITTER_H
-#define RAT_PASS_EMIT_TEXTEMITTER_H
+#pragma once
 
 #include "core.h"
 #include "pass/pass.h"
@@ -41,5 +40,3 @@ namespace rat {
 		std::ostream* os;
 	};
 } // namespace rat
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef RAT_RATL_ELFFILE_H
-#define RAT_RATL_ELFFILE_H
+#pragma once
 
 #include "byte_io.h"
 #include "core.h"
@@ -225,5 +224,3 @@ namespace rat {
 		}
 	} // namespace elf
 } // namespace rat
-
-#endif

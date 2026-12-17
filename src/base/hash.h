@@ -1,5 +1,4 @@
-#ifndef RAT_BASE_HASH_H
-#define RAT_BASE_HASH_H
+#pragma once
 
 #include "core.h"
 
@@ -13,5 +12,3 @@ namespace rat {
 		h *= kFnvPrime;
 	}
 } // namespace rat
-
-#endif

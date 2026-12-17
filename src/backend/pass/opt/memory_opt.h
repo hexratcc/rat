@@ -9,8 +9,7 @@
 //   Representation of Aliases and Indirect Memory Operations in SSA Form",
 //   Compiler Construction (CC), 1996
 
-#ifndef RAT_PASS_OPT_MEMORYOPT_H
-#define RAT_PASS_OPT_MEMORYOPT_H
+#pragma once
 
 #include "analysis/alias_analysis.h"
 #include "core.h"
@@ -81,5 +80,3 @@ namespace rat {
 		std::unordered_map<BucketKey, List<LoadNode*>, BucketKeyHash> buckets;
 	};
 } // namespace rat
-
-#endif

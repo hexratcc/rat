@@ -1,5 +1,4 @@
-#ifndef RAT_CC_TOKENSTREAM_H
-#define RAT_CC_TOKENSTREAM_H
+#pragma once
 
 #include <deque>
 
@@ -52,5 +51,3 @@ namespace rat::cc {
 												 String* text, // filled for -E when set
 												 String& err);
 } // namespace rat::cc
-
-#endif

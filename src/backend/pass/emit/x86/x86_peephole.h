@@ -9,8 +9,7 @@
 // A second phase runs a backward liveness dataflow over the spill slots and
 // deletes the stores no reload, call argument, or overwrite ever observes.
 
-#ifndef RAT_PASS_EMIT_X86PEEPHOLE_H
-#define RAT_PASS_EMIT_X86PEEPHOLE_H
+#pragma once
 
 #include "core.h"
 
@@ -76,5 +75,3 @@ namespace rat {
 		U32 validFrom = 1; // slot values below are from before the last reset
 	};
 } // namespace rat
-
-#endif

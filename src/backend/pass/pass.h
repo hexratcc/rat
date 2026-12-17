@@ -1,5 +1,4 @@
-#ifndef RAT_SUPPORT_PASS_H
-#define RAT_SUPPORT_PASS_H
+#pragma once
 
 #include "core.h"
 
@@ -44,5 +43,3 @@ namespace rat {
 		const C8* name = nullptr; // set by createMachinePass
 	};
 } // namespace rat
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef RAT_BASE_STRING_H
-#define RAT_BASE_STRING_H
+#pragma once
 
 #include "core.h"
 
@@ -55,5 +54,3 @@ namespace rat {
 		return out;
 	}
 } // namespace rat
-
-#endif

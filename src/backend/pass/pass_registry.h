@@ -1,5 +1,4 @@
-#ifndef RAT_SUPPORT_PASSREGISTRY_H
-#define RAT_SUPPORT_PASSREGISTRY_H
+#pragma once
 
 #include "core.h"
 #include "pass/pass_manager.h"
@@ -13,5 +12,3 @@ namespace rat {
 	void listPasses(std::ostream& os, B32 withMachine);
 	List<String> defaultOptPipeline();
 } // namespace rat
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef RAT_PASS_EMIT_X86ENCODE_H
-#define RAT_PASS_EMIT_X86ENCODE_H
+#pragma once
 
 #include "core.h"
 
@@ -153,5 +152,3 @@ namespace rat {
 		B32 hasDynAlloca = false;
 	};
 } // namespace rat
-
-#endif

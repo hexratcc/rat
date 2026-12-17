@@ -1,6 +1,5 @@
 // lowers DebugInfo plus what the x86-64 encoder recorded per function to DWARF 5 and .eh_frame
-#ifndef RAT_TARGET_DWARF_H
-#define RAT_TARGET_DWARF_H
+#pragma once
 
 #include "core.h"
 
@@ -143,5 +142,3 @@ namespace rat {
 		void writeEhFrame(const List<EncodedFunc>& funcs, ObjectFile& obj);
 	} // namespace detail
 } // namespace rat
-
-#endif

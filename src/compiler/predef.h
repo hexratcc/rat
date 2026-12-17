@@ -1,5 +1,4 @@
-#ifndef RAT_CC_PREDEF_H
-#define RAT_CC_PREDEF_H
+#pragma once
 
 #include "core.h"
 
@@ -16,5 +15,3 @@ namespace rat::cc {
 
 	const String& builtinPredefs();
 } // namespace rat::cc
-
-#endif

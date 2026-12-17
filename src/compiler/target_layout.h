@@ -1,5 +1,4 @@
-#ifndef RAT_CC_TARGETLAYOUT_H
-#define RAT_CC_TARGETLAYOUT_H
+#pragma once
 
 #include "core.h"
 
@@ -10,5 +9,3 @@ namespace rat::cc {
 		U32 wcharBytes = 4;
 	};
 } // namespace rat::cc
-
-#endif

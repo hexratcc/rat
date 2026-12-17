@@ -7,8 +7,7 @@
 // - C. Click, "Combining Analyses, Combining Optimizations", PhD thesis,
 //   Rice University, 1995 (peephole rewriting on the sea-of-nodes graph)
 
-#ifndef RAT_PASS_OPT_FOLD_H
-#define RAT_PASS_OPT_FOLD_H
+#pragma once
 
 #include "core.h"
 #include "ir/opcode.h"
@@ -84,5 +83,3 @@ namespace rat {
 		U32 fresh = 0;
 	};
 } // namespace rat
-
-#endif

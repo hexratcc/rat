@@ -1,5 +1,4 @@
-#ifndef RAT_SUPPORT_PASSMANAGER_H
-#define RAT_SUPPORT_PASSMANAGER_H
+#pragma once
 
 #include "core.h"
 #include "pass/pass.h"
@@ -38,5 +37,3 @@ namespace rat {
 		List<PassTiming> timing;
 	};
 } // namespace rat
-
-#endif

@@ -6,8 +6,7 @@
 // - T. Lengauer and R. E. Tarjan, "A Fast Algorithm for Finding Dominators
 //   in a Flowgraph", ACM TOPLAS, 1979
 
-#ifndef RAT_CODEGEN_SCHEDULE_H
-#define RAT_CODEGEN_SCHEDULE_H
+#pragma once
 
 #include "core.h"
 
@@ -173,5 +172,3 @@ namespace rat {
 		List<Node*> nodeFlat;
 	};
 } // namespace rat
-
-#endif

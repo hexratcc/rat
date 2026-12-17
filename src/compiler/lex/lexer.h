@@ -1,5 +1,4 @@
-#ifndef RAT_CC_LEXER_H
-#define RAT_CC_LEXER_H
+#pragma once
 
 #include "core.h"
 
@@ -34,5 +33,3 @@ namespace rat::cc {
 
 	const C8* tokKindName(TokKind kind);
 } // namespace rat::cc
-
-#endif

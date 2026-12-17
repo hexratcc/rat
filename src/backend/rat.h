@@ -1,5 +1,4 @@
-#ifndef RAT_H
-#define RAT_H
+#pragma once
 
 #include "ir/module.h"
 
@@ -15,5 +14,3 @@
 #include "pass/emit/x86/x86_layout.h"
 #include "pass/emit/x86/x86_lower.h"
 #include "pass/emit/x86/x86_peephole.h"
-
-#endif

@@ -9,8 +9,7 @@
 // that a loop of up to 64 bytes sits in one 64-byte fetch block. Branches
 // skip blocks that only jump, and the blocks are ordered into fallthrough chains
 
-#ifndef RAT_PASS_EMIT_X86LAYOUT_H
-#define RAT_PASS_EMIT_X86LAYOUT_H
+#pragma once
 
 #include "core.h"
 
@@ -41,5 +40,3 @@ namespace rat {
 		B32 run(Module& module, const Function& fn, MachineFunc& mf, const TargetInfo& target) override;
 	};
 } // namespace rat
-
-#endif

@@ -1,5 +1,4 @@
-#ifndef RAT_IR_OPCODE_H
-#define RAT_IR_OPCODE_H
+#pragma once
 
 #include "core.h"
 
@@ -40,5 +39,3 @@ namespace rat {
 		return op >= Opcode::Splat && op <= Opcode::Shuffle;
 	}
 } // namespace rat
-
-#endif
