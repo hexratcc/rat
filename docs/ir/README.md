@@ -2,7 +2,7 @@
 
 rat keeps each function as one [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_nodes) graph. There are no basic blocks and no instruction list. A node is one operation. Its inputs are edges to the nodes whose results it uses. Each node keeps a list of its users, the nodes that have it as an input. Only the input edges give the order of the code.
 
-The figures come from the [graph-emitter](../passes/README.md#graph-emitter) pass. Each box is a node. The top row names the input slots. The next row shows the id, the opcode, part of the payload and the type. A [tuple](#tuples-and-projections) type gets a row of its own, with one cell per element, named by the label of its `proj` when there is one. An arrow goes from a node to a node that uses it. [`img/gen.sh`](../img/gen.sh) renders each figure from its `.rat` file in [`img/`](../img/). To fit bigger text in the same height, it puts the type in the row of the opcode. `rat -emit dot` gives the type a row of its own. [Text format](text-format.md) explains the syntax.
+The figures come from the [graph-emitter](../passes/README.md#graph-emitter) pass. Each box is a node. The top row names the input slots. The middle row shows the id, the opcode and part of the payload. The bottom row shows the type. A [tuple](#tuples-and-projections) type gets one cell per element, named by the label of its `proj` when there is one. An arrow goes from a node to a node that uses it. [`img/gen.sh`](../img/gen.sh) renders each figure from its `.rat` file in [`img/`](../img/). [Text format](text-format.md) explains the syntax.
 
 ## Edges
 
@@ -18,23 +18,20 @@ Most nodes, like `add`, are pure. They only compute a value. They have no contro
 
 `add` returns the sum of its two arguments.
 
-<!-- figure height is 32 + 19.72 px per code line, the height of a GitHub code block -->
-<img src="../img/add.svg" height="229" align="right">
-
 ```rs
 func add(i32, i32) -> i32 {
-	v0 = start : (ctrl, mem, i32, i32)
-	v1 = stop : ctrl v7
-	v2 = proj : ctrl  #0 "ctrl" of v0
-	v3 = proj : mem  #1 "mem" of v0
-	v4 = proj : i32  #2 "arg0" of v0
-	v5 = proj : i32  #3 "arg1" of v0
-	v6 = add : i32 v4, v5
-	v7 = return : ctrl v2, v3, v6
+  v0 = start : (ctrl, mem, i32, i32)
+  v1 = stop : ctrl v7
+  v2 = proj : ctrl  #0 "ctrl" of v0
+  v3 = proj : mem  #1 "mem" of v0
+  v4 = proj : i32  #2 "arg0" of v0
+  v5 = proj : i32  #3 "arg1" of v0
+  v6 = add : i32 v4, v5
+  v7 = return : ctrl v2, v3, v6
 }
 ```
 
-<br clear="right">
+<div align="center"><img src="../img/add.svg" width="321"></div>
 
 - `start` is the entry. It gives one tuple of control, the memory at entry and the arguments. Each `proj` takes one element, see [tuples](#tuples-and-projections).
 - `return` takes control, memory and the return value.
@@ -54,25 +51,23 @@ A node with more than one result has a tuple type. A `proj` takes element `#N` o
 
 `swap` exchanges the values at two pointers.
 
-<img src="../img/swap.svg" height="288" align="right">
-
 ```rs
 func swap(ptr, ptr) -> void {
-	v0 = start : (ctrl, mem, ptr, ptr)
-	v1 = stop : ctrl v10
-	v2 = proj : ctrl  #0 "ctrl" of v0
-	v3 = proj : mem  #1 "mem" of v0
-	v4 = proj : ptr  #2 "arg0" of v0
-	v5 = proj : ptr  #3 "arg1" of v0
-	v6 = load : i32 v2, v3, v4
-	v7 = load : i32 v2, v3, v5
-	v8 = store : mem v2, v3, v4, v7
-	v9 = store : mem v2, v8, v5, v6
-	v10 = return : ctrl v2, v9
+  v0 = start : (ctrl, mem, ptr, ptr)
+  v1 = stop : ctrl v10
+  v2 = proj : ctrl  #0 "ctrl" of v0
+  v3 = proj : mem  #1 "mem" of v0
+  v4 = proj : ptr  #2 "arg0" of v0
+  v5 = proj : ptr  #3 "arg1" of v0
+  v6 = load : i32 v2, v3, v4
+  v7 = load : i32 v2, v3, v5
+  v8 = store : mem v2, v3, v4, v7
+  v9 = store : mem v2, v8, v5, v6
+  v10 = return : ctrl v2, v9
 }
 ```
 
-<br clear="right">
+<div align="center"><img src="../img/swap.svg" width="484"></div>
 
 - A `load` takes control, a memory state and an address. It makes no new state. Both loads read `v3`, so they can run in any order.
 - A `store` takes control, a memory state, an address and a value. It gives the next state. The second store reads `v8`, so it runs after the first.
@@ -84,27 +79,25 @@ Addresses are plain `ptr` values. `alloc` gives a pointer to a stack slot. `glob
 
 `max` returns the larger of its two arguments.
 
-<img src="../img/max.svg" height="328" align="right">
-
 ```rs
 func max(i32, i32) -> i32 {
-	v0 = start : (ctrl, mem, i32, i32)
-	v1 = stop : ctrl v12
-	v2 = proj : ctrl  #0 "ctrl" of v0
-	v3 = proj : mem  #1 "mem" of v0
-	v4 = proj : i32  #2 "arg0" of v0
-	v5 = proj : i32  #3 "arg1" of v0
-	v6 = slt : i1 v4, v5
-	v7 = if : (ctrl, ctrl) v2, v6
-	v8 = proj : ctrl  #0 "then" of v7
-	v9 = proj : ctrl  #1 "else" of v7
-	v10 = region : ctrl v8, v9
-	v11 = phi : i32 v10, v5, v4
-	v12 = return : ctrl v10, v3, v11
+  v0 = start : (ctrl, mem, i32, i32)
+  v1 = stop : ctrl v12
+  v2 = proj : ctrl  #0 "ctrl" of v0
+  v3 = proj : mem  #1 "mem" of v0
+  v4 = proj : i32  #2 "arg0" of v0
+  v5 = proj : i32  #3 "arg1" of v0
+  v6 = slt : i1 v4, v5
+  v7 = if : (ctrl, ctrl) v2, v6
+  v8 = proj : ctrl  #0 "then" of v7
+  v9 = proj : ctrl  #1 "else" of v7
+  v10 = region : ctrl v8, v9
+  v11 = phi : i32 v10, v5, v4
+  v12 = return : ctrl v10, v3, v11
 }
 ```
 
-<br clear="right">
+<div align="center"><img src="../img/max.svg" width="299"></div>
 
 - `if` takes control and an `i1` condition. Control goes to "then" when the condition is 1, else to "else".
 - `region` merges control. It has one input per incoming control edge.
@@ -119,31 +112,29 @@ func max(i32, i32) -> i32 {
 
 `sum` adds the numbers `0` to `n - 1`.
 
-<img src="../img/sum.svg" height="407" align="right">
-
 ```rs
 func sum(i32) -> i32 {
-	v0 = start : (ctrl, mem, i32)
-	v1 = stop : ctrl v16
-	v2 = proj : ctrl  #0 "ctrl" of v0
-	v3 = proj : mem  #1 "mem" of v0
-	v4 = proj : i32  #2 "arg0" of v0
-	v5 = const : i32  0
-	v6 = const : i32  1
-	v7 = region : ctrl  loop v2, v12
-	v8 = phi : i32 v7, v5, v14
-	v9 = phi : i32 v7, v5, v13
-	v10 = slt : i1 v8, v4
-	v11 = if : (ctrl, ctrl) v7, v10
-	v12 = proj : ctrl  #0 "then" of v11
-	v13 = add : i32 v9, v8
-	v14 = add : i32 v8, v6
-	v15 = proj : ctrl  #1 "else" of v11
-	v16 = return : ctrl v15, v3, v9
+  v0 = start : (ctrl, mem, i32)
+  v1 = stop : ctrl v16
+  v2 = proj : ctrl  #0 "ctrl" of v0
+  v3 = proj : mem  #1 "mem" of v0
+  v4 = proj : i32  #2 "arg0" of v0
+  v5 = const : i32  0
+  v6 = const : i32  1
+  v7 = region : ctrl  loop v2, v12
+  v8 = phi : i32 v7, v5, v14
+  v9 = phi : i32 v7, v5, v13
+  v10 = slt : i1 v8, v4
+  v11 = if : (ctrl, ctrl) v7, v10
+  v12 = proj : ctrl  #0 "then" of v11
+  v13 = add : i32 v9, v8
+  v14 = add : i32 v8, v6
+  v15 = proj : ctrl  #1 "else" of v11
+  v16 = return : ctrl v15, v3, v9
 }
 ```
 
-<br clear="right">
+<div align="center"><img src="../img/sum.svg" width="316"></div>
 
 A loop starts at a `region` with the `loop` flag. Input 0 comes from before the loop. The other inputs are back edges, one per place that jumps back, like a `continue`. The phis of this region are the loop variables. Here `v8` is the counter and `v9` is the sum. The red edge from `v12` to `v7` closes the loop.
 
@@ -151,26 +142,24 @@ A loop starts at a `region` with the `loop` flag. Input 0 comes from before the 
 
 `next` calls `f` and adds 1 to the result.
 
-<img src="../img/call.svg" height="308" align="right">
-
 ```rs
 func next(i32) -> i32 {
-	v0 = start : (ctrl, mem, i32)
-	v1 = stop : ctrl v11
-	v2 = proj : ctrl  #0 "ctrl" of v0
-	v3 = proj : mem  #1 "mem" of v0
-	v4 = proj : i32  #2 "arg0" of v0
-	v5 = call : (ctrl, mem, i32)  "f" fixed v2, v3, v4
-	v6 = proj : ctrl  #0 "ctrl" of v5
-	v7 = proj : mem  #1 "mem" of v5
-	v8 = proj : i32  #2 "ret" of v5
-	v9 = const : i32  1
-	v10 = add : i32 v8, v9
-	v11 = return : ctrl v6, v7, v10
+  v0 = start : (ctrl, mem, i32)
+  v1 = stop : ctrl v11
+  v2 = proj : ctrl  #0 "ctrl" of v0
+  v3 = proj : mem  #1 "mem" of v0
+  v4 = proj : i32  #2 "arg0" of v0
+  v5 = call : (ctrl, mem, i32)  "f" fixed v2, v3, v4
+  v6 = proj : ctrl  #0 "ctrl" of v5
+  v7 = proj : mem  #1 "mem" of v5
+  v8 = proj : i32  #2 "ret" of v5
+  v9 = const : i32  1
+  v10 = add : i32 v8, v9
+  v11 = return : ctrl v6, v7, v10
 }
 ```
 
-<br clear="right">
+<div align="center"><img src="../img/call.svg" width="370"></div>
 
 A `call` takes control, memory and the arguments. The function pointer of an indirect call comes after memory. The payload `"f" fixed` names the callee and marks the call as not variadic, see [text format](text-format.md#nodes).
 
