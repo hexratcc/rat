@@ -2,7 +2,7 @@
 
 rat keeps each function as one [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_nodes) graph. There are no basic blocks and no instruction list. A node is one operation. Its inputs are edges to the nodes whose results it uses. Each node keeps a list of its users, the nodes that have it as an input. Only the input edges give the order of the code.
 
-The figures come from the [graph-emitter](../passes/README.md#graph-emitter) pass. Each box is a node. The top row names the input slots. The middle row shows the id, the opcode and part of the payload. The bottom row shows the type. A [tuple](#tuples-and-projections) type gets one cell per element, named by the label of its `proj` when there is one. An arrow goes from a node to a node that uses it. [`img/gen.sh`](../img/gen.sh) renders each figure from its `.rat` file in [`img/`](../img/). [Text format](text-format.md) explains the syntax.
+The figures come from the [graph-emitter](../passes/README.md#graph-emitter) pass. Each box is a node. The top row names the input slots. The next row shows the id, the opcode, part of the payload and the type. A [tuple](#tuples-and-projections) type gets a row of its own, with one cell per element, named by the label of its `proj` when there is one. An arrow goes from a node to a node that uses it. [`img/gen.sh`](../img/gen.sh) renders each figure from its `.rat` file in [`img/`](../img/). To fit bigger text in the same height, it puts the type in the row of the opcode. `rat -emit dot` gives the type a row of its own. [Text format](text-format.md) explains the syntax.
 
 ## Edges
 
