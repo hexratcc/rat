@@ -2,8 +2,7 @@
 
 rat is a simple, [**handmade**](https://handmade.network/manifesto), and *relatively* minimal compiler suite (including a [**C99 frontend**](./src/compiler/), a simple [**linker**](./src/linker/), and a [**Sea of Nodes**](https://en.wikipedia.org/wiki/Sea_of_nodes) [**backend**](./src/backend/)).
 
-- [**Optimization passes**](./src/backend/pass/README.md)
-- [**Documentation**](./src/backend/README.md)
+- [**Documentation**](./docs/README.md)
 - [**VS Code extension**](https://marketplace.visualstudio.com/items?itemName=hexratcc.rat-syntax-highlighting)
 
 ### features
