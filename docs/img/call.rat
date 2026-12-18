@@ -1,0 +1,14 @@
+func next(i32) -> i32 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v11
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = call : (ctrl, mem, i32)  "f" fixed v2, v3, v4
+	v6 = proj : ctrl  #0 "ctrl" of v5
+	v7 = proj : mem  #1 "mem" of v5
+	v8 = proj : i32  #2 "ret" of v5
+	v9 = const : i32  1
+	v10 = add : i32 v8, v9
+	v11 = return : ctrl v6, v7, v10
+}

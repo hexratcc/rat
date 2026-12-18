@@ -1,0 +1,15 @@
+func max(i32, i32) -> i32 {
+	v0 = start : (ctrl, mem, i32, i32)
+	v1 = stop : ctrl v12
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : i32  #3 "arg1" of v0
+	v6 = slt : i1 v4, v5
+	v7 = if : (ctrl, ctrl) v2, v6
+	v8 = proj : ctrl  #0 "then" of v7
+	v9 = proj : ctrl  #1 "else" of v7
+	v10 = region : ctrl v8, v9
+	v11 = phi : i32 v10, v5, v4
+	v12 = return : ctrl v10, v3, v11
+}
