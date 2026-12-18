@@ -1,0 +1,13 @@
+func swap(ptr, ptr) -> void {
+	v0 = start : (ctrl, mem, ptr, ptr)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = load : i32 v2, v3, v4
+	v7 = load : i32 v2, v3, v5
+	v8 = store : mem v2, v3, v4, v7
+	v9 = store : mem v2, v8, v5, v6
+	v10 = return : ctrl v2, v9
+}
