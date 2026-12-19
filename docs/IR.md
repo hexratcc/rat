@@ -31,7 +31,7 @@ func add(i32, i32) -> i32 {
 }
 ```
 
-<div align="center"><img src="img/add.svg" width="321"></div>
+<div align="center"><img src="img/add.svg" width="337"></div>
 
 - `start` is the entry. It gives one tuple of control, the memory at entry and the arguments. Each `proj` takes one element, see [tuples](#tuples-and-projections).
 - `return` takes control, memory and the return value.
@@ -67,7 +67,7 @@ func swap(ptr, ptr) -> void {
 }
 ```
 
-<div align="center"><img src="img/swap.svg" width="484"></div>
+<div align="center"><img src="img/swap.svg" width="507"></div>
 
 - A `load` takes control, a memory state and an address. It makes no new state. Both loads read `v3`, so they can run in any order.
 - A `store` takes control, a memory state, an address and a value. It gives the next state. The second store reads `v8`, so it runs after the first.
@@ -97,7 +97,7 @@ func max(i32, i32) -> i32 {
 }
 ```
 
-<div align="center"><img src="img/max.svg" width="299"></div>
+<div align="center"><img src="img/max.svg" width="330"></div>
 
 - `if` takes control and an `i1` condition. Control goes to "then" when the condition is 1, else to "else".
 - `region` merges control. It has one input per incoming control edge.
@@ -134,7 +134,7 @@ func sum(i32) -> i32 {
 }
 ```
 
-<div align="center"><img src="img/sum.svg" width="316"></div>
+<div align="center"><img src="img/sum.svg" width="354"></div>
 
 A loop starts at a `region` with the `loop` flag. Input 0 comes from before the loop. The other inputs are back edges, one per place that jumps back, like a `continue`. The phis of this region are the loop variables. Here `v8` is the counter and `v9` is the sum. The red edge from `v12` to `v7` closes the loop.
 
@@ -159,7 +159,7 @@ func next(i32) -> i32 {
 }
 ```
 
-<div align="center"><img src="img/call.svg" width="370"></div>
+<div align="center"><img src="img/call.svg" width="385"></div>
 
 A `call` takes control, memory and the arguments. The function pointer of an indirect call comes after memory. The payload `"f" fixed` names the callee and marks the call as not variadic, see [text format](#nodes).
 

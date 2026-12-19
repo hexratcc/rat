@@ -44,7 +44,7 @@ Then the machine passes run:
 fold does not change float arithmetic. It can make duplicate nodes, so run [gvn](#gvn) after it.
 
 <div align="center">
-<img src="img/fold.svg" width="330" align="top"> <img src="img/fold-fold.svg" width="321" align="top">
+<img src="img/fold.svg" width="345" align="top"> <img src="img/fold-fold.svg" width="337" align="top">
 <br><sub><code>fold.rat</code> before and after fold</sub>
 </div>
 
@@ -55,7 +55,7 @@ fold does not change float arithmetic. It can make duplicate nodes, so run [gvn]
 It does not merge loads, nodes with more than two inputs such as `select`, or a division that can trap. [memoryopt](#memoryopt) merges loads.
 
 <div align="center">
-<img src="img/gvn.svg" width="288" align="top"> <img src="img/gvn-gvn.svg" width="288" align="top">
+<img src="img/gvn.svg" width="311" align="top"> <img src="img/gvn-gvn.svg" width="311" align="top">
 <br><sub><code>gvn.rat</code> before and after gvn</sub>
 </div>
 
@@ -69,7 +69,7 @@ It does not merge loads, nodes with more than two inputs such as `select`, or a 
 - A small [diamond](IR.md#branches) becomes a `select`. Both arms must be empty, and each phi value must be cheap and safe to compute on both paths, so a division that can trap blocks it. A float value becomes a `select` only when the diamond computes a min or max.
 
 <div align="center">
-<img src="img/max.svg" width="299" align="top"> <img src="img/max-simplifycfg.svg" width="288" align="top">
+<img src="img/max.svg" width="330" align="top"> <img src="img/max-simplifycfg.svg" width="311" align="top">
 <br><sub><code>max.rat</code> before and after simplifycfg</sub>
 </div>
 
@@ -82,7 +82,7 @@ It does not merge loads, nodes with more than two inputs such as `select`, or a 
 - **Loops.** A load in a loop that reads the value stored before the loop or the one stored in the previous iteration becomes a phi of the two. A load of a global or stack slot that the loop does not write now reads the memory state from before the loop, so the [scheduler](BACKENDS.md#schedule) can move it out of the loop.
 
 <div align="center">
-<img src="img/forward.svg" width="381" align="top"> <img src="img/forward-memoryopt.svg" width="381" align="top">
+<img src="img/forward.svg" width="404" align="top"> <img src="img/forward-memoryopt.svg" width="404" align="top">
 <br><sub><code>forward.rat</code> before and after memoryopt</sub>
 </div>
 
