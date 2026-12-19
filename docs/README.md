@@ -6,4 +6,3 @@
 - [**C++ API**](API.md): build a function, run passes, write an object file
 - [**The rat tool**](RAT_TOOL.md): run passes on a `.rat` file from the command line
 - [**Testing**](TESTING.md): IR tests, C tests and `make test`
-- [**Source layout**](SOURCE_LAYOUT.md): what the backend does and where its code is
