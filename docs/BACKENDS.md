@@ -33,7 +33,7 @@ Special cases:
 
 **Order in a block.** Nodes keep their creation order when legal. A store comes after the loads that it can overwrite. For the other order rules, see [`codegen/schedule.cpp`](../src/backend/codegen/schedule.cpp).
 
-[memoryopt](PASSES.md#memoryopt) uses the dominator tree of the scheduler.
+[memoryopt](PASSES.md#ir-passes) uses the dominator tree of the scheduler.
 
 ### Machine IR
 
@@ -80,7 +80,7 @@ The x86-64 backend writes ELF relocatable objects for Linux and the System V ABI
 - `f128` (C `long double`) lives in a 16-byte stack slot. Each operation loads it onto the x87 stack and stores the result back.
 - The bits of an integer register above the width of the type are undefined. An `i1` is always 0 or 1.
 - Integers of 32 bits or less use 32-bit shifts, rotates, negates, divides, bit scans, byte swaps and compares. An 8, 16 or 32-bit compare uses one 64-bit compare instead when both sides are already sign-extended, or both are zero-extended and the compare is unsigned or an equality. All other arithmetic and logic instructions use the 64-bit form.
-- Scalar code uses only baseline x86-64. Vector code from [slp](PASSES.md#slp) uses SSE4.1. No flag turns off SSE4.1.
+- Scalar code uses only baseline x86-64. Vector code from [slp](PASSES.md#ir-passes) uses SSE4.1. No flag turns off SSE4.1.
 
 The [register allocator](#register-allocation) uses these registers:
 
@@ -101,7 +101,7 @@ It never allocates `rsp`, `rbp` (the frame pointer) or the scratch registers.
 
 #### Frame
 
-The [x86-encode](PASSES.md#x86-encode) pass makes a standard frame: `push rbp`, `mov rbp, rsp`, `sub rsp, size`, then pushes the callee-saved registers that the function uses. A function gets no frame when it is not variadic and has none of these: stack slots, callee-saved registers, calls, x87 code, dynamic stack allocation, `setjmp` or `longjmp`.
+The [x86-encode](PASSES.md#machine-passes) pass makes a standard frame: `push rbp`, `mov rbp, rsp`, `sub rsp, size`, then pushes the callee-saved registers that the function uses. A function gets no frame when it is not variadic and has none of these: stack slots, callee-saved registers, calls, x87 code, dynamic stack allocation, `setjmp` or `longjmp`.
 
 Jumps always use a 32-bit offset (`rel32`). A `switch` uses a jump table after the function code. Its entries are offsets from the table, so it needs no relocations.
 
@@ -129,7 +129,7 @@ Each relocation kind below gives its value in parentheses, then its use. S is th
 
 #### Looking at the machine code
 
-Run [x86-cfg-emitter](PASSES.md#x86-cfg-emitter) before `regalloc` to see virtual registers, or after it to see physical registers.
+Run [x86-cfg-emitter](PASSES.md#tool-passes) before `regalloc` to see virtual registers, or after it to see physical registers.
 
 ```bash
 bin/cc -c -O1 -fmachine-passes=x86-lower,x86-cfg-emitter file.c -o before.dot

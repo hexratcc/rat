@@ -10,4 +10,4 @@ The rat backend takes a [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_node
 - [`src/backend/codegen`](../src/backend/codegen/): scheduler, machine IR, register allocator.
 - [`src/backend/target`](../src/backend/target/): target info, x86 ABI, object files, DWARF.
 - [`src/backend/test`](../src/backend/test/): IR tests.
-- [`src/asm`](../src/asm/): x86 assembler that the [encoder](PASSES.md#x86-encode) uses.
+- [`src/asm`](../src/asm/): x86 assembler that the [encoder](PASSES.md#machine-passes) uses.

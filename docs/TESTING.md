@@ -40,7 +40,7 @@ The directives are:
 
 The test parses and prints the pass output and `@expect` again, then compares them line by line. Node ids and spaces can differ. Lines must come in the same order, but a line can come before the nodes it uses.
 
-If a pass writes anything, the test fails with `pass diagnostics`. So [`verify`](PASSES.md#verify) in `@passes` works as a check.
+If a pass writes anything, the test fails with `pass diagnostics`. So [`verify`](PASSES.md#tool-passes) in `@passes` works as a check.
 
 #### Running
 

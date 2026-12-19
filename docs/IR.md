@@ -2,7 +2,7 @@
 
 rat keeps each function as one [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_nodes) graph, with no basic blocks and no instruction list. A node is one operation. Its inputs are edges to the nodes whose results it uses. Each node also lists its users, the nodes that use it as an input. Only the input edges give the order of the code.
 
-The figures come from the [graph-emitter](PASSES.md#graph-emitter) pass. Each box is a node. The top row names the input slots. The middle row shows the id, opcode and part of the payload. The bottom row shows the type. A [tuple](#tuples-and-projections) type gets one cell per element, named by its `proj` label if there is one. An arrow goes from a node to each user. [`img/gen.sh`](img/gen.sh) renders each figure from its `.rat` file in [`img/`](img/). The [text format](#text-format) section explains the syntax of these files.
+The figures come from the [graph-emitter](PASSES.md#tool-passes) pass. Each box is a node. The top row names the input slots. The middle row shows the id, opcode and part of the payload. The bottom row shows the type. A [tuple](#tuples-and-projections) type gets one cell per element, named by its `proj` label if there is one. An arrow goes from a node to each user. [`img/gen.sh`](img/gen.sh) renders each figure from its `.rat` file in [`img/`](img/). The [text format](#text-format) section explains the syntax of these files.
 
 ### Edges
 
@@ -106,7 +106,7 @@ func max(i32, i32) -> i32 {
 
 `switch` works like `if` with more cases. It takes control and an integer. Control goes to the projection with that number. The integer must be in range.
 
-[simplifycfg](PASSES.md#simplifycfg) turns this if-else diamond into one [`select`](#opcodes).
+[simplifycfg](PASSES.md#ir-passes) turns this if-else diamond into one [`select`](#opcodes).
 
 ### Loops
 
@@ -172,7 +172,7 @@ The module keeps one copy of each type (see [`ir/type.h`](../src/backend/ir/type
 - **integer** (`i1`, `i8`, `i16`, `i32`, `i64`): no sign, the opcode says signed or unsigned. A bool is `i1`.
 - **float** (`f32`, `f64`, `f128`): `f128` holds a C `long double`. [x86-64](BACKENDS.md#values-and-registers) shows how it is compiled.
 - **pointer** (`ptr`): one pointer type, 64 bits.
-- **vector** (`<4 x i32>`): made by [slp](PASSES.md#slp).
+- **vector** (`<4 x i32>`): made by [slp](PASSES.md#ir-passes).
 - **array** (`[4 x i32]`): only as the type of a stack slot (`alloc`) or a global.
 - **tuple** (`(ctrl, mem, i32)`): see [tuples](#tuples-and-projections).
 - **control** (`ctrl`).
@@ -200,7 +200,7 @@ There is no integer `gt` or `ge`. Swap the operands of `slt`, `sle`, `ult` or `u
 
 ### Rules
 
-The [verify](PASSES.md#verify) pass checks the graph. These are the main rules. [`pass/verify.cpp`](../src/backend/pass/verify.cpp) has all of them.
+The [verify](PASSES.md#tool-passes) pass checks the graph. These are the main rules. [`pass/verify.cpp`](../src/backend/pass/verify.cpp) has all of them.
 
 - Each input of a node lists the node as a user, and each user lists the node as an input.
 - No input is null or a node of another function.
@@ -212,7 +212,7 @@ The [verify](PASSES.md#verify) pass checks the graph. These are the main rules. 
 
 ### Text format
 
-The text format is the readable form of a module. The [text-emitter](PASSES.md#text-emitter) pass prints it, and `parseText` in [`ir/text_parser.h`](../src/backend/ir/text_parser.h) reads it back.
+The text format is the readable form of a module. The [text-emitter](PASSES.md#tool-passes) pass prints it, and `parseText` in [`ir/text_parser.h`](../src/backend/ir/text_parser.h) reads it back.
 
 ```rs
 var counter : i32 = "\05"
@@ -263,8 +263,8 @@ func NAME(PARAM, ...) -> RET {
 }
 ```
 
-- `RET` is a type or `void`. `noinline` after it stops [inline](PASSES.md#inline) from copying this function into a caller.
-- A parameter type can end in `restrict`, like `ptr restrict`. It works like C `restrict`. [loadcanon](PASSES.md#loadcanon), [slp](PASSES.md#slp) and the scheduler use it.
+- `RET` is a type or `void`. `noinline` after it stops [inline](PASSES.md#ir-passes) from copying this function into a caller.
+- A parameter type can end in `restrict`, like `ptr restrict`. It works like C `restrict`. [loadcanon](PASSES.md#ir-passes), [slp](PASSES.md#ir-passes) and the scheduler use it.
 
 #### Nodes
 

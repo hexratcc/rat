@@ -9,9 +9,9 @@ bin/rat -list-passes
 ```
 
 - `-passes a,b,...`: passes to run, in order.
-- `-emit text|dot`: print text with the [text emitter](PASSES.md#text-emitter) (default) or a [Graphviz graph](PASSES.md#graph-emitter).
+- `-emit text|dot`: print text with the [text emitter](PASSES.md#tool-passes) (default) or a [Graphviz graph](PASSES.md#tool-passes).
 - `-o file`: write to `file` instead of stdout.
-- `-verify`: run [verify](PASSES.md#verify) after the passes. Errors go to stderr. The exit status stays 0.
+- `-verify`: run [verify](PASSES.md#tool-passes) after the passes. Errors go to stderr. The exit status stays 0.
 - `-stats`: print whether each pass changed the IR, then the pass statistics, to stderr.
 - `-list-passes`: list the IR passes.
 - `-h`, `-help`: print the options.
