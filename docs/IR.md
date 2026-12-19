@@ -178,26 +178,6 @@ The module keeps one copy of each type (see [`ir/type.h`](../src/backend/ir/type
 - **control** (`ctrl`).
 - **memory** (`mem`).
 
-### Opcodes
-
-[`ir/opcodes.inc`](../src/backend/ir/opcodes.inc) is the full list, with the inputs of each opcode. Each item below gives a group, its opcodes and their inputs.
-
-- **control**: `start` `stop` `return` `region` `if` `switch` `proj` `phi`. Inputs: see [branches](#branches) and [loops](#loops).
-- **constant**: `const`. Inputs: none, the value is in the node.
-- **integer**: `add` `sub` `mul` `sdiv` `udiv` `srem` `urem` `and` `or` `xor` `shl` `lshr` `ashr` `rotl` `rotr`. Inputs: 2.
-- **float**: `fadd` `fsub` `fmul` `fdiv`. Inputs: 2.
-- **unary**: `neg` `not` `clz` `ctz` `popcnt` `bswap` `fneg` `fsqrt` `fabs`. Inputs: 1.
-- **compare**: `eq` `ne` `slt` `sle` `ult` `ule`, `feq` `fne` `flt` `fle` `fgt` `fge`. Inputs: 2. The result is `i1`, or a lane mask for vectors.
-- **convert**: `trunc` `sext` `zext` `sitofp` `uitofp` `fptosi` `fptoui` `fpext` `fptrunc`. Inputs: 1. The node type is the target type.
-- **choice**: `select`. Inputs: condition, true value, false value.
-- **memory**: `load` `store`. Inputs: ctrl, mem, address (and value).
-- **address**: `global` `alloc`. Inputs: none, the symbol or slot type is in the node.
-- **call**: `call` `asm`. Inputs: ctrl, mem, arguments.
-- **stack**: `stackalloc` `stacksave` `stackrestore`, for stack space with a run-time size, like a C VLA. Inputs: ctrl, mem (and size or saved pointer).
-- **vector**: `splat` `extract` `pack` `shuffle`. Inputs: `splat` one scalar, `extract` one vector, `pack` one scalar per lane, `shuffle` two vectors.
-
-There is no integer `gt` or `ge`. Swap the operands of `slt`, `sle`, `ult` or `ule`.
-
 ### Rules
 
 The [verify](PASSES.md#tool-passes) pass checks the graph. These are the main rules. [`pass/verify.cpp`](../src/backend/pass/verify.cpp) has all of them.
@@ -293,14 +273,5 @@ The payloads are:
 - `alloc`: the type of the stack slot. For example, `alloc : ptr  [2 x i32]`.
 - `asm`: the template in quotes, escaped like the bytes of a [global](#globals). For example, `asm : (ctrl, mem)  "" v2, v3, v6`.
 - `extract`, `shuffle`: `#lane` for `extract`, `#selector` for `shuffle`. For example, `extract : i32  #1 v9`.
-
-#### Errors
-
-The parser stops at the first error and prints it with the line number:
-
-```text
-parse error (line 11): unknown mnemonic 'addd'
-rat: parse error
-```
 
 For an input that does not exist or a cycle that does not go through a `region` or a `phi`, the line is the closing `}` of the function. The parser does not check the [graph rules](#rules). Use `rat -verify` for that.
