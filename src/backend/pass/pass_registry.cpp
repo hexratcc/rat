@@ -56,30 +56,32 @@ namespace rat {
 				os << "  " << std::left << std::setw(16) << e.name << e.description << "\n";
 		}
 
+		// clang-format off
 		constexpr Entry<Pass> kPasses[] = {
-				{"fold", "constant folding and algebraic simplification", &mk<Pass, FoldPass>},
-				{"gvn", "global value numbering", &mk<Pass, GVNPass>},
-				{"simplifycfg", "control-flow simplification", &mk<Pass, SimplifyCFGPass>},
-				{"memoryopt", "load/store forwarding", &mk<Pass, MemoryOptPass>},
-				{"inline", "function inlining", &mk<Pass, InlinePass>},
-				{"strengthreduce", "i32 induction-variable widening", &mk<Pass, StrengthReducePass>},
-				{"loadcanon", "move loads to their canonical memory state", &mk<Pass, LoadCanonPass>},
-				{"slp", "scheduling-free SLP vectorization", &mk<Pass, SlpPass>},
-				{"dfe", "dead (unreferenced internal) function elimination", &mk<Pass, DeadFuncElimPass>},
-				{"verify", "edge consistency + structural invariants", &mk<Pass, VerifyPass>},
-				{"text-emitter", "textual IR visualization", &mk<Pass, TextEmitterPass>},
-				{"graph-emitter", "Graphviz DOT IR visualization", &mk<Pass, GraphEmitterPass>},
+				{"fold",           "constant folding and algebraic simplification",     &mk<Pass, FoldPass>},
+				{"gvn",            "global value numbering",                            &mk<Pass, GVNPass>},
+				{"simplifycfg",    "control-flow simplification",                       &mk<Pass, SimplifyCFGPass>},
+				{"memoryopt",      "load/store forwarding",                             &mk<Pass, MemoryOptPass>},
+				{"inline",         "function inlining",                                 &mk<Pass, InlinePass>},
+				{"strengthreduce", "i32 induction-variable widening",                   &mk<Pass, StrengthReducePass>},
+				{"loadcanon",      "move loads to their canonical memory state",        &mk<Pass, LoadCanonPass>},
+				{"slp",            "scheduling-free SLP vectorization",                 &mk<Pass, SlpPass>},
+				{"dfe",            "dead (unreferenced internal) function elimination", &mk<Pass, DeadFuncElimPass>},
+				{"verify",         "edge consistency + structural invariants",          &mk<Pass, VerifyPass>},
+				{"text-emitter",   "textual IR visualization",                          &mk<Pass, TextEmitterPass>},
+				{"graph-emitter",  "Graphviz DOT IR visualization",                     &mk<Pass, GraphEmitterPass>},
 		};
 
 		// the default x86 machine pipeline, in order
 		constexpr Entry<MachinePass> kMachinePasses[] = {
-				{"x86-lower", "lower IR to x86 machine instructions", &mk<MachinePass, X86LowerPass>},
-				{"regalloc", "priority bin-packing register allocation", &mk<MachinePass, RegAllocPass>},
-				{"x86-peephole", "post-RA copy and spill-slot cleanup", &mk<MachinePass, X86PeepholePass>},
-				{"x86-layout", "block ordering and frame layout", &mk<MachinePass, X86LayoutPass>},
-				{"x86-encode", "instruction encoding and object emission", &mk<MachinePass, X86EncodePass>},
-				{"x86-cfg-emitter", "Graphviz DOT CFG visualization", &mk<MachinePass, X86CfgEmitterPass>},
+				{"x86-lower",       "lower IR to x86 machine instructions",     &mk<MachinePass, X86LowerPass>},
+				{"regalloc",        "priority bin-packing register allocation", &mk<MachinePass, RegAllocPass>},
+				{"x86-peephole",    "post-RA copy and spill-slot cleanup",      &mk<MachinePass, X86PeepholePass>},
+				{"x86-layout",      "block ordering and frame layout",          &mk<MachinePass, X86LayoutPass>},
+				{"x86-encode",      "instruction encoding and object emission", &mk<MachinePass, X86EncodePass>},
+				{"x86-cfg-emitter", "Graphviz DOT CFG visualization",           &mk<MachinePass, X86CfgEmitterPass>},
 		};
+		// clang-format on
 
 		// the -O1 pipeline, run function by function, callees first, a repeat skips functions
 		// unchanged since its last run
