@@ -64,7 +64,7 @@ namespace rat {
 
 	B32 X86LowerPass::immOf(Node* n, I64& out) {
 		ConstantNode* c = dyn_cast<ConstantNode>(n);
-		if(!c || !n->getType()->isInt()) return false;
+		if(!c || !(n->getType()->isInt() || n->getType()->isPtr())) return false;
 		I64 v = c->getValue();
 		if(v != (I64)(I32)v) return false;
 		out = v;

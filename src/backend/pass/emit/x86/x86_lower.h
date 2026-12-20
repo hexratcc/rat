@@ -180,8 +180,8 @@ namespace rat {
 		void emitUnary(UnaryNode* n);
 		B32 holdsExt(const Node* n, Ext ext) const;
 		B32 fitsWideCmp(const CompareNode* n) const;
-		void emitWideCmp(CompareNode* n);
-		void emitNarrowCmp(CompareNode* n);
+		void emitWideCmp(Node* ln, Node* rn);
+		void emitNarrowCmp(Node* ln, Node* rn, B32 sign);
 		U8 emitFpCmp(CompareNode* n);
 		U8 emitCmp(CompareNode* n);
 		void emitSelect(SelectNode* n);

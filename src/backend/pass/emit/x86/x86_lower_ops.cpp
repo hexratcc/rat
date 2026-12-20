@@ -740,25 +740,24 @@ namespace rat {
 	}
 
 	// both sides extended alike, see fitsWideCmp, so one 64-bit compare
-	void X86LowerPass::emitWideCmp(CompareNode* n) {
-		VReg lhs = gpValue(n->getLHS());
+	void X86LowerPass::emitWideCmp(Node* ln, Node* rn) {
+		VReg lhs = gpValue(ln);
 		I64 iv;
-		if(immOf(n->getRHS(), iv))
-			cmp(lhs, im(signExtend(iv, intBits(n->getLHS()->getType()))));
+		if(immOf(rn, iv))
+			cmp(lhs, im(signExtend(iv, intBits(ln->getType()))));
 		else
-			cmp(lhs, vr(gpValue(n->getRHS())));
+			cmp(lhs, vr(gpValue(rn)));
 	}
 
 	// each side at its own width, a narrow one widened to a dword
-	void X86LowerPass::emitNarrowCmp(CompareNode* n) {
-		const Type* t = n->getLHS()->getType();
-		B32 sign = signedOrder(n);
-		VReg lhs = dwordValue(n->getLHS(), sign);
+	void X86LowerPass::emitNarrowCmp(Node* ln, Node* rn, B32 sign) {
+		const Type* t = ln->getType();
+		VReg lhs = dwordValue(ln, sign);
 		I64 iv;
-		if(immOf(n->getRHS(), iv))
+		if(immOf(rn, iv))
 			cmp(lhs, im(dwordImm(iv, intBits(t), sign)), gpWidth(t));
 		else
-			cmp(lhs, vr(dwordValue(n->getRHS(), sign)), gpWidth(t));
+			cmp(lhs, vr(dwordValue(rn, sign)), gpWidth(t));
 	}
 
 	// ucomis lhs, rhs, lt and le swap the operands, see kFpSwap
@@ -774,11 +773,18 @@ namespace rat {
 	// flags only, returns the cc for the caller's jcc, setcc or cmov
 	U8 X86LowerPass::emitCmp(CompareNode* n) {
 		if(n->getOpcode() >= Opcode::FEq) return emitFpCmp(n);
+		U32 idx = (U32)n->getOpcode() - (U32)Opcode::Eq;
+		Node* ln = n->getLHS();
+		Node* rn = n->getRHS();
+		I64 iv;
+		B32 swap = immOf(ln, iv) && !immOf(rn, iv); // cmp takes an imm on the right only
+		if(swap) std::swap(ln, rn);
 		if(fitsWideCmp(n))
-			emitWideCmp(n);
+			emitWideCmp(ln, rn);
 		else
-			emitNarrowCmp(n);
-		return detail::kIntCc[(U32)n->getOpcode() - (U32)Opcode::Eq];
+			emitNarrowCmp(ln, rn, signedOrder(n));
+		// opcodes pair as Eq/Ne, Slt/Sle, Ult/Ule and cc ^ 1 negates, so c < x is !(x <= c)
+		return detail::kIntCc[idx ^ swap] ^ swap;
 	}
 
 	void X86LowerPass::emitSelect(SelectNode* n) {

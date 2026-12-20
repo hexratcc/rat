@@ -104,7 +104,7 @@ namespace rat {
 			require(t->isControl(), n, "Stop type must be control");
 			break;
 		case Opcode::Constant:
-			require(t->isInt() || t->isFloat(), n, "Constant type must be an integer or a float");
+			require(t->isInt() || t->isFloat() || t->isPtr(), n, "Constant type must be a scalar");
 			break;
 		case Opcode::Global:
 			require(t->isPtr(), n, "Global type must be a pointer");
