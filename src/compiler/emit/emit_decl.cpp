@@ -130,7 +130,9 @@ namespace rat::cc {
 		}
 		if(!isArrayType(elem) && count <= 0) return failArrayCount();
 		U32 total = (U32)count * byteSize(elem);
-		Type* type = scalarElem ? mod.getArray(irType(elem), (U32)count) : byteArrayType(total);
+		// irType of a complex is ptr, so its array is bytes
+		B32 typedElems = scalarElem && !isComplexType(elem);
+		Type* type = typedElems ? mod.getArray(irType(elem), (U32)count) : byteArrayType(total);
 		Node* slot = declSlot(fn, d, type, total);
 		if(live && (d.init || !scalarElem)) {
 			emitMemCopy(fn, slot, nullptr, total);
