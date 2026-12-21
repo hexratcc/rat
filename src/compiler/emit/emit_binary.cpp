@@ -199,6 +199,10 @@ namespace rat::cc {
 			ct = usualArithmetic(lhs.type, rhs.type);
 			l = convert(fn, l, lhs.type, ct);
 			r = convert(fn, r, rhs.type, ct);
+		} else if(!isPointer(lhs.type)) {
+			l = convert(fn, l, lhs.type, rhs.type); // the int operand becomes a pointer, like gcc
+		} else if(!isPointer(rhs.type)) {
+			r = convert(fn, r, rhs.type, lhs.type);
 		}
 		struct Sel {
 			Opcode f, s, u;
