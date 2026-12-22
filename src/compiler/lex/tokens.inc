@@ -41,7 +41,7 @@ TOK(KwSizeof,       "sizeof",            0, None,   None,   None,      None)
 TOK(KwStatic,       "static",            0, None,   None,   None,      Storage)
 TOK(KwStruct,       "struct",            0, None,   None,   None,      TypeHead)
 TOK(KwSwitch,       "switch",            0, None,   None,   None,      None)
-TOK(KwTypedef,      "typedef",           0, None,   None,   None,      None)
+TOK(KwTypedef,      "typedef",           0, None,   None,   None,      Storage)
 TOK(KwUnion,        "union",             0, None,   None,   None,      TypeHead)
 TOK(KwUnsigned,     "unsigned",          0, None,   None,   None,      TypeWord)
 TOK(KwVoid,         "void",              0, None,   None,   None,      TypeWord)
@@ -55,6 +55,8 @@ TOK(KwStaticAssert, "_Static_assert",    0, None,   None,   None,      None)
 TOK(KwNoreturn,     "_Noreturn",         0, None,   None,   None,      FuncSpec)
 // rejected, see parseQualStorage
 TOK(KwThreadLocal,  "_Thread_local",     0, None,   None,   None,      Storage)
+// also __int128_t and __uint128_t, rejected
+TOK(KwInt128,       "__int128",          0, None,   None,   None,      TypeWord)
 // extract the real or imaginary part of a complex value
 TOK(KwReal,         "__real__",          0, None,   Real,   None,      None)
 TOK(KwImag,         "__imag__",          0, None,   Imag,   None,      None)
@@ -64,6 +66,8 @@ TOK(KwTypeof,       "typeof",            0, None,   None,   None,      TypeHead)
 TOK(KwNoinline,     "__rat_noinline__",  0, None,   None,   None,      Qualifier)
 // marker the preprocessor leaves for __attribute__((alias(...)))
 TOK(KwAlias,        "__rat_alias__",     0, None,   None,   None,      None)
+// marker the preprocessor leaves for __attribute__((mode(...)))
+TOK(KwMode,         "__rat_mode__",      0, None,   None,   None,      TypeHead)
 // also __asm and __asm__, GNU inline assembly
 TOK(KwAsm,          "asm",               0, None,   None,   None,      None)
 // __alignof__ and __alignof are macros for it

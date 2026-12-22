@@ -5,12 +5,12 @@
 #include <cstdlib>
 
 namespace rat::cc {
-	// ( type-spec , name [ . name | '[' const-expr ']' ]... )
+	// ( type-name , name [ . name | '[' const-expr ']' ]... )
 	// folded to an integer
 	Expr* Parser::parseBuiltinOffsetof(const Token& kw) {
 		if(!expect(TokKind::LParen)) return nullptr;
 		CType ty;
-		if(!parseTypeSpec(ty)) return fail(peek(), "expected a type in __builtin_offsetof");
+		if(!parseTypeName(ty)) return fail(peek(), "expected a type in __builtin_offsetof");
 		if(!expect(TokKind::Comma)) return nullptr;
 		I64 off = 0;
 		CType cur = ty;
@@ -45,7 +45,7 @@ namespace rat::cc {
 	B32 Parser::parseTypeName(CType& out) {
 		CType ty;
 		DeclResult r;
-		if(!parseTypeSpec(ty) || !parseDeclarator(ty, r)) return false;
+		if(!parseTypeSpec(ty) || !rejectStorage("a type name") || !parseDeclarator(ty, r)) return false;
 		if(r.name) return fail(peek(), "unexpected name in a type name");
 		out = r.type;
 		return true;

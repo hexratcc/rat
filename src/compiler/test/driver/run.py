@@ -83,8 +83,15 @@ def predef_override():
 
 
 REJECTED = (
+    ("header_error", "header_error.h:2:10:"),
     ("vla_goto", "jump into scope"),
     ("vla_switch", "switch jumps into scope"),
+    ("int128", "__int128 is not supported"),
+    ("mode_ti", "unsupported mode 'TI'"),
+    ("complex_int", "_Complex of an integer type is not supported"),
+    ("typedef_param", "storage class specified for a parameter"),
+    ("static_member", "storage class specified for a member"),
+    ("typedef_sizeof", "storage class specified for a type name"),
 )
 
 

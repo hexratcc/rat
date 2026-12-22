@@ -18,12 +18,9 @@ namespace rat::cc {
 		return tok.kind == TokKind::Identifier && typedefType(lex.text(tok)) != nullptr;
 	}
 
-	// typedef type-spec [ declarator [, declarator]... ] ;
+	// [ declarator [, declarator]... ] ;
 	// s lists the typedefs whose array bounds the emitter takes here, see bindVlaDims
-	B32 Parser::parseTypedef(Stmt* s) {
-		advance(); // typedef
-		CType base;
-		if(!parseTypeSpec(base)) return fail(peek(), "expected type in typedef declaration");
+	B32 Parser::parseTypedef(CType base, Stmt* s) {
 		if(accept(TokKind::Semicolon)) return true;
 		for(;;) {
 			DeclResult r;
@@ -58,8 +55,8 @@ namespace rat::cc {
 			Expr* e = parseConditional();
 			I64 v = 0;
 			if(!e || !evalIntConst(e, v)) return false;
-			if(v <= 0 || (v & (v - 1)) != 0)
-				return fail(kw, "_Alignas requires a positive power-of-two alignment");
+			if(v < 0 || (v & (v - 1)) != 0)
+				return fail(kw, "_Alignas requires a power-of-two alignment or 0");
 			n = (U32)v;
 		}
 		if(!expect(TokKind::RParen)) return false;
@@ -74,26 +71,53 @@ namespace rat::cc {
 		return true;
 	}
 
-	// [ noinline | alignas ]...
+	// mode ( name )
+	B32 Parser::parseModeSpec(U32& bytes) {
+		static const Map<String, U32> kModeBytes = {
+				{"QI", 1}, {"HI", 2}, {"SI", 4}, {"DI", 8}, {"byte", 1}, {"word", 8}, {"pointer", 8}};
+		advance(); // __rat_mode__
+		if(!expect(TokKind::LParen)) return false;
+		Token name = advance();
+		String mode = lex.text(name);
+		if(mode.size() > 4 && mode.substr(0, 2) == "__" && mode.substr(mode.size() - 2) == "__")
+			mode = mode.substr(2, mode.size() - 4);
+		auto found = kModeBytes.find(mode);
+		if(found == kModeBytes.end()) return fail(name, "unsupported mode '" + lex.text(name) + "'");
+		bytes = found->second;
+		return expect(TokKind::RParen);
+	}
+
+	B32 Parser::applyMode(CType& t, U32 bytes) {
+		if(!isInteger(t) || t.array || t.func) return fail(peek(), "mode requires an integer type");
+		CType sized = t.isUnsigned() ? ctUnsigned(bytes * 8) : CType{bytes * 8};
+		sized.set(CType::Long, bytes == 8);
+		detail::addTopQualifiers(sized, t);
+		t = sized;
+		return true;
+	}
+
+	// [ qualifier | storage | alignas | mode ]...
 	// then publishes the specs to the caller
 	B32 Parser::finishTypeSpec(DeclSpecs seen, CType& out) {
-		while(check(TokKind::KwAlignas) || check(TokKind::KwNoinline)) {
-			if(accept(TokKind::KwNoinline))
-				++seen.count[(U32)TokKind::KwNoinline];
-			else if(!parseAlignasSpec(seen.align))
-				return false;
-		}
+		if(!parseQualStorage(seen)) return false;
+		if(seen.storageCount > 1) return fail(peek(), "more than one storage-class specifier");
+		if(seen.modeBytes && !applyMode(out, seen.modeBytes)) return false;
 		if(seen.has(TokKind::KwConst)) setTopConst(out);
 		if(seen.has(TokKind::KwVolatile)) setTopVolatile(out);
+		if(seen.has(TokKind::KwRestrict)) setTopRestrict(out);
 		specs = seen;
 		return true;
 	}
 
-	// [ qualifier | storage | alignas ]...
+	// [ qualifier | storage | alignas | mode ]...
 	B32 Parser::parseQualStorage(DeclSpecs& seen) {
 		for(;;) {
 			if(check(TokKind::KwAlignas)) {
 				if(!parseAlignasSpec(seen.align)) return false;
+				continue;
+			}
+			if(check(TokKind::KwMode)) {
+				if(!parseModeSpec(seen.modeBytes)) return false;
 				continue;
 			}
 			if(!detail::isQualOrStorage(peek().kind)) return true;
@@ -104,12 +128,19 @@ namespace rat::cc {
 		}
 	}
 
-	// type-keyword [ type-keyword | qualifier | storage | alignas ]...
+	// call it before the declarator, a nested type-spec overwrites specs
+	B32 Parser::rejectStorage(const C8* where, B32 allowRegister) {
+		if(!specs.storageCount || (allowRegister && specs.has(TokKind::KwRegister))) return true;
+		return fail(peek(), String("storage class specified for ") + where);
+	}
+
+	// type-keyword [ type-keyword | qualifier | storage | alignas | mode ]...
 	B32 Parser::parseTypeKeywords(DeclSpecs& seen) {
 		for(;;) {
 			if(!parseQualStorage(seen)) return false;
 			TokKind k = peek().kind;
 			if(!(detail::tokSyntax(k).spec & detail::TokSyntax::TypeWord)) return true;
+			if(k == TokKind::KwInt128) return fail(peek(), "__int128 is not supported");
 			advance();
 			++seen.count[(U32)k];
 			++seen.typeWordCount;
@@ -153,13 +184,12 @@ namespace rat::cc {
 		return t;
 	}
 
-	// [ qualifier | storage | alignas ]... spec-body [ noinline | alignas ]...
+	// [ qualifier | storage | alignas | mode ]... spec-body [ qualifier | storage | alignas | mode ]...
 	// spec-body: typeof-spec | enum-spec | struct-spec | typedef-name
-	//          | type-keyword [ type-keyword | qualifier | storage | alignas ]...
+	//          | type-keyword [ type-keyword | qualifier | storage | alignas | mode ]...
 	B32 Parser::parseTypeSpec(CType& out) {
 		DeclSpecs seen;
 		if(!parseQualStorage(seen)) return false;
-		if(seen.storageCount > 1) return fail(peek(), "more than one storage-class specifier");
 		if(check(TokKind::KwTypeof)) return parseTypeofSpec(out) && finishTypeSpec(seen, out);
 		if(check(TokKind::KwEnum)) return parseEnumSpec(out) && finishTypeSpec(seen, out);
 		if(check(TokKind::KwStruct) || check(TokKind::KwUnion))
@@ -172,7 +202,10 @@ namespace rat::cc {
 			}
 		}
 		if(!parseTypeKeywords(seen) || seen.typeWordCount == 0) return false;
-		if(seen.storageCount > 1) return fail(peek(), "more than one storage-class specifier");
+		B32 isComplex = seen.has(TokKind::KwComplex) || seen.has(TokKind::KwImaginary);
+		B32 hasFloatWord = seen.has(TokKind::KwFloat) || seen.has(TokKind::KwDouble);
+		if(isComplex && !hasFloatWord && seen.typeWordCount > 1)
+			return fail(peek(), "_Complex of an integer type is not supported");
 		out = basicType(seen);
 		return finishTypeSpec(seen, out);
 	}

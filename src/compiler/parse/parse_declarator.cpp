@@ -3,16 +3,27 @@
 #include "parse/parser_detail.h"
 
 namespace rat::cc {
+	namespace detail {
+		void addQualifier(CType& t, TokKind qual) {
+			if(t.ptr >= 32) return;
+			if(qual == TokKind::KwConst) setTopConst(t);
+			if(qual == TokKind::KwVolatile) setTopVolatile(t);
+			if(qual == TokKind::KwRestrict) setTopRestrict(t);
+		}
+
+		void addTopQualifiers(CType& t, const CType& quals) {
+			if(t.ptr >= 32) return;
+			t.quals |= quals.quals << t.ptr;
+			t.vquals |= quals.vquals << t.ptr;
+			t.rquals |= quals.rquals << t.ptr;
+		}
+	} // namespace detail
+
 	// [ [qualifier]... * ]... [qualifier]...
 	// const, volatile and restrict are kept, one bit per pointer level
 	void Parser::parsePointers(CType& t) {
 		for(;;) {
-			while(detail::isTypeQualifier(peek().kind)) {
-				TokKind qual = advance().kind;
-				if(qual == TokKind::KwConst && t.ptr < 32) setTopConst(t);
-				if(qual == TokKind::KwVolatile && t.ptr < 32) setTopVolatile(t);
-				if(qual == TokKind::KwRestrict && t.ptr < 32) setTopRestrict(t);
-			}
+			while(detail::isTypeQualifier(peek().kind)) detail::addQualifier(t, advance().kind);
 			if(!accept(TokKind::Star)) break;
 			++t.ptr;
 		}
@@ -34,7 +45,9 @@ namespace rat::cc {
 	// a function parameter decays to a pointer, an array to a pointer to its element
 	void Parser::adjustParamType(CType& t, const Expr** vlaBound) {
 		if(vlaBound && isVlaType(t)) *vlaBound = t.array->countExpr;
+		CType quals = isArrayType(t) ? t.array->quals : CType{};
 		t = valueType(t);
+		detail::addTopQualifiers(t, quals); // int p[const 2] is int *const p
 	}
 
 	// name [, name]... )
@@ -64,10 +77,12 @@ namespace rat::cc {
 			ft->oldStyle = true;
 			return parseParamNames(ft);
 		}
-		idents.push(); // prototype scope, a later bound may name an earlier parameter
+		pushScope(); // prototype scope, a later bound may name an earlier parameter
 		B32 ok = parseParams(ft);
-		idents.pop();
-		keepParamEnumerators(ft);
+		protoScopes[ft] = {std::move(idents.scopes.back()),
+											 std::move(enumTags.scopes.back()),
+											 std::move(structTypes.scopes.back())};
+		popScope();
 		return ok;
 	}
 
@@ -84,6 +99,7 @@ namespace rat::cc {
 			Token pstart = peek();
 			CType pt;
 			if(!parseTypeSpec(pt)) return fail(peek(), "expected parameter type");
+			if(!rejectStorage("a parameter", true)) return false;
 			DeclResult r;
 			if(!parseDeclarator(pt, r)) return false;
 			if(isVoidType(r.type)) return fail(pstart, "'void' must be the only unnamed parameter");
@@ -112,15 +128,12 @@ namespace rat::cc {
 		for(const DeclOp& op : ops) {
 			switch(op.kind) {
 			case DeclOp::Kind::Pointer:
-				if(b.ptr < 32) {
-					b.quals |= op.pointers.quals << b.ptr;
-					b.vquals |= op.pointers.vquals << b.ptr;
-					b.rquals |= op.pointers.rquals << b.ptr;
-				}
+				detail::addTopQualifiers(b, op.pointers);
 				b.ptr += op.pointers.ptr;
 				break;
 			case DeclOp::Kind::Array: {
-				const ArrayType* arrayType = arena.make<ArrayType>(ArrayType{b, op.count, op.bound});
+				const ArrayType* arrayType =
+						arena.make<ArrayType>(ArrayType{b, op.count, op.bound, op.pointers});
 				b = CType{};
 				b.array = arrayType;
 				break;
@@ -135,14 +148,15 @@ namespace rat::cc {
 		return b;
 	}
 
-	// [ '[' [ static | qualifier ]... [ * | cond-expr ] ']' | ( param-type-list | alignas ]...
+	// [ '[' [ static | qualifier ]... [ * | cond-expr ] ']' | ( param-type-list | alignas | mode ]...
 	// pushed onto ops innermost first
-	B32 Parser::parseDeclaratorSuffixes(List<DeclOp>& ops, U32& align) {
+	B32 Parser::parseDeclaratorSuffixes(List<DeclOp>& ops, DeclResult& out) {
 		List<DeclOp> sfx;
 		for(;;) {
 			if(accept(TokKind::LBracket)) {
-				while(check(TokKind::KwStatic) || detail::isTypeQualifier(peek().kind)) advance();
 				DeclOp op{DeclOp::Kind::Array};
+				while(check(TokKind::KwStatic) || detail::isTypeQualifier(peek().kind))
+					detail::addQualifier(op.pointers, advance().kind);
 				if(check(TokKind::Star) && peek2().kind == TokKind::RBracket) advance(); // [*]
 				if(!parseArrayBound(op)) return false;
 				sfx.push_back(op);
@@ -151,7 +165,9 @@ namespace rat::cc {
 				if(!parseParamTypeList(op.func)) return false;
 				sfx.push_back(op);
 			} else if(check(TokKind::KwAlignas)) {
-				if(!acceptTrailingAlignas(align)) return false;
+				if(!acceptTrailingAlignas(out.align)) return false;
+			} else if(check(TokKind::KwMode)) {
+				if(!parseModeSpec(out.modeBytes)) return false;
 			} else {
 				break;
 			}
@@ -171,7 +187,7 @@ namespace rat::cc {
 			out.name = arena.make<String>(lex.text(nameTok));
 			out.offset = nameTok.offset;
 		}
-		if(!parseDeclaratorSuffixes(ops, out.align) || failed) return false;
+		if(!parseDeclaratorSuffixes(ops, out) || failed) return false;
 		ops.insert(ops.end(), inner.begin(), inner.end());
 		return true;
 	}
@@ -199,7 +215,7 @@ namespace rat::cc {
 				return fail(peek(), "parameter names (without types) in function declaration");
 		}
 		out.type = applyDeclOps(base, ops);
-		return true;
+		return !out.modeBytes || applyMode(out.type, out.modeBytes);
 	}
 
 	void Parser::bindDeclarator(Declarator& d, const DeclResult& r) {

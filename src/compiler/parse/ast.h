@@ -213,6 +213,7 @@ namespace rat::cc {
 		CType elem;
 		U64 count = 0;
 		const Expr* countExpr = nullptr; // bound as written, a VLA bound when count is 0
+		CType quals = {};								 // qualifiers in the [ ] of a parameter
 	};
 
 	constexpr B32 isArrayType(CType t) { return t.array != nullptr && t.ptr == 0; }

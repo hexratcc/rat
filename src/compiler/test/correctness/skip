@@ -8,3 +8,6 @@ gcc-torture/pr22061-4.c     nested functions with a static chain
 gcc-torture/pr60003.c       __builtin_setjmp, needs returns-twice SSA and locals forced to memory
 gcc-torture/pr47237.c       __builtin_apply_args, needs a register-save prologue and a sized call
 gcc-torture/va-arg-pack-1.c __builtin_va_arg_pack, needs always_inline argument splicing
+gcc-torture/pr84748.c       unsigned __int128, rat has no 128-bit integers
+gcc-torture/pr93213.c       unsigned __int128, rat has no 128-bit integers
+gcc-torture/pr104604.c      _Complex unsigned, rat has no complex integer types

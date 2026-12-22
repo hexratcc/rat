@@ -11,6 +11,7 @@ namespace rat::cc {
 		// clang-format off
 		const Pair<const C8*, TokKind> kAltSpellings[] = {
 				{"__typeof", TokKind::KwTypeof}, {"__typeof__", TokKind::KwTypeof},
+				{"__int128_t", TokKind::KwInt128}, {"__uint128_t", TokKind::KwInt128},
 				// not macros, so #define inline __inline__ works
 				{"__inline", TokKind::KwInline}, {"__inline__", TokKind::KwInline},
 				{"<:", TokKind::LBracket}, {":>", TokKind::RBracket},

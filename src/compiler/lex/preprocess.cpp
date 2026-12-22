@@ -32,8 +32,6 @@ namespace rat::cc {
 				// GCC extended floating types
 				"_Float32 float", "_Float32x double", "_Float64 double", "_Float64x double",
 				"_Float128 double", "_Float128x double",
-				// GCC 128-bit integers
-				"__int128 long long",
 		};
 
 		// __attribute__ names the parser honors, see requeueAttrs
@@ -41,6 +39,7 @@ namespace rat::cc {
 				{"noinline", "__rat_noinline__"}, {"__noinline__", "__rat_noinline__"},
 				{"alias", "__rat_alias__"}, {"__alias__", "__rat_alias__"},
 				{"aligned", "_Alignas"}, {"__aligned__", "_Alignas"},
+				{"mode", "__rat_mode__"}, {"__mode__", "__rat_mode__"},
 		};
 		// clang-format on
 

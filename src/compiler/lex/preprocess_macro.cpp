@@ -313,8 +313,7 @@ namespace rat::cc {
 			work.insert(work.end(), r.rbegin(), r.rend());
 		}
 
-		// the builtin __attribute__ erases its list, but noinline and alias survive as marker keywords
-		// and aligned(n) as the equivalent _Alignas(n), so the parser can honor all three
+		// the builtin __attribute__ erases its list, the kAttrMarks names survive as marker keywords
 		void Preprocessor::requeueAttrs(const PpToken& at, const ArgLists& raw, List<PpToken>& work) {
 			List<PpToken> r;
 			for(const List<PpToken>& arg : raw) {
