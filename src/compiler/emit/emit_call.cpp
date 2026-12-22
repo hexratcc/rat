@@ -36,8 +36,12 @@ namespace rat::cc {
 		if(callee.rfind("__builtin_", 0) != 0)
 			diag.warnings.push_back("warning: implicit declaration of function '" + callee + "'");
 		FuncType* type = arena.make<FuncType>();
-		type->unprototyped = true;
 		builtinReturnType(callee, lay.longBits, type->ret);
+		// a math builtin takes its return type, without default promotion
+		U32 arity = 0;
+		if(isFloating(type->ret)) arity = detail::fpBuiltinSuffix(callee, "copysign") ? 2 : 1;
+		type->unprototyped = arity == 0;
+		type->params.assign(arity, Param{nullptr, type->ret});
 		found->second = type;
 		return type;
 	}

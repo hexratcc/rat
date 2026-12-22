@@ -23,11 +23,12 @@ namespace rat::cc {
 		}
 
 		const C8* const kLibcBuiltins[] = {
-				"abort",		"abs",		 "calloc",	"copysign", "copysignf", "exit",		"fabs",
-				"fabsf",		"fprintf", "free",		"labs",			"llabs",		 "malloc",	"memcmp",
-				"memcpy",		"memmove", "memset",	"printf",		"putchar",	 "puts",		"realloc",
-				"snprintf", "sprintf", "sqrt",		"sqrtf",		"strcat",		 "strchr",	"strcmp",
-				"strcpy",		"strlen",	 "strncat", "strncmp",	"strncpy",	 "strrchr", "strstr",
+				"abort",	 "abs",			"calloc",		"copysign", "copysignf", "copysignl", "exit",
+				"fabs",		 "fabsf",		"fabsl",		"fprintf",	"free",			 "labs",			"llabs",
+				"malloc",	 "memcmp",	"memcpy",		"memmove",	"memset",		 "printf",		"putchar",
+				"puts",		 "realloc", "snprintf", "sprintf",	"sqrt",			 "sqrtf",			"sqrtl",
+				"strcat",	 "strchr",	"strcmp",		"strcpy",		"strlen",		 "strncat",		"strncmp",
+				"strncpy", "strrchr", "strstr",
 		};
 		const C8* const kUnimplementedBuiltins[] = {
 				"apply",

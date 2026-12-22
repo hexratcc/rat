@@ -56,4 +56,21 @@ int abs(int n);
 long labs(long n);
 long long llabs(long long n);
 
+typedef struct {
+	int quot;
+	int rem;
+} div_t;
+typedef struct {
+	long quot;
+	long rem;
+} ldiv_t;
+typedef struct {
+	long long quot;
+	long long rem;
+} lldiv_t;
+
+div_t div(int num, int den);
+ldiv_t ldiv(long num, long den);
+lldiv_t lldiv(long long num, long long den);
+
 #endif

@@ -1060,6 +1060,12 @@ namespace rat {
 	}
 
 	void X86LowerPass::emitU64ToFP(ConvertNode* n, VReg s, U32 w) {
+		if(w == 4) { // an f64 sum would round twice
+			needScratch();
+			emitU64ToX87(n, s);
+			put(X86Op::X87ToSse, {vr(vregFor(n), 4)}, {sl(x87SlotOf(n))}, 4);
+			return;
+		}
 		auto [hi, lo] = splitHalves(s);
 		VReg dh = fresh(kFp);
 		instr(Mn::Cvtsi2sd, vr(dh), {vr(hi)}, -1, true);
@@ -1069,10 +1075,7 @@ namespace rat {
 		VReg k = fresh(kFp);
 		loadFp(k, 0x41f0000000000000ull, 8);
 		farith(Mn::Mulsd, scaled, dh, k, 8); // * 2^32
-		// an f32 result narrows the f64 sum
-		VReg sum = w == 8 ? vregFor(n) : fresh(kFp);
-		farith(Mn::Addsd, sum, scaled, dl, 8);
-		if(w != 8) instr(Mn::Cvtsd2ss, vr(vregFor(n), 4), {vr(sum)});
+		farith(Mn::Addsd, vregFor(n), scaled, dl, 8);
 	}
 
 	// x in an xmm or an x87 slot, k holds 2^63 alike. below 2^63 x converts as is, else x - 2^63
