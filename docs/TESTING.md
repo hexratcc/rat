@@ -72,8 +72,6 @@ The C suites test the C compiler `ratcc` (`bin/cc`) end to end. The correctness 
 
 Run one case with `src/compiler/test/correctness/run.py src/compiler/test/correctness/custom/abi_int_args.c`. The C test scripts need `python3`.
 
-The corpora are listed in `CORPUS` in `run.py`. [`correctness/LICENSE`](../src/compiler/test/correctness/LICENSE) names the source and license of each, and [`correctness/skip`](../src/compiler/test/correctness/skip) the cases that do not run.
-
 ### All tests
 
 ```bash
