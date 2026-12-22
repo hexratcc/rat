@@ -1,16 +1,20 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = ["-D_DEFAULT_SOURCE"]
-BENCH_NAME_W = 36
+BENCH_NAME_W = 40
 BENCH_VAL_W = 10
 # counted per bench run with `bench perf`, user space only
 PERF_EVENTS = ("instructions:u", "cycles:u", "branch-misses:u")
+TIMEOUT = 600
 
 
 class BuildError(Exception):
@@ -113,6 +117,19 @@ class Suite:
         print(f"FAIL  {self.name}/{self.level}/{test}: {reason}", flush=True)
         self.failures.append(f"{self.name}/{self.level}/{test}")
 
+    def check(self, test, good, reason):
+        if good:
+            self.ok(test)
+        else:
+            self.fail(test, reason)
+
+    @contextmanager
+    def must_build(self, test):
+        try:
+            yield
+        except BuildError:
+            self.fail(test, f"build, see {self.dir}/build.log")
+
     def use(self, cc):
         self.cc = cc
         self.dir = self.out / self.level / cc
@@ -121,12 +138,19 @@ class Suite:
         self.flags = []
         self.ldlibs = []
 
+    # timeout(1) also kills the children, perf and the exe under it
+    def call(self, cmd, **kwargs):
+        if kwargs.get("text"):
+            kwargs["errors"] = "replace"  # a miscompiled program can print any bytes
+        limited = ["timeout", "-v", "-k", "10", TIMEOUT, *cmd]
+        return subprocess.run([str(part) for part in limited], **kwargs)
+
     def exe(self, cmd, **kwargs):
         if not self.perf:
-            return subprocess.run([str(part) for part in cmd], **kwargs)
+            return self.call(cmd, **kwargs)
         stat = (self.dir / "perf.csv").resolve()  # the exe may run in another cwd
         perf = ["perf", "stat", "-x,", "-e", ",".join(PERF_EVENTS), "-o", stat]
-        result = subprocess.run([str(part) for part in perf + cmd], **kwargs)
+        result = self.call(perf + cmd, **kwargs)
         self.counters = {}
         if not stat.is_file():
             return result
@@ -139,6 +163,21 @@ class Suite:
             if event in PERF_EVENTS:
                 self.counters[event] = self.counters.get(event, 0) + int(fields[0])
         return result
+
+    def timed(self, cmd, **kwargs):
+        start = time.perf_counter()
+        result = self.exe(cmd, **kwargs)
+        return result, time.perf_counter() - start
+
+    def logged(self, cmd, **kwargs):
+        result = self.exe(cmd, capture_output=True, text=True, **kwargs)
+        self.log(result.stdout + result.stderr)
+        return result
+
+    def reported(self, pattern, cmd, **kwargs):
+        result = self.logged(cmd, **kwargs)
+        seconds = re.search(pattern, result.stdout)
+        return float(seconds.group(1)) if result.returncode == 0 and seconds else None
 
     def bench_min(self, test, sample):
         best, best_counters = None, {}
@@ -153,6 +192,24 @@ class Suite:
         if len(best_counters) == len(PERF_EVENTS) and best_counters["cycles:u"] > 0:
             self.perf_rows.setdefault(test, {})[self.cc] = best_counters
         return best
+
+    # a row is timed before the next one is built
+    def bench_all(self, rows):
+        results = {}
+        for cc in ("rat", *host_compilers()):
+            self.use(cc)
+            try:
+                for test, sample in rows():
+                    best = self.bench_min(test, sample)
+                    if best is None:
+                        self.fail(f"{cc} {test}", f"wrong result or no timing, see {self.dir}/build.log")
+                    else:
+                        results.setdefault(test, {})[cc] = round(best, 3)
+            except BuildError:
+                self.fail(f"{cc} build", f"see {self.dir}/build.log")
+        if not self.quiet:
+            bench_header()
+        self.compare(results)
 
     def compare(self, results):
         for test, vals in results.items():
@@ -191,7 +248,7 @@ class Suite:
                 cmd = [self.ratcc, "-c", f"-{self.level}", *BASE, *self.flags, "-o", obj, src]
             else:  # a host compiler for the bench comparison, warnings are its problem
                 cmd = [self.cc, f"-{self.level}", "-w", "-c", *BASE, *self.flags, "-o", obj, src]
-            return subprocess.run([str(part) for part in cmd], capture_output=True, text=True)
+            return self.call(cmd, capture_output=True, text=True)
 
         with ThreadPoolExecutor(self.jobs) as pool:
             results = list(pool.map(one, sorted(srcs)))
@@ -200,28 +257,35 @@ class Suite:
         if any(result.returncode != 0 for result in results):
             raise BuildError
 
-    def link(self, name, objs, into=None):
-        exe = into or self.dir / name
-        cmd = [self.hostcc, "-no-pie", "-o", exe, *objs, *self.ldlibs]
-        result = subprocess.run([str(part) for part in cmd], capture_output=True, text=True)
+    def host_build(self, cmd):
+        result = self.call(cmd, capture_output=True, text=True)
         self.log(result.stdout + result.stderr)
         if result.returncode != 0:
             raise BuildError
+
+    def link(self, name, objs, into=None):
+        exe = into or self.dir / name
+        self.host_build([self.hostcc, "-no-pie", "-o", exe, *objs, *self.ldlibs])
+        return exe
+
+    def build_reference(self, name, srcs, flags=()):
+        exe = self.dir / name
+        self.host_build(["gcc", "-O1", "-w", "-ffp-contract=off", *flags, *srcs, "-o", exe, "-lm"])
         return exe
 
     def build_test(self, src):
         self.compile(".", [src])
         return self.link(src.stem, [self.dir / (src.stem + ".o"), *sorted((self.dir / "lib").glob("*.o"))])
 
-    def run(self, test, cmd, stdin=None):
+    def run(self, test, cmd, stdin=None, cwd=None):
         with open(self.dir / f"{test}.log", "wb") as log:
-            result = subprocess.run([str(part) for part in cmd], stdin=stdin, stdout=log, stderr=log)
+            result = self.call(cmd, stdin=stdin, cwd=cwd, stdout=log, stderr=log)
         if result.returncode == 0:
             self.ok(test)
         else:
             self.fail(test, f"see {self.dir}/{test}.log")
 
-    def for_levels(self, suite):
+    def for_levels(self, suite, rows=None):
         for self.level in ("O1",) if self.bench_mode else ("O0", "O1"):
             self.dir = self.out / self.level
             shutil.rmtree(self.dir, ignore_errors=True)
@@ -229,7 +293,10 @@ class Suite:
             self.flags = []
             self.ldlibs = []
             try:
-                suite()
+                if self.bench_mode:
+                    self.bench_all(rows)
+                else:
+                    suite()
             except BuildError:
                 self.fail("build", f"see {self.dir}/build.log")
         if not self.quiet:

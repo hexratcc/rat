@@ -34,40 +34,19 @@ def tally():
 def suite():
     tree, _ = build(s.out / "tree/bin" / f"wren_test_{s.level}")
     with open(s.dir / "suite.log", "wb") as log:
-        result = subprocess.run([sys.executable, "util/test.py", f"--suffix=_{s.level}"], cwd=tree, stdout=log, stderr=subprocess.STDOUT)
-    if result.returncode == 0:
-        s.ok("suite")
-    else:
-        s.fail("suite", f"{tally()}, see {s.dir}/suite.log")
+        result = s.call([sys.executable, "util/test.py", f"--suffix=_{s.level}"], cwd=tree, stdout=log, stderr=subprocess.STDOUT)
+    s.check("suite", result.returncode == 0, f"{tally()}, see {s.dir}/suite.log")
 
 
-def bench():
-    results = {}
-    for cc in ("rat", *lib.host_compilers()):
-        s.use(cc)
-        try:
-            tree, exe = build(None)
-        except lib.BuildError:
-            s.fail(f"{cc} build", f"see {s.dir}/build.log")
-            continue
-        for script in sorted((tree / "test/benchmark").glob("*.wren")):
+def rows():
+    tree, exe = build(None)
+    for script in sorted((tree / "test/benchmark").glob("*.wren")):
 
-            def sample(exe=exe, script=script):
-                result = s.exe([Path(exe).resolve(), script.relative_to(tree)], cwd=tree, capture_output=True, text=True)
-                s.log(result.stdout + result.stderr)
-                elapsed = re.search(r"elapsed: ([\d.]+)", result.stdout)
-                if result.returncode != 0 or not elapsed:
-                    return None
-                return float(elapsed.group(1))
+        def sample():
+            cmd = [Path(exe).resolve(), script.relative_to(tree)]
+            return s.reported(r"elapsed: ([\d.]+)", cmd, cwd=tree)
 
-            t = s.bench_min(script.stem, sample)
-            if t is None:
-                s.fail(f"{cc} {script.stem}", f"see {s.dir}/build.log")
-            else:
-                results.setdefault(script.stem, {})[cc] = round(t, 3)
-    if not s.quiet:
-        lib.bench_header()
-    s.compare(results)
+        yield script.stem, sample
 
 
-s.for_levels(bench if s.bench_mode else suite)
+s.for_levels(suite, rows)

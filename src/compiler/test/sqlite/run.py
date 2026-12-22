@@ -8,23 +8,33 @@ import lib
 
 s = lib.Suite("sqlite")
 s.require_checkout()
-if s.bench_mode:
-    sys.exit(0)
 sqlite = s.here / "sqlite"
+FLAGS = [f"-I{sqlite}", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_OS_UNIX=1", "-DSQLITE_DISABLE_INTRINSIC"]
+HASH = "Verification Hash: 14539836 bb5f77b66e1b6374cc5cf3d391f580b70c685c707f6cf0cb"
 
 
 def suite():
-    s.flags = [f"-I{sqlite}", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_OS_UNIX=1", "-DSQLITE_DISABLE_INTRINSIC"]
+    s.flags = FLAGS
     s.ldlibs = ["-lm"]
     s.compile(".", [sqlite / "sqlite3.c", sqlite / "shell.c"])
     exe = s.link("sqlite3", [s.dir / "sqlite3.o", s.dir / "shell.o"])
     (s.dir / "test.db").unlink(missing_ok=True)
     with open(s.here / "test.sql") as sql, open(s.dir / "shell.log", "w") as log:
-        result = subprocess.run([str(exe), str(s.dir / "test.db")], stdin=sql, stdout=log, stderr=subprocess.STDOUT)
-    if result.returncode == 0 and (s.dir / "shell.log").read_bytes() == (s.here / "test.expected").read_bytes():
-        s.ok("shell")
-    else:
-        s.fail("shell", f"see {s.dir}/shell.log")
+        result = s.call([exe, s.dir / "test.db"], stdin=sql, stdout=log, stderr=subprocess.STDOUT)
+    good = result.returncode == 0 and (s.dir / "shell.log").read_bytes() == (s.here / "test.expected").read_bytes()
+    s.check("shell", good, f"see {s.dir}/shell.log")
 
 
-s.for_levels(suite)
+def rows():
+    s.flags = FLAGS
+    s.ldlibs = ["-lm"]
+    s.compile(".", [sqlite / "sqlite3.c", s.here / "speedtest1.c"])
+    exe = s.link("speedtest1", [s.dir / "sqlite3.o", s.dir / "speedtest1.o"])
+
+    def sample():
+        return s.reported(rf"TOTAL\.+ +([\d.]+)s\n{HASH}", [exe, "--memdb", "--verify", "--size", "60"])
+
+    yield "speedtest1", sample
+
+
+s.for_levels(suite, rows)

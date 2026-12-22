@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import subprocess
 import sys
 from pathlib import Path
 
@@ -8,9 +7,11 @@ import lib
 
 s = lib.Suite("zlib")
 s.require_checkout()
-if s.bench_mode:
-    sys.exit(0)  # no benchmarks here
 zlib = s.here / "zlib"
+BENCHES = {
+    "deflate": (600, "20066"),
+    "inflate": (8000, "20066"),
+}
 
 
 def suite():
@@ -21,12 +22,24 @@ def suite():
     s.run("example", [s.dir / "example", s.dir / "tmp.gz"])
     s.run("infcover", [s.dir / "infcover"])
     data = b"hello world\n"
-    packed = subprocess.run([s.dir / "minigzip"], input=data, capture_output=True)
-    unpacked = subprocess.run([s.dir / "minigzip", "-d"], input=packed.stdout, capture_output=True)
-    if packed.returncode == 0 and unpacked.returncode == 0 and unpacked.stdout == data:
-        s.ok("minigzip")
-    else:
-        s.fail("minigzip", "roundtrip did not reproduce the input")
+    packed = s.call([s.dir / "minigzip"], input=data, capture_output=True)
+    unpacked = s.call([s.dir / "minigzip", "-d"], input=packed.stdout, capture_output=True)
+    good = packed.returncode == 0 and unpacked.returncode == 0 and unpacked.stdout == data
+    s.check("minigzip", good, "roundtrip did not reproduce the input")
 
 
-s.for_levels(suite)
+def rows():
+    # gcc 14+ rejects the implicit read and write in gz*.c without it
+    s.flags = [f"-I{zlib}", "-DHAVE_UNISTD_H"]
+    s.compile("lib", zlib.glob("*.c"))
+    exe = s.build_test(s.here / "bench.c")
+    for mode, (rounds, size) in BENCHES.items():
+
+        def sample():
+            result, took = s.timed([exe, mode, rounds, zlib / "deflate.c"], capture_output=True, text=True)
+            return took if result.returncode == 0 and result.stdout.strip() == size else None
+
+        yield mode, sample
+
+
+s.for_levels(suite, rows)

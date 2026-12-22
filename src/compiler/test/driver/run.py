@@ -10,6 +10,7 @@ s = lib.Suite("driver")
 if s.bench_mode:
     sys.exit(0)  # no benchmarks here
 here = s.here.resolve()
+check = s.check
 UNSUPPORTED = ("-fPIC", "-fpic", "-fPIE", "-shared", "-S", "-static", "-m32", "-fshort-enums")
 
 
@@ -18,13 +19,6 @@ def cc(*args, cwd=None):
     result = subprocess.run(cmd, cwd=cwd or s.dir, capture_output=True, text=True)
     s.log(f"$ {' '.join(cmd)}\n{result.stdout}{result.stderr}")
     return result
-
-
-def check(test, good, reason):
-    if good:
-        s.ok(test)
-    else:
-        s.fail(test, reason)
 
 
 def ran(exe, *args):
