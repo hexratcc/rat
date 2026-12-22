@@ -1,0 +1,27 @@
+// expect: 0
+// output:
+//| fffffc3f
+// PR594
+
+struct X {
+  int Q :6;
+   int A : 4;
+   int Z : 22;
+};
+
+void test(struct X *P, int A) {
+   P->A = A;
+}
+
+extern int printf(const char *str, ...);
+
+int main() {
+  union {
+    int Y;
+    struct X Z;
+  } U;
+  U.Y = ~0;
+  test(&U.Z, 0);
+  printf("%x\n", U.Y);
+  return 0;
+}

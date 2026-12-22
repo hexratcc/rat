@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lib
 
-CORPUS = ("c99", "c-testsuite", "custom", "gcc-torture")
+CORPUS = ("8cc", "c99", "c-testsuite", "csmith", "custom", "gcc-dg", "gcc-torture", "lacc", "llvm", "scc", "shecc", "slimcc", "tcc")
 HOST_OS = "linux"
 TIMEOUT = 20
 HOST_CC = "cc"
@@ -128,7 +128,10 @@ def run_case(case):
         print(f"PASS  {case}", flush=True)
         return None
 
-    compiled = subprocess.run([str(ratcc), "-c", *exp.cc_flags(case), "-o", str(work / "case.o"), str(case)], capture_output=True, text=True)
+    try:
+        compiled = subprocess.run([str(ratcc), "-c", *exp.cc_flags(case), "-o", str(work / "case.o"), str(case)], capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return fail(f"compile timed out after {TIMEOUT}s")
     if compiled.returncode != 0:
         return fail(first_line(compiled))
     objs = [str(out / "wrap.o"), str(work / "case.o")]

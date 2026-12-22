@@ -1,0 +1,14 @@
+// expect: 0
+#include <stdarg.h>
+typedef int *pointer;
+typedef pointer row[2];
+int typedef_pointer_element_width(int count, ...) {
+    va_list ap;
+    va_start(ap, count);
+    return *va_arg(ap, row *)[0][1] != 8;
+}
+int main(void) {
+    int pair[2] = { 8, 5 };
+    row value = { &pair[1], &pair[0] };
+    return typedef_pointer_element_width(1, &value);
+}
