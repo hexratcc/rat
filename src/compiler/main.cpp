@@ -269,7 +269,6 @@ namespace detail {
 		if(!cli::readInput(kTool, readPath, source)) return false;
 		String path = readPath.empty() ? "<stdin>" : input;
 		gReadMs = msSince(tRead);
-		if(!opt.noPredefs) source = builtinPredefs() + "#line 1 \"" + path + "\"\n" + source;
 
 		String ppErr;
 		PhaseClock::time_point tPp = PhaseClock::now();
@@ -334,6 +333,7 @@ namespace detail {
 		Options opt = parseArgs(argc, argv);
 
 		if(!opt.noStdInc) opt.pp.includeDirs.push_back(builtinIncludeDir());
+		if(!opt.noPredefs) opt.pp.predefs = builtinPredefs();
 		if(opt.preprocessOnly) return preprocessOnly(opt);
 		if(opt.inputs.empty()) return cli::error(kTool, "no input files");
 		return compileAndLink(opt);

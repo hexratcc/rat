@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <ctime>
 #include <fstream>
 
@@ -25,7 +26,7 @@ namespace rat::cc {
 				"__STDC__ 1", "__STDC_HOSTED__ 1", "__STDC_VERSION__ 201112L",
 				// GNU C extensions
 				"__attribute__(x)", "__attribute(x)", "__asm__ asm", "__asm asm", "__restrict",
-				"__restrict__ restrict", "__inline inline", "__inline__ inline", "__volatile__ volatile",
+				"__restrict__ restrict", "__volatile__ volatile",
 				"__volatile volatile", "__extension__", "__alignof__ _Alignof", "__alignof _Alignof",
 				"__signed__ signed", "__signed signed", "__const const", "__thread",
 				// GCC extended floating types
@@ -137,11 +138,11 @@ namespace rat::cc {
 
 		void Preprocessor::doLine(PpSpan restIn, U32 physicalNextLine) {
 			List<PpToken> rest = expand(restIn);
-			if(rest.empty() || rest[0].kind != Pk::Num) {
+			if(rest.empty() || rest[0].text->find_first_not_of("0123456789") != String::npos) {
 				fail("#line expects a line number");
 				return;
 			}
-			U64 n = parseNumLit(*rest[0].text).u;
+			U64 n = std::strtoull(rest[0].text->c_str(), nullptr, 10); // decimal, also with a leading 0
 			lineDelta = (I64)n - (I64)physicalNextLine;
 			if(rest.size() > 1 && rest[1].kind == Pk::Str) fileName = unquote(*rest[1].text);
 		}
@@ -155,7 +156,7 @@ namespace rat::cc {
 				}
 			}
 			if(mname.empty()) return;
-			const String* key = intern(mname);
+			const String* key = intern(ucnCanonical(mname));
 			if(push) {
 				auto it = macros.find(key);
 				std::optional<Macro>& saved = macroStack[key].emplace_back();
@@ -325,7 +326,7 @@ namespace rat::cc {
 				i = j;
 
 				const PpToken& first = toks[start];
-				if(!isPunct(first, "#") || !first.bol) continue;
+				if(!isHash(first) || !first.bol) continue;
 
 				if(condActive(stack)) flush(PpSpan(toks.data() + textStart, toks.data() + start));
 				textStart = j;
@@ -369,11 +370,12 @@ namespace rat::cc {
 				all.insert(all.end(), rt.begin(), rt.end());
 				doDefine(all);
 			}
-			for(const String& u : opts.undefs) macros.erase(intern(u));
+			for(const String& u : opts.undefs) macros.erase(intern(ucnCanonical(u)));
 		}
 
 		B32 Preprocessor::run(const String& path, const String& source, String& errOut) {
 			installBuiltins();
+			runTokens("<built-in>", lexFragment(opts.predefs, intern("<built-in>")));
 			applyCommandLine();
 			if(ok) runTokens(path, lexFragment(source, intern(path)));
 			if(!ok) errOut = err;

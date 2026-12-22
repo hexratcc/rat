@@ -9,6 +9,7 @@ namespace rat::cc {
 		List<String> includeDirs;
 		List<String> defines;
 		List<String> undefs;
+		String predefs; // #defines run before -D and -U
 	};
 
 	// parser tokens straight from the pp, no serialize-then-relex:

@@ -76,8 +76,20 @@ def preprocess_output():
     check("e-linemarkers", "config.h\"\n" in text and "other.h\"\n" in text, f"pp.i has no header linemarkers {text!r}")
 
 
-def vla_jumps():
-    for name, message in (("vla_goto", "jump into scope"), ("vla_switch", "switch jumps into scope")):
+def predef_override():
+    built = cc("-E", "-U__x86_64__", "-D__GNUC__=9", here / "predef.c")
+    good = built.returncode == 0 and "gnuc 9" in built.stdout and "x86_64\n" not in built.stdout
+    check("u-d-predefined", good, f"-U and -D did not replace predefined macros {built.stdout!r}")
+
+
+REJECTED = (
+    ("vla_goto", "jump into scope"),
+    ("vla_switch", "switch jumps into scope"),
+)
+
+
+def rejected():
+    for name, message in REJECTED:
         built = cc("-c", here / f"{name}.c", "-o", f"{name}.o")
         check(name.replace("_", "-"), built.returncode == 1 and message in built.stderr, f"no '{message}' error")
 
@@ -89,7 +101,8 @@ def suite():
     hard_errors()
     accepted_flags()
     preprocess_output()
-    vla_jumps()
+    predef_override()
+    rejected()
 
 
 s.for_levels(suite)
