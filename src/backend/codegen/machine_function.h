@@ -68,6 +68,7 @@ namespace rat {
 	struct MachineInstr {
 		MachineOpcode op = 0;
 		U8 isCall = false;		// applies clobbers and bounds live intervals
+		U8 usesFirst = false; // reads its use before writing its def, so both may share a register
 		MachineDefs defs;			// written results
 		MachineOperands uses; // read operands
 		U64 clobbers = 0;			// extra phys regs destroyed, by bit

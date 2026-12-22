@@ -102,16 +102,18 @@ namespace rat {
 		U32 bits = (U32)in.imm;
 		if(bits == 0 || bits >= 64) return;
 		Reg d = gpOf(in.defs[0]);
-		if(sign && bits == 32) return a->emit(Mn::Movsxd, r64(d), r32(d));
+		Reg s = gpOf(in.uses[0]);
+		if(sign && bits == 32) return a->emit(Mn::Movsxd, r64(d), r32(s));
 		if(bits == 8 || bits == 16) {
 			Operand dst = sign ? r64(d) : r32(d);
-			return a->emit(sign ? Mn::Movsx : Mn::Movzx, dst, gp(d, bits / 8));
+			return a->emit(sign ? Mn::Movsx : Mn::Movzx, dst, gp(s, bits / 8));
 		}
+		if(bits == 32) return a->emit(Mn::Mov, r32(d), r32(s)); // a 32-bit move zero-extends
+		assert(d == s && "shl, sar and and extensions are tied");
 		if(sign) {
 			a->emit(Mn::Shl, r64(d), imm(64 - bits));
 			return a->emit(Mn::Sar, r64(d), imm(64 - bits));
 		}
-		if(bits == 32) return a->emit(Mn::Mov, r32(d), r32(d)); // a 32-bit self-move zero-extends
 		if(bits < 32) return a->emit(Mn::And, r64(d), imm(((U32)1 << bits) - 1));
 		a->emit(Mn::Movabs, r64(R11), imm(((U64)1 << bits) - 1));
 		a->emit(Mn::And, r64(d), r64(R11));

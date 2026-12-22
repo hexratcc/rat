@@ -139,6 +139,7 @@ namespace rat {
 	}
 
 	void RegAllocPass::noteCopy(List<Copy>& copies, const MachineInstr& in, U32 weight) {
+		assert(in.defs.size() == 1 && in.uses.size() == 1 && "a copy or usesFirst instr");
 		const MachineOperand& d = in.defs[0];
 		const MachineOperand& s = in.uses[0];
 		B32 sameClassVRegs = d.isVReg() && s.isVReg() && fn->vregClass[d.vreg] == fn->vregClass[s.vreg];
@@ -181,7 +182,7 @@ namespace rat {
 					live[o.vreg] = 0;
 				}
 				I32 useEnd = u + 1;
-				if(copy) {
+				if(copy || in.usesFirst) {
 					useEnd = u;
 					noteCopy(copies, in, weight);
 				}

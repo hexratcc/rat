@@ -294,11 +294,13 @@ namespace rat {
 				continue;
 			}
 			VReg t = fresh(cls);
-			moveValue(t, classValue(v, cls), cls, regWidth(phi->getType()));
-			if(sextAtDef(phi)) {
-				if(!holdsExt(v, Ext::Sign)) extendBits(t, intBits(phi->getType()), true);
-				extOf[phi->getId()] = Ext::Sign;
-			}
+			VReg value = classValue(v, cls);
+			B32 sign = sextAtDef(phi);
+			if(sign && !holdsExt(v, Ext::Sign))
+				extendInto(t, value, intBits(phi->getType()), true);
+			else
+				moveValue(t, value, cls, regWidth(phi->getType()));
+			if(sign) extOf[phi->getId()] = Ext::Sign;
 			phiMoves.push_back({phi, t});
 		}
 		for(const auto& [phi, t] : phiMoves)

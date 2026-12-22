@@ -139,6 +139,7 @@ namespace rat {
 		void cmp(VReg lhs, MachineOperand rhs, U32 w = 8) { put(X86Op::Cmp, {}, {vr(lhs, w), rhs}); }
 		void maskBits(VReg d, U32 bits);
 		void extendBits(VReg d, U32 bits, B32 sign);
+		void extendInto(VReg d, VReg s, U32 bits, B32 sign);
 		VReg widened(VReg s, U32 bits, B32 sign);
 		VReg dwordValue(Node* n, B32 sign);
 		MachineInstr& instr(x86::Mn mn, MachineOperand d, Ops uses, I32 imm8 = -1, B32 gp64 = false);

@@ -246,10 +246,19 @@ namespace rat {
 		if(bits > 0 && bits < 64) put(X86Op::SignExtBits, {vr(d)}, {vr(d)}, (I64)bits);
 	}
 
+	// d = s extended, d may share s except for a mov r32, which is free at rename
+	void X86LowerPass::extendInto(VReg d, VReg s, U32 bits, B32 sign) {
+		if(!fillsOperand(bits)) {
+			mov(vr(d), vr(s));
+			return extendBits(d, bits, sign);
+		}
+		X86Op op = sign ? X86Op::SignExtBits : X86Op::MaskBits;
+		put(op, {vr(d)}, {vr(s)}, (I64)bits).usesFirst = sign || bits != 32;
+	}
+
 	VReg X86LowerPass::widened(VReg s, U32 bits, B32 sign) {
 		VReg d = fresh(kGp);
-		mov(vr(d), vr(s));
-		extendBits(d, bits, sign);
+		extendInto(d, s, bits, sign);
 		return d;
 	}
 
@@ -1003,15 +1012,14 @@ namespace rat {
 		Node* src = n->getOperand();
 		Opcode op = n->getOpcode();
 		VReg s = gpValue(src);
-		VReg d = vregFor(n);
-		mov(vr(d), vr(s));
 		U32 srcBits = intBits(src->getType());
-		if(op == Opcode::Trunc && intBits(n->getType()) == 1) maskBits(d, 1);
-		if(op == Opcode::Trunc || srcBits == 1) return;
 		B32 sign = op == Opcode::SExt;
-		if(extOf[src->getId()] == extFor(sign))
-			return; // extended at its def, see emitLoad, extendAtDef and emitPhiCopies
-		extendBits(d, srcBits, sign);
+		// extended at its def, see emitLoad, extendAtDef and emitPhiCopies
+		B32 extended = srcBits == 1 || extOf[src->getId()] == extFor(sign);
+		VReg d = vregFor(n);
+		if(op != Opcode::Trunc && !extended) return extendInto(d, s, srcBits, sign);
+		mov(vr(d), vr(s));
+		if(op == Opcode::Trunc && intBits(n->getType()) == 1) maskBits(d, 1);
 	}
 
 	void X86LowerPass::emitIntToFP(ConvertNode* n) {

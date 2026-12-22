@@ -69,8 +69,8 @@ namespace rat {
 		// flags and extensions
 		Cmp,				 // flag-setting compare of use[0],use[1]
 		SetCC,			 // dst = (cc), condition code in imm
-		MaskBits,		 // dst &= ((1<<imm)-1)
-		SignExtBits, // dst = sign-extend dst from imm bits to 64
+		MaskBits,		 // dst = use[0] & ((1<<imm)-1), tied unless imm is 8, 16 or 32
+		SignExtBits, // dst = use[0] sign-extended from imm bits to 64, tied likewise
 		// SSE scalar float
 		FLoad,
 		FStore,		 // [addr+disp] <-> xmm
