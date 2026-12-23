@@ -505,7 +505,13 @@ namespace rat::cc {
 		}
 		if(!emitStmt(*fn, def->body)) return false;
 		func.scopes.pop();
-		for(auto& [name, label] : func.labels) fn->seal(label.block);
+		// an unreachable label stays unsealed, pruneUnreachable drops it
+		List<U8> reach = fn->reachableControl();
+		for(auto& [name, label] : func.labels) {
+			if(!reach[label.block->region->getId()]) continue;
+			label.block->entryless = false;
+			fn->seal(label.block);
+		}
 		if(!fn->blockFinished()) emitReturn(*fn, nullptr);
 		finishGotoRestores(*fn);
 		fn->setLoc(0); // nodes later passes create carry no line

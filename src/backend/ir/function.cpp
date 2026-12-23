@@ -269,6 +269,7 @@ namespace rat {
 			noteBinding(var, p, block->ctrl, nullptr);
 			if(!block->sealed) {
 				// an incomplete phi in an unsealed loop header, seal() completes it
+				if(block->preds.empty()) block->entryless = true;
 				block->incompletePhis.push_back({var, p});
 				val = p;
 			} else {
@@ -283,6 +284,7 @@ namespace rat {
 	Node* Function::addPhiOperands(Var var, PhiNode* phi, Block* block) {
 		for(Block* p : block->predBlocks)
 			phi->addInput(read(var, p)); // aligns with region inputs by order
+		if(block->entryless) return phi;
 		return tryRemoveTrivialPhi(phi);
 	}
 
@@ -386,12 +388,56 @@ namespace rat {
 		deadFreeAt = version;
 	}
 
+	List<U8> Function::reachableControl() const {
+		List<U8> reach(nextId, 0);
+		reach[start->getId()] = 1;
+		List<Node*> stack;
+		if(Node* e = start->projection(StartNode::controlProjIndex())) stack.push_back(e);
+		while(!stack.empty()) {
+			Node* n = stack.back();
+			stack.pop_back();
+			if(reach[n->getId()]) continue;
+			reach[n->getId()] = 1;
+			for(Node* u : n->getUsers()) {
+				if(isControlNode(u))
+					stack.push_back(u);
+				else if((isa<CallNode>(u) || isa<AsmNode>(u)) && u->getControlInput() == n)
+					if(Node* cp = u->projection(CallNode::controlProjIndex())) stack.push_back(cp);
+			}
+		}
+		return reach;
+	}
+
+	// a live region drops its dead preds, so no live phi reads a dead value
+	U32 Function::dropUnreachablePreds(const List<U8>& reach) {
+		U32 dropped = 0;
+		for(U32 i = stop->getInputCount(); i-- > 0;) {
+			if(reach[stop->getInput(i)->getId()]) continue;
+			stop->removeInput(i);
+			++dropped;
+		}
+		for(Node* n : nodes) {
+			RegionNode* r = dyn_cast<RegionNode>(n);
+			if(!r || !reach[r->getId()]) continue;
+			for(U32 i = r->getPredecessorCount(); i-- > 0;) {
+				if(reach[r->getPredecessor(i)->getId()]) continue;
+				r->removePredecessor(i);
+				++dropped;
+			}
+		}
+		return dropped;
+	}
+
 	void Function::pruneUnreachable() {
+		List<U8> reach = reachableControl();
+		dropUnreachablePreds(reach);
 		Set<Node*> dead;
 		List<Node*> work;
 		for(Node* n : nodes) {
 			B32 memoryOp = isa<LoadNode>(n) || isa<StoreNode>(n) || isa<CallNode>(n) || isa<AsmNode>(n);
-			if((memoryOp || isa<PhiNode>(n)) && !n->getControlInput()) {
+			B32 unanchored = (memoryOp || isa<PhiNode>(n)) && !n->getControlInput();
+			B32 deadControl = isControlNode(n) && n != stop && !reach[n->getId()];
+			if(unanchored || deadControl) {
 				dead.insert(n);
 				work.push_back(n);
 			}

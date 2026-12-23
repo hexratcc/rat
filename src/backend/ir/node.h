@@ -204,6 +204,8 @@ namespace rat {
 		Node* getPredecessor(U32 index) const { return getInput(index); }
 
 		B32 isLoopHeader() const { return hasFlag(NodeFlag::LoopHeader); }
+		// also drops the matching value of each phi
+		void removePredecessor(U32 index);
 	};
 
 	struct IfNode : FixedOpcodeNode<Opcode::If> {

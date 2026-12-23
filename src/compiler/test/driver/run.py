@@ -76,6 +76,13 @@ def preprocess_output():
     check("e-linemarkers", "config.h\"\n" in text and "other.h\"\n" in text, f"pp.i has no header linemarkers {text!r}")
 
 
+def interposed_atexit():
+    subprocess.run([s.hostcc, "-shared", "-fPIC", "-fno-builtin", here / "interpose_lib.c", "-o", "libinterpose.so"], cwd=s.dir)
+    built = cc(here / "interpose.c", "libinterpose.so", f"-Wl,-rpath,{s.dir.resolve()}", "-o", "interpose")
+    result = ran(s.dir / "interpose") if built.returncode == 0 else None
+    check("interposed-atexit", result and result.returncode == 55, "libc_nonshared.a replaced atexit of a shared library")
+
+
 def predef_override():
     built = cc("-E", "-U__x86_64__", "-D__GNUC__=9", here / "predef.c")
     good = built.returncode == 0 and "gnuc 9" in built.stdout and "x86_64\n" not in built.stdout
@@ -117,6 +124,7 @@ def suite():
     hard_errors()
     accepted_flags()
     preprocess_output()
+    interposed_atexit()
     predef_override()
     rejected()
     inline_definition()

@@ -131,6 +131,7 @@ namespace rat {
 		B32 loadInputs();
 		B32 pullArchives();
 		B32 loadLibraries();
+		B32 loadLibcNonshared(const List<String>& paths);
 		void collectGlobals();
 		B32 resolveExternals();
 		B32 importNeeds(const detail::NeedTable& table);

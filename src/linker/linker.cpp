@@ -102,6 +102,30 @@ namespace rat {
 			}
 			libFiles.push_back(std::move(path));
 		}
+		return loadLibcNonshared(paths);
+	}
+
+	// glibc keeps atexit in libc_nonshared.a, a shared library before libc may define it first
+	B32 Linker::loadLibcNonshared(const List<String>& paths) {
+		String path;
+		List<U8> img;
+		for(const String& dir : paths) {
+			path = dir + "/libc_nonshared.a";
+			if(readWhole(path, img)) break;
+		}
+		if(img.empty()) return true;
+		ArchiveFile& archive = archives.emplace_back(parseArchive(path, std::move(img)));
+		detail::NeedTable table;
+		for(const auto& [name, offset] : archive.index) table.note(name, false);
+		U32 foundRequired = 0;
+		for(const String& libPath : libFiles) {
+			Lib lib;
+			if(!loadLibrary(libPath, lib, err)) return false;
+			if(lib.soname == "libc.so.6") break;
+			table.matchLibrary(lib, foundRequired);
+		}
+		for(const detail::Need& need : table.needs)
+			if(need.found) archive.index.erase(String(need.name));
 		return true;
 	}
 
@@ -252,7 +276,7 @@ namespace rat {
 		if(interp.empty()) interp = detail::kInterp;
 		rpaths = opt.rpaths;
 		if(rpaths.empty()) rpaths = hostLibDirs();
-		if(!loadInputs() || !pullArchives() || !loadLibraries()) return false;
+		if(!loadInputs() || !loadLibraries() || !pullArchives()) return false;
 		collectGlobals();
 		if(!resolveExternals()) return false;
 		assignGot();
