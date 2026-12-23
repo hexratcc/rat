@@ -11,21 +11,10 @@ namespace rat::cc {
 	}
 
 	B32 Emitter::emitVlaDecl(Function& fn, const Declarator& d) {
-		CType elem = arrayElem(d.type);
-		if(!bindVlaDims(&fn, elem)) return false;
-		Node* elemBytes = emitArrayByteSize(fn, elem);
-		if(!elemBytes) return false;
-		Node* bytes = elemBytes;
-		if(d.type.array->countExpr) {
-			Node* len = vlaDimCount(fn, d.type);
-			if(!len) return false;
-			bytes = fn.mul(len, elemBytes);
-		}
-		Node* slot = fn.stackAlloc(bytes);
-		func.sp = slot; // the block's exit restore hands this storage back
-		Local loc = Local::mem(slot, sizedArray(arena, d.type, 0)); // debug info gets no outer bound
-		loc.lengthNode = bytes;
-		func.scopes.set(*d.name, loc);
+		Node* bytes = emitArrayByteSize(fn, d.type);
+		if(!bytes) return false;
+		func.sp = fn.stackAlloc(bytes); // the block's exit restore hands this storage back
+		func.scopes.set(*d.name, Local::mem(func.sp, d.type));
 		return true;
 	}
 
@@ -153,9 +142,10 @@ namespace rat::cc {
 			func.scopes.set(*d.name, proto);
 			return true;
 		}
-		if(d.isTypedef) return bindVlaDims(&fn, d.type);
 		if(d.isExtern) return declareExtern(fn, d);
+		if(!bindVlaDims(&fn, d.type)) return false;
 		if(d.isStatic) return declareStatic(fn, d);
+		if(d.isTypedef) return true;
 		if(isArrayType(d.type)) return emitArrayDecl(fn, d, live);
 		if(isComplexType(d.type)) return emitComplexDecl(fn, d, live);
 		if(isStruct(d.type)) return emitStructDecl(fn, d, live);

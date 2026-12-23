@@ -104,12 +104,10 @@ namespace rat::cc {
 		const Expr* operand = e->sizeOf.operand;
 		CType t = e->sizeOf.type;
 		if(operand) t = operand->type;
-		if(operand && operand->kind == ExprKind::Ident) {
-			Local loc;
-			if(func.scopes.lookup(*operand->ident.name, loc) && loc.lengthNode)
-				return {loc.lengthNode, sz};
+		if(hasVlaDim(t)) {
+			if(operand && !emitExpr(fn, operand).node) return {}; // an operand of VLA type is evaluated
+			return {emitArrayByteSize(fn, t), sz};
 		}
-		if(hasVlaDim(t)) return {emitArrayByteSize(fn, t), sz};
 		U64 n;
 		if(!folder.sizeOf(e, n)) return diag.fail("sizeof applied to an incomplete type");
 		return {constSize(fn, n), sz};
@@ -156,6 +154,7 @@ namespace rat::cc {
 		case ExprKind::Call: return emitCall(fn, e);
 		case ExprKind::Cast: {
 			CType castTy = e->cast.type;
+			if(!bindVlaDims(&fn, castTy)) return {};
 			Value v = emitExpr(fn, e->cast.operand);
 			if(!v.node) return {};
 			if(isVoidType(castTy)) return {v.node, castTy};
@@ -216,6 +215,14 @@ namespace rat::cc {
 			if(!v.node) return {};
 			if(!fn.blockFinished()) {
 				if(!isVoidRes) fn.set(var, convert(fn, v.node, v.type, rt));
+				CType own = v.type;
+				// a bound newer than var was taken in an arm, the other arm sets it from its own type
+				for(CType dim = rt; dim.array && own.array; dim = dim.array->elem) {
+					auto bound = func.vlaDims.find(dim.array);
+					B32 takenInArm = bound != func.vlaDims.end() && bound->second > var;
+					if(takenInArm) fn.set(bound->second, vlaDimCount(fn, own));
+					own = own.array->elem;
+				}
 				fn.jmp(eB);
 			}
 		}
@@ -227,6 +234,7 @@ namespace rat::cc {
 	Emitter::Value Emitter::emitCompoundLit(Function& fn, const Expr* e) {
 		CType ty = e->compound.type;
 		const Expr* init = e->compound.init;
+		if(!bindVlaDims(&fn, ty)) return {};
 		if(isArrayType(ty)) {
 			CType elem = arrayElem(ty);
 			U32 elemSize = byteSize(elem);

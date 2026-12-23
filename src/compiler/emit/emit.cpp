@@ -30,26 +30,25 @@ namespace rat::cc {
 		Node* count = constSize(fn, 1);
 		CType cur = t;
 		while(isArrayType(cur)) {
-			Node* dim;
-			if(isVlaType(cur)) {
-				dim = vlaDimCount(fn, cur);
-				if(!dim) return nullptr;
-			} else {
-				dim = constSize(fn, cur.array->count);
-			}
+			Node* dim = vlaDimCount(fn, cur);
+			if(!dim) return nullptr;
 			count = fn.mul(count, dim);
 			cur = cur.array->elem;
 		}
 		return fn.mul(count, constSize(fn, byteSize(cur)));
 	}
 
-	// the outer bound of arr as a node, the one bindVlaDims took or evaluated here
+	// the outer bound of arr as a node
 	Node* Emitter::vlaDimCount(Function& fn, CType arr) {
+		if(arr.array->count != 0 || !arr.array->countExpr) return constSize(fn, arr.array->count);
 		auto bound = func.vlaDims.find(arr.array);
-		if(bound != func.vlaDims.end()) return bound->second;
+		if(bound != func.vlaDims.end()) return fn.get(bound->second);
 		Value v = emitExpr(fn, arr.array->countExpr);
 		if(!v.node) return nullptr;
-		return convert(fn, v.node, v.type, sizeType(lay));
+		Function::Var dimVar = fn.newVar("vla.dim", irType(sizeType(lay)));
+		func.vlaDims[arr.array] = dimVar;
+		fn.set(dimVar, convert(fn, v.node, v.type, sizeType(lay)));
+		return fn.get(dimVar);
 	}
 
 	// takes every bound of t the parser left open, also behind pointers, inner first
@@ -68,9 +67,7 @@ namespace rat::cc {
 			return true;
 		}
 		if(!fn) return failArrayCount();
-		Node* bound = vlaDimCount(*fn, t);
-		func.vlaDims[dim] = bound;
-		return bound != nullptr;
+		return vlaDimCount(*fn, t) != nullptr;
 	}
 
 	// arr with count as its outer bound, set in place so expressions the parser typed see it
@@ -469,9 +466,9 @@ namespace rat::cc {
 		bindFunctionParams(*fn, def, paramBase, regs);
 		debugFunction(*fn, def);
 		for(const Param& p : def->type->params) {
-			if(!p.vlaBound) continue;
 			diag.offset = p.offset;
-			if(!emitExpr(*fn, p.vlaBound).node) return false;
+			if(!bindVlaDims(fn, p.type)) return false;
+			if(p.vlaBound && !emitExpr(*fn, p.vlaBound).node) return false;
 		}
 		if(!emitStmt(*fn, def->body)) return false;
 		func.scopes.pop();

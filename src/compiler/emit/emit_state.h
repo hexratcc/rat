@@ -21,7 +21,6 @@ namespace rat::cc {
 		Function::Var var = 0;
 		Node* addr = nullptr;
 		CType type;
-		Node* lengthNode = nullptr;						// runtime byte size for a VLA
 		const String* staticSymbol = nullptr; // symbol backing a function-local static
 
 		B32 inMem() const { return kind == Kind::Mem; }
@@ -69,7 +68,8 @@ namespace rat::cc {
 		List<Node*> gotoRestores;									 // by forward gotos, see finishGotoRestores
 		List<Map<const Stmt*, Block*>> switches;
 		Scopes scopes;
-		Map<const ArrayType*, Node*> vlaDims; // bound of a VLA dim, taken once at its declaration
+		// bound of a VLA dim, taken once at its declaration
+		Map<const ArrayType*, Function::Var> vlaDims;
 	};
 
 	struct Diagnostics {
