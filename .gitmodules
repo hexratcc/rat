@@ -22,3 +22,39 @@
 [submodule "src/compiler/test/c-ray/c-ray"]
 	path = src/compiler/test/c-ray/c-ray
 	url = https://github.com/jtsiomb/c-ray
+[submodule "src/compiler/test/bzip2/bzip2"]
+	path = src/compiler/test/bzip2/bzip2
+	url = https://gitlab.com/bzip2/bzip2
+[submodule "src/compiler/test/cjson/cjson"]
+	path = src/compiler/test/cjson/cjson
+	url = https://github.com/DaveGamble/cJSON
+[submodule "src/compiler/test/coremark-pro/coremark-pro"]
+	path = src/compiler/test/coremark-pro/coremark-pro
+	url = https://github.com/eembc/coremark-pro
+[submodule "src/compiler/test/embench/embench"]
+	path = src/compiler/test/embench/embench
+	url = https://github.com/embench/embench-iot
+[submodule "src/compiler/test/libtommath/libtommath"]
+	path = src/compiler/test/libtommath/libtommath
+	url = https://github.com/libtom/libtommath
+[submodule "src/compiler/test/lua/lua"]
+	path = src/compiler/test/lua/lua
+	url = https://github.com/lua/lua
+[submodule "src/compiler/test/mbedtls/mbedtls"]
+	path = src/compiler/test/mbedtls/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls
+[submodule "src/compiler/test/monocypher/monocypher"]
+	path = src/compiler/test/monocypher/monocypher
+	url = https://github.com/LoupVaillant/Monocypher
+[submodule "src/compiler/test/softfloat/softfloat"]
+	path = src/compiler/test/softfloat/softfloat
+	url = https://github.com/ucb-bar/berkeley-softfloat-3
+[submodule "src/compiler/test/softfloat/testfloat"]
+	path = src/compiler/test/softfloat/testfloat
+	url = https://github.com/ucb-bar/berkeley-testfloat-3
+[submodule "src/compiler/test/uthash/uthash"]
+	path = src/compiler/test/uthash/uthash
+	url = https://github.com/troydhanson/uthash
+[submodule "src/compiler/test/zstd/zstd"]
+	path = src/compiler/test/zstd/zstd
+	url = https://github.com/facebook/zstd

@@ -1,0 +1,2 @@
+// expect: 0
+struct In { int x; }; struct S { int *p; int a; int arr[2]; struct In in; }; int v[2]; struct S s = {v, 1, {2, 3}, {4}}; typedef const struct S cs_t; int main(void) { const struct S *ps = &s; struct S *m = &s; (*m).a = 5; (*m).p++; (m[0]).arr[1] += 1; (*m).in.x = 7; ++(*m).a; *(*ps).p = 9; return (*ps).a + (*ps).arr[1] + (*ps).in.x + (ps[0]).arr[0] + *(*ps).p + (int) ((*ps).p - v) - (6 + 4 + 7 + 2 + 9 + 1); }

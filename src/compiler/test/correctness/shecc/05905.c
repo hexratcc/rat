@@ -1,0 +1,2 @@
+// expect: 0
+int a = 1, b = 2; int *const arr[2] = {&a, &b}; int c[2] = {3, 4}; const int d[2] = {5, 6}; typedef int *const cip; typedef cip (*crow_t)[2]; int main(void) { int *const (*r)[2] = &arr; *(*r)[0] = 9; *r[0][1] = 8; crow_t t = &arr; *(*t)[0] += 1; int (*q)[2] = &c; (*q)[0] = 7; q[0][1] += 1; (*q)[1]++; ++q[0][0]; int *(*m)[2]; int *mm[2] = {&a, &b}; m = &mm; (*m)[0] = &b; m[0][1] = &a; return a + b + (*r)[1][0] + c[0] + c[1] - (11 + 8 + 8 + 8 + 5); }

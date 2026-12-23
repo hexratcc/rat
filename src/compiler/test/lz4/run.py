@@ -7,9 +7,12 @@ import lib
 
 s = lib.Suite("lz4")
 s.require_checkout()
-if s.bench_mode:
-    sys.exit(0)  # no benchmarks here
 lz4 = s.here / "lz4"
+BENCHES = {
+    "fast": (4000, "43457"),
+    "hc": (300, "32461"),
+    "decompress": (15000, "32461"),
+}
 
 
 def suite():
@@ -25,4 +28,17 @@ def suite():
     s.run("decompress-partial-usingDict", [s.dir / "decompress-partial-usingDict"])
 
 
-s.for_levels(suite)
+def rows():
+    s.flags = [f"-I{lz4}/lib"]
+    s.compile("lib", (lz4 / "lib").glob("*.c"))
+    exe = s.build_test(s.here / "bench.c")
+    for mode, (rounds, size) in BENCHES.items():
+
+        def sample():
+            result, took = s.timed([exe, mode, rounds, lz4 / "lib/lz4.c"], capture_output=True, text=True)
+            return took if result.returncode == 0 and result.stdout.strip() == size else None
+
+        yield mode, sample
+
+
+s.for_levels(suite, rows)

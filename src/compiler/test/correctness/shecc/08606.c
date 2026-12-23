@@ -1,0 +1,8 @@
+// expect: 6
+int main(void) {
+    short rows[2][3] = { { 1, 2, 3 }, { 4, 5, 6 } };
+    typedef short (*row_pointer)[3];
+    row_pointer p = &rows[0];
+    row_pointer q = ++p;
+    return q[0][2];
+}

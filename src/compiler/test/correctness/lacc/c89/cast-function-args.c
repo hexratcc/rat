@@ -1,0 +1,15 @@
+// expect: 46
+// output:
+//| 18446744073709551613, 253, 2.710000, 3.140000
+int printf(const char *, ...);
+
+int foo(unsigned long a, unsigned char b, float f, double d) {
+	return printf("%lu, %u, %f, %f\n", a, b, f, d);
+}
+
+int main(void) {
+	int i = -3;
+	float f = 3.14f;
+	double d = 2.71;
+	return foo(i, i, d, f);
+}
