@@ -13,7 +13,7 @@ namespace rat::cc {
 					{"__STDC_UTF_16__", "1"}, {"__STDC_UTF_32__", "1"},
 					{"__STDC_IEC_559__", "1"}, {"__STDC_NO_ATOMICS__", "1"}, {"__STDC_NO_THREADS__", "1"},
 					{"__VERSION__", "\"ratcc 0.1\""}, {"__NO_INLINE__", "1"}, {"__GNUC__", "4"},
-					{"__GNUC_MINOR__", "2"}, {"__GNUC_PATCHLEVEL__", "1"},
+					{"__GNUC_MINOR__", "2"}, {"__GNUC_PATCHLEVEL__", "1"}, {"__GNUC_STDC_INLINE__", "1"},
 					// architecture
 					{"__x86_64", "1"}, {"__x86_64__", "1"}, {"__amd64", "1"}, {"__amd64__", "1"},
 					{"__MMX__", "1"}, {"__FXSR__", "1"}, {"__SSE__", "1"}, {"__SSE2__", "1"},

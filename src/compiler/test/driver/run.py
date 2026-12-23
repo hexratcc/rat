@@ -101,6 +101,15 @@ def rejected():
         check(name.replace("_", "-"), built.returncode == 1 and message in built.stderr, f"no '{message}' error")
 
 
+# the host linker rejects a second external definition, bin/link does not
+def inline_definition():
+    cc("-c", here / "inline_def.c", here / "inline_ext.c")
+    linked = subprocess.run([s.hostcc, "-no-pie", "inline_def.o", "inline_ext.o", "-o", "inline"], cwd=s.dir, capture_output=True, text=True)
+    s.log(linked.stdout + linked.stderr)
+    result = ran(s.dir / "inline") if linked.returncode == 0 else None
+    check("inline-definition", result and result.returncode == 0, "inline functions do not link as C99 and gnu_inline say")
+
+
 def suite():
     multi_input()
     compile_only()
@@ -110,6 +119,7 @@ def suite():
     preprocess_output()
     predef_override()
     rejected()
+    inline_definition()
 
 
 s.for_levels(suite)

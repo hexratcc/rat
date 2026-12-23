@@ -322,15 +322,14 @@ namespace rat::cc {
 					auto mark = attrMarks.find(arg[i].text);
 					if(mark == attrMarks.end()) continue;
 					B32 hasArgs = i + 1 < arg.size() && isPunct(arg[i + 1], "(");
-					B32 isNoinline = mark->second == idNoinlineMark;
-					if(!hasArgs && !isNoinline) continue; // only noinline goes without args
+					B32 takesNoArgs = mark->second == idNoinlineMark || mark->second == idGnuInlineMark;
+					if(!hasArgs && !takesNoArgs) continue; // the others need a list
 					PpToken n = at;
 					n.text = mark->second;
 					r.push_back(n);
 					if(!hasArgs) continue;
 					U32 close = matchParen(arg, i + 1); // gatherArgs keeps each arg balanced
-					// noinline drops its list
-					if(!isNoinline) r.insert(r.end(), arg.begin() + i + 1, arg.begin() + close + 1);
+					if(!takesNoArgs) r.insert(r.end(), arg.begin() + i + 1, arg.begin() + close + 1);
 					i = close;
 				}
 			}

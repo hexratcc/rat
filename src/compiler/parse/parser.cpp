@@ -122,7 +122,7 @@ namespace rat::cc {
 		FuncDef* fn = arena.make<FuncDef>();
 		fn->name = *r.name;
 		fn->type = arena.make<FuncType>(*r.type.func);
-		fn->isExternInline = ds.has(TokKind::KwExtern) && ds.has(TokKind::KwInline);
+		fn->isInline = ds.has(TokKind::KwInline);
 		fn->isStatic = ds.has(TokKind::KwStatic);
 		fn->isNoInline = ds.has(TokKind::KwNoinline);
 		fn->align = r.align;
@@ -182,6 +182,9 @@ namespace rat::cc {
 	B32 Parser::parseFunctionDeclarator(
 			const DeclResult& r, const Token& start, const DeclSpecs& ds, TransUnit* unit, B32& defined) {
 		FuncDef* fn = makeFuncDef(r, start, ds);
+		B32 isExtern = ds.has(TokKind::KwExtern);
+		B32 isGnuInline = fn->isInline && ds.has(TokKind::KwGnuInline);
+		if(unit && (!fn->isInline || isExtern || isGnuInline)) externalFuncs.insert(fn->name);
 		if(!parseDeclAttributes(fn->aliasOf, fn->isNoInline, fn->align)) return false;
 		B32 oldStyle = r.type.func->oldStyle;
 		defined = check(TokKind::LBrace) || (oldStyle && startsType(peek()));
@@ -189,8 +192,9 @@ namespace rat::cc {
 			return fail(peek(), "parameter names (without types) in function declaration");
 		if(defined) {
 			if(!parseFunctionDef(fn, r.type.func)) return false;
-			if(unit && !funcDefs.try_emplace(fn->name, fn).second) // one body per unit
-				return fail(peek(), "redefinition of function");
+			if(isGnuInline && isExtern) fn->body = nullptr; // never emitted, a real body may follow
+			FuncDef* earlier = unit ? std::exchange(funcDefs[fn->name], fn) : nullptr;
+			if(earlier && (earlier->body || !fn->body)) return fail(peek(), "redefinition of function");
 		}
 		List<FuncDef*>& into = unit ? unit->functions : blockProtos;
 		into.push_back(fn);
@@ -292,6 +296,12 @@ namespace rat::cc {
 			}
 	}
 
+	// an inline definition gives no external symbol, so it is emitted as static
+	void Parser::markInlineDefinitions(TransUnit* unit) {
+		for(FuncDef* fn : unit->functions)
+			if(fn->body && !externalFuncs.count(fn->name)) fn->isStatic = true;
+	}
+
 	// [ ; | asm-stmt | declaration ]... eof
 	// a file-scope asm-stmt is a no-op
 	TransUnit* Parser::parseUnit() {
@@ -308,6 +318,7 @@ namespace rat::cc {
 		}
 		if(failed) return nullptr;
 		boundTentativeArrays(unit);
+		markInlineDefinitions(unit);
 		unit->functions.insert(unit->functions.end(), blockProtos.begin(), blockProtos.end());
 		return unit;
 	}

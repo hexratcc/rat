@@ -192,6 +192,7 @@ namespace rat::cc {
 		void markRestrictParam(Function& fn, Function::Var v, U32 index);
 		void dropRestrictParam(Function& fn, Function::Var v);
 		B32 checkAliases();
+		void dropUnusedInlines(const TransUnit& unit);
 
 		// types and sizes
 		Type* irType(CType t);

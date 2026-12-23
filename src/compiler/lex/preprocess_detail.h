@@ -200,6 +200,7 @@ namespace rat::cc {
 			const String* idAttr = interner.intern("__attribute__");
 			const String* idAttr2 = interner.intern("__attribute");
 			const String* idNoinlineMark = interner.intern("__rat_noinline__");
+			const String* idGnuInlineMark = interner.intern("__rat_gnuinline__");
 			const String* idPragma = interner.intern("_Pragma");
 			String err;
 			B32 ok = true;

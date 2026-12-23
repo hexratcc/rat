@@ -121,6 +121,7 @@ namespace rat::cc {
 		B32 parseStaticAssert();
 		Stmt* parseDeclaration(TransUnit* unit);
 		void boundTentativeArrays(TransUnit* unit);
+		void markInlineDefinitions(TransUnit* unit);
 
 		// statements
 		Stmt* parseCompound();
@@ -249,5 +250,7 @@ namespace rat::cc {
 		Map<String, FuncDef*> funcDefs;
 		List<FuncDef*> blockProtos;
 		Map<String, CType> linkedObjects; // the type of each object with linkage
+		// declared extern, gnu_inline or not inline at file scope
+		Set<String> externalFuncs = {"main"};
 	};
 } // namespace rat::cc

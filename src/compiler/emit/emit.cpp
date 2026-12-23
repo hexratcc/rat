@@ -355,9 +355,42 @@ namespace rat::cc {
 		}
 
 		for(const FuncDef* def : unit.functions) {
-			if(def->body && !def->isExternInline && !emitFunctionBody(def)) return false;
+			if(def->body && !emitFunctionBody(def)) return false;
 		}
+		dropUnusedInlines(unit);
 		return checkAliases() && !diag.failed;
+	}
+
+	// an unused inline may call functions that have no definition
+	void Emitter::dropUnusedInlines(const TransUnit& unit) {
+		Set<String> inlines;
+		for(const FuncDef* def : unit.functions)
+			if(def->isInline) inlines.insert(def->name);
+		List<String> work;
+		for(Function* fn : mod)
+			if(!fn->getAttrs().isInternal() || !inlines.count(fn->getName()))
+				work.push_back(fn->getName());
+		for(const Global* g : mod.globals()) {
+			for(const Reloc& r : g->getRelocs()) work.push_back(r.symbol);
+			if(g->isAlias()) work.push_back(g->getAliasTarget());
+		}
+		Set<String> reached;
+		while(!work.empty()) {
+			String name = std::move(work.back());
+			work.pop_back();
+			if(!reached.insert(name).second) continue;
+			Function* fn = mod.getFunction(name);
+			if(!fn) continue;
+			for(Node* n : *fn) {
+				if(CallNode* c = dyn_cast<CallNode>(n); c && !c->isIndirect())
+					work.push_back(c->getCallee());
+				else if(GlobalNode* g = dyn_cast<GlobalNode>(n))
+					work.push_back(g->getSymbol());
+			}
+		}
+		List<Function*> funcs(mod.begin(), mod.end());
+		for(Function* fn : funcs)
+			if(!reached.count(fn->getName())) mod.removeFunction(fn);
 	}
 
 	B32 Emitter::checkAliases() {

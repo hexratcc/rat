@@ -494,7 +494,7 @@ namespace rat::cc {
 	struct FuncDef {
 		String name;
 		FuncType* type = nullptr; // own copy, old-style decls fill in its params
-		B32 isExternInline = false;
+		B32 isInline = false;
 		B32 isStatic = false;
 		B32 isNoInline = false;
 		const String* aliasOf = nullptr; // __attribute__((alias("target")))

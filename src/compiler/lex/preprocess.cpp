@@ -37,6 +37,7 @@ namespace rat::cc {
 		// __attribute__ names the parser honors, see requeueAttrs
 		const C8* const kAttrMarks[][2] = {
 				{"noinline", "__rat_noinline__"}, {"__noinline__", "__rat_noinline__"},
+				{"gnu_inline", "__rat_gnuinline__"}, {"__gnu_inline__", "__rat_gnuinline__"},
 				{"alias", "__rat_alias__"}, {"__alias__", "__rat_alias__"},
 				{"aligned", "_Alignas"}, {"__aligned__", "_Alignas"},
 				{"mode", "__rat_mode__"}, {"__mode__", "__rat_mode__"},
