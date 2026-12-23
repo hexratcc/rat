@@ -159,11 +159,9 @@ namespace rat::cc {
 			U64 i = 0;
 			while(i < body.size()) {
 				const PpToken& T = body[i];
-				B32 isHash = isPunct(T, "#");
-				B32 isPaste = isPunct(T, "##");
 
 				// # param -> stringize
-				if(m.isFunc && isHash && i + 1 < body.size()) {
+				if(m.isFunc && isHash(T) && i + 1 < body.size()) {
 					I32 p = formalIndex(m, body[i + 1].text);
 					if(p >= 0) {
 						os.push_back(stringize(args[p], T.spaceBefore));
@@ -173,7 +171,7 @@ namespace rat::cc {
 				}
 
 				// ## token -> paste onto the previous token
-				if(isPaste && !os.empty() && i + 1 < body.size()) {
+				if(isPaste(T) && !os.empty() && i + 1 < body.size()) {
 					const PpToken& R = body[i + 1];
 					I32 p = formalIndex(m, R.text);
 					if(p >= 0) {
@@ -189,7 +187,7 @@ namespace rat::cc {
 
 				I32 p = formalIndex(m, T.text);
 				if(p >= 0) {
-					B32 nextPaste = i + 1 < body.size() && isPunct(body[i + 1], "##");
+					B32 nextPaste = i + 1 < body.size() && isPaste(body[i + 1]);
 					if(nextPaste) {
 						if(args[p].empty()) {
 							PpToken pm;
@@ -315,8 +313,7 @@ namespace rat::cc {
 			work.insert(work.end(), r.rbegin(), r.rend());
 		}
 
-		// the builtin __attribute__ erases its list, but noinline and alias survive as marker keywords
-		// and aligned(n) as the equivalent _Alignas(n), so the parser can honor all three
+		// the builtin __attribute__ erases its list, the kAttrMarks names survive as marker keywords
 		void Preprocessor::requeueAttrs(const PpToken& at, const ArgLists& raw, List<PpToken>& work) {
 			List<PpToken> r;
 			for(const List<PpToken>& arg : raw) {
@@ -325,15 +322,14 @@ namespace rat::cc {
 					auto mark = attrMarks.find(arg[i].text);
 					if(mark == attrMarks.end()) continue;
 					B32 hasArgs = i + 1 < arg.size() && isPunct(arg[i + 1], "(");
-					B32 isNoinline = mark->second == idNoinlineMark;
-					if(!hasArgs && !isNoinline) continue; // only noinline goes without args
+					B32 takesNoArgs = mark->second == idNoinlineMark || mark->second == idGnuInlineMark;
+					if(!hasArgs && !takesNoArgs) continue; // the others need a list
 					PpToken n = at;
 					n.text = mark->second;
 					r.push_back(n);
 					if(!hasArgs) continue;
 					U32 close = matchParen(arg, i + 1); // gatherArgs keeps each arg balanced
-					// noinline drops its list
-					if(!isNoinline) r.insert(r.end(), arg.begin() + i + 1, arg.begin() + close + 1);
+					if(!takesNoArgs) r.insert(r.end(), arg.begin() + i + 1, arg.begin() + close + 1);
 					i = close;
 				}
 			}
@@ -445,11 +441,11 @@ namespace rat::cc {
 		}
 
 		B32 Preprocessor::checkMacroBody(const Macro& m) {
-			if(!m.body.empty() && (isPunct(m.body.front(), "##") || isPunct(m.body.back(), "##")))
+			if(!m.body.empty() && (isPaste(m.body.front()) || isPaste(m.body.back())))
 				return fail("'##' cannot appear at either end of a macro expansion");
 			if(!m.isFunc) return true;
 			for(U64 k = 0; k < m.body.size(); ++k) {
-				if(!isPunct(m.body[k], "#")) continue;
+				if(!isHash(m.body[k])) continue;
 				B32 hasIdOperand = k + 1 < m.body.size() && m.body[k + 1].kind == Pk::Id;
 				if(!hasIdOperand || formalIndex(m, m.body[k + 1].text) < 0)
 					return fail("'#' is not followed by a macro parameter");

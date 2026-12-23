@@ -53,6 +53,9 @@ namespace rat::cc {
 		emit.emitMemCopy(fn, emit.offsetPtr(fn, slot, off), v.node, ty.strukt->size);
 		return true;
 	}
+	void Emitter::StoreSink::zero(U32 off, U32 size) {
+		emit.emitMemCopy(fn, emit.offsetPtr(fn, slot, off), nullptr, size);
+	}
 	B32 Emitter::StoreSink::evaluate(const Expr* e, Value& v) {
 		auto it = evaluated.find(e);
 		if(it == evaluated.end()) it = evaluated.emplace(e, emit.emitExpr(fn, e)).first;
@@ -131,6 +134,16 @@ namespace rat::cc {
 		U32 n = std::min((U32)bytes.size(), count * unitBytes);
 		for(U32 i = 0; i < n; ++i) img[base + i] = (U8)bytes[i];
 		return true;
+	}
+
+	void Emitter::ImageSink::zero(U32 off, U32 size) {
+		std::fill(img.begin() + off, img.begin() + off + size, (U8)0);
+		emit.data.dropRelocs(off, size);
+	}
+
+	// a later braced or string initializer resets its whole subobject
+	void Emitter::InitSink::clear(U32 off, U32 size) {
+		if(off < writtenEnd) zero(off, size);
 	}
 
 	// flexible array member length, from a dry run of the real walk

@@ -66,23 +66,13 @@ namespace rat::cc {
 		return true;
 	}
 
-	void Emitter::bindGlobal(const Declarator& d, const String& sym, Function* fn, CType type) {
-		if(fn) {
-			Local loc = Local::mem(fn->global(sym), type);
-			loc.staticSymbol = arena.make<String>(sym);
-			func.scopes.set(*d.name, loc);
-		} else {
-			syms.globals[*d.name] = GlobalVariable{type};
-		}
-	}
-
 	void Emitter::defineGlobal(const Declarator& d, const String& sym, Type* ty, List<U8>&& img) {
 		Global* g = mod.createGlobal(sym, ty, false, std::move(img), std::move(data.relocs));
 		if(d.isStatic) g->setLinkage(Global::Linkage::Internal);
 		g->setAlign(d.align);
 	}
 
-	B32 Emitter::registerGlobalArray(const Declarator& d, const String& sym, Function* fn) {
+	B32 Emitter::registerGlobalArray(const Declarator& d, const String& sym) {
 		CType elem = arrayElem(d.type);
 		B32 scalarElem = !isArrayType(elem) && !isStruct(elem);
 		B32 haveLen = !isUnsizedArray(d.type);
@@ -92,13 +82,8 @@ namespace rat::cc {
 		B32 isList = d.init && d.init->kind == ExprKind::InitList;
 		if(scalarElem && d.init && !isList && !isString)
 			return diag.fail("invalid initializer for an array");
-		CType declType = d.type;
-		if(!haveLen && isString)
-			count = (I64)(d.init->str.bytes->size() / d.init->str.charSize) + 1;
-		else if(!haveLen && !d.init && !fn) {
-			// a tentative definition gets one element at the end of the TU, C11 6.9.2p2
-			// complete a copy, so the type stays incomplete for sizeof
-			declType.array = arena.make<ArrayType>(*d.type.array);
+		B32 tentative = !haveLen && !d.init;
+		if(tentative) {
 			count = 1;
 		} else if(!haveLen) {
 			if(!isList) return failArrayUnknownSize(*d.name);
@@ -117,18 +102,22 @@ namespace rat::cc {
 		}
 		Type* type = scalarElem ? mod.getArray(irType(elem), (U32)count) : byteArrayType(total);
 		defineGlobal(d, sym, type, std::move(img));
-		bindGlobal(d, sym, fn, completeArray(declType, (U64)count));
+		// a tentative one gets its element in a copy, so the type stays incomplete for sizeof
+		if(tentative)
+			syms.globals[*d.name] = GlobalVariable{sizedArray(arena, d.type, 1)};
+		else
+			completeArray(d.type, (U64)count);
 		return true;
 	}
 
-	B32 Emitter::registerGlobal(const Declarator& d, const String& sym, Function* fn) {
+	B32 Emitter::registerGlobal(const Declarator& d, const String& sym) {
 		data.relocs.clear();
-		if(isArrayType(d.type)) return registerGlobalArray(d, sym, fn);
-		if(isStruct(d.type)) return registerGlobalStruct(d, sym, fn);
-		return registerGlobalScalar(d, sym, fn);
+		if(isArrayType(d.type)) return registerGlobalArray(d, sym);
+		if(isStruct(d.type)) return registerGlobalStruct(d, sym);
+		return registerGlobalScalar(d, sym);
 	}
 
-	B32 Emitter::registerGlobalStruct(const Declarator& d, const String& sym, Function* fn) {
+	B32 Emitter::registerGlobalStruct(const Declarator& d, const String& sym) {
 		const StructType* st = d.type.strukt;
 		const Expr* sinit = d.init ? peelAggregateCompound(d.init) : nullptr;
 		U32 flex = flexElemCount(st, sinit);
@@ -143,11 +132,10 @@ namespace rat::cc {
 			if(!initStructInit(sink, 0, st, sinit, flex)) return false;
 		}
 		defineGlobal(d, sym, byteArrayType(total), std::move(init));
-		bindGlobal(d, sym, fn, d.type);
 		return true;
 	}
 
-	B32 Emitter::registerGlobalScalar(const Declarator& d, const String& sym, Function* fn) {
+	B32 Emitter::registerGlobalScalar(const Declarator& d, const String& sym) {
 		if(d.type.isVoid() && !isPointer(d.type))
 			return diag.fail("variable '" + *d.name + "' has incomplete type 'void'");
 		const Expr* dinit = d.init;
@@ -160,7 +148,6 @@ namespace rat::cc {
 		if(dinit && !writeConstScalar(init, 0, d.type, dinit, addrFits))
 			return diag.fail("initializer for '" + *d.name + "' is not a constant expression");
 		defineGlobal(d, sym, irType(d.type), std::move(init));
-		bindGlobal(d, sym, fn, d.type);
 		return true;
 	}
 
@@ -192,6 +179,9 @@ namespace rat::cc {
 				if(defines) needsStorage[it->second] = true;
 			}
 		}
+		// an initializer may point at a global declared later
+		for(const Declarator* d : order)
+			if(!d->isTypedef) syms.globals[*d->name] = GlobalVariable{d->type};
 		for(U32 gi = 0; gi < order.size(); ++gi) {
 			const Declarator& d = *order[gi];
 			if(d.isTypedef) {
@@ -200,13 +190,11 @@ namespace rat::cc {
 			}
 			if(d.aliasOf && !registerGlobalAlias(d)) return false;
 			if(d.aliasOf || !needsStorage[gi]) {
-				CType type = d.type;
 				I64 count;
-				if(isArrayType(type) && arrayBound(type, count)) type = completeArray(type, (U64)count);
-				syms.globals[*d.name] = GlobalVariable{type};
+				if(isArrayType(d.type) && arrayBound(d.type, count)) completeArray(d.type, (U64)count);
 				continue;
 			}
-			if(!registerGlobal(d, *d.name, nullptr)) return false;
+			if(!registerGlobal(d, *d.name)) return false;
 			debugGlobal(d);
 		}
 		return true;

@@ -16,6 +16,12 @@ namespace rat::cc {
 				out = (I64)v;
 			return true;
 		}
+
+		F80 roundToFloat(F80 v, CType t) {
+			if(t.bits == 32) return (F32)v;
+			if(t.bits == 64) return (F64)v;
+			return v;
+		}
 	} // namespace detail
 
 	// an integer or pointer constant
@@ -36,10 +42,7 @@ namespace rat::cc {
 			return true;
 		}
 		if(!isFloating(t) || !evalFloatNode(e, out)) return false;
-		if(t.bits == 32) // a float or double rounds once to its own precision
-			out = (F32)out;
-		else if(t.bits == 64)
-			out = (F64)out;
+		out = detail::roundToFloat(out, t);
 		return true;
 	}
 
@@ -100,15 +103,17 @@ namespace rat::cc {
 			return true;
 		}
 		case ExprKind::Binary: {
+			CType common = valueType(e->type);
 			F80 a;
 			F80 b;
-			if(!evalFloat(e->binary.lhs, a) || !evalFloat(e->binary.rhs, b)) return false;
+			if(!evalFloatOperands(e, common, a, b)) return false;
+			B32 isLongDouble = common.bits == 128; // the others compute in double, F80 would round twice
 			switch(e->binary.op) {
 				// clang-format off
-			case ExprOp::Add: out = a + b; return true;
-			case ExprOp::Sub: out = a - b; return true;
-			case ExprOp::Mul: out = a * b; return true;
-			case ExprOp::Div: out = a / b; return true;
+			case ExprOp::Add: out = isLongDouble ? a + b : (F64)a + (F64)b; return true;
+			case ExprOp::Sub: out = isLongDouble ? a - b : (F64)a - (F64)b; return true;
+			case ExprOp::Mul: out = isLongDouble ? a * b : (F64)a * (F64)b; return true;
+			case ExprOp::Div: out = isLongDouble ? a / b : (F64)a / (F64)b; return true;
 			// clang-format on
 			default: return false;
 			}
@@ -172,15 +177,40 @@ namespace rat::cc {
 	B32 ConstEval::evalBinary(const Expr* e, I64& out) const {
 		ExprOp op = e->binary.op;
 		if(op == ExprOp::LogAnd || op == ExprOp::LogOr) return evalLogical(e, out);
+		CType at = valueType(e->binary.lhs->type);
+		CType bt = valueType(e->binary.rhs->type);
+		CType common = usualArithmetic(at, bt);
+		if(isFloating(common)) return evalFloatCompare(e, common, out);
 		I64 a;
 		I64 b;
 		if(!evalInt(e->binary.lhs, a) || !evalInt(e->binary.rhs, b)) return false;
-		CType at = valueType(e->binary.lhs->type);
-		CType bt = valueType(e->binary.rhs->type);
 		if(isPointer(at) || isPointer(bt)) return evalPointerOp(op, a, at, b, bt, out);
 		if(op == ExprOp::Shl || op == ExprOp::Shr) return evalShift(op, a, b, valueType(e->type), out);
-		CType common = usualArithmetic(at, bt);
 		return evalArith(op, wrapTo(a, common), wrapTo(b, common), common.isUnsigned(), out);
+	}
+
+	B32 ConstEval::evalFloatOperands(const Expr* e, CType common, F80& a, F80& b) const {
+		if(!evalFloat(e->binary.lhs, a) || !evalFloat(e->binary.rhs, b)) return false;
+		a = detail::roundToFloat(a, common);
+		b = detail::roundToFloat(b, common);
+		return true;
+	}
+
+	B32 ConstEval::evalFloatCompare(const Expr* e, CType common, I64& out) const {
+		F80 a;
+		F80 b;
+		if(!evalFloatOperands(e, common, a, b)) return false;
+		switch(e->binary.op) {
+			// clang-format off
+		case ExprOp::Lt: out = a < b;  return true;
+		case ExprOp::Gt: out = a > b;  return true;
+		case ExprOp::Le: out = a <= b; return true;
+		case ExprOp::Ge: out = a >= b; return true;
+		case ExprOp::Eq: out = a == b; return true;
+		case ExprOp::Ne: out = a != b; return true;
+		// clang-format on
+		default: return false;
+		}
 	}
 
 	// the side the lhs decides is not evaluated

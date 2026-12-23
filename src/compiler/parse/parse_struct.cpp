@@ -121,13 +121,18 @@ namespace rat::cc {
 		return true;
 	}
 
-	// [ struct-spec ; | type-spec member [, member]... ; ]... }
+	// [ static-assert | struct-spec ; | type-spec member [, member]... ; ]... }
 	// a bare struct-spec ; splices an anonymous struct or union member
 	B32 Parser::parseStructBody(StructType* st, B32 isUnion) {
 		StructLayout l;
 		while(!check(TokKind::RBrace) && !check(TokKind::Eof)) {
+			if(check(TokKind::KwStaticAssert)) {
+				if(!parseStaticAssert()) return false;
+				continue;
+			}
 			CType base;
 			if(!parseTypeSpec(base)) return fail(peek(), "expected member type");
+			if(!rejectStorage("a member")) return false;
 			U32 baseAlign = specs.align;
 			if(isStruct(base) && accept(TokKind::Semicolon)) {
 				spliceAnonMember(st, base.strukt, isUnion, l);

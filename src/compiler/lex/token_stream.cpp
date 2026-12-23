@@ -8,6 +8,17 @@ namespace rat::cc {
 								"keywords and punctuators must be contiguous");
 
 	namespace detail {
+		// clang-format off
+		const Pair<const C8*, TokKind> kAltSpellings[] = {
+				{"__typeof", TokKind::KwTypeof}, {"__typeof__", TokKind::KwTypeof},
+				{"__int128_t", TokKind::KwInt128}, {"__uint128_t", TokKind::KwInt128},
+				// not macros, so #define inline __inline__ works
+				{"__inline", TokKind::KwInline}, {"__inline__", TokKind::KwInline},
+				{"<:", TokKind::LBracket}, {":>", TokKind::RBracket},
+				{"<%", TokKind::LBrace}, {"%>", TokKind::RBrace},
+		};
+		// clang-format on
+
 		void pushToken(TokenStream& ts, Token tok, const String* text) {
 			tok.offset = (U32)ts.toks.size();
 			ts.toks.push_back(tok);
@@ -46,8 +57,8 @@ namespace rat::cc {
 		kindOf.reserve(256);
 		for(U32 k = (U32)TokKind::KwAuto; k <= (U32)TokKind::ShrEq; ++k)
 			kindOf[pp.interner.intern(tokKindName((TokKind)k))] = (TokKind)k;
-		kindOf[pp.interner.intern("__typeof")] = TokKind::KwTypeof;
-		kindOf[pp.interner.intern("__typeof__")] = TokKind::KwTypeof;
+		for(const auto& [spelling, kind] : detail::kAltSpellings)
+			kindOf[pp.interner.intern(spelling)] = kind;
 
 		ts.fileName = path;
 		ts.includes = std::move(pp.includes);

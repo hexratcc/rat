@@ -76,10 +76,45 @@ def preprocess_output():
     check("e-linemarkers", "config.h\"\n" in text and "other.h\"\n" in text, f"pp.i has no header linemarkers {text!r}")
 
 
-def vla_jumps():
-    for name, message in (("vla_goto", "jump into scope"), ("vla_switch", "switch jumps into scope")):
+def interposed_atexit():
+    subprocess.run([s.hostcc, "-shared", "-fPIC", "-fno-builtin", here / "interpose_lib.c", "-o", "libinterpose.so"], cwd=s.dir)
+    built = cc(here / "interpose.c", "libinterpose.so", f"-Wl,-rpath,{s.dir.resolve()}", "-o", "interpose")
+    result = ran(s.dir / "interpose") if built.returncode == 0 else None
+    check("interposed-atexit", result and result.returncode == 55, "libc_nonshared.a replaced atexit of a shared library")
+
+
+def predef_override():
+    built = cc("-E", "-U__x86_64__", "-D__GNUC__=9", here / "predef.c")
+    good = built.returncode == 0 and "gnuc 9" in built.stdout and "x86_64\n" not in built.stdout
+    check("u-d-predefined", good, f"-U and -D did not replace predefined macros {built.stdout!r}")
+
+
+REJECTED = (
+    ("header_error", "header_error.h:2:10:"),
+    ("vla_goto", "jump into scope"),
+    ("vla_switch", "switch jumps into scope"),
+    ("int128", "__int128 is not supported"),
+    ("mode_ti", "unsupported mode 'TI'"),
+    ("complex_int", "_Complex of an integer type is not supported"),
+    ("typedef_param", "storage class specified for a parameter"),
+    ("static_member", "storage class specified for a member"),
+    ("typedef_sizeof", "storage class specified for a type name"),
+)
+
+
+def rejected():
+    for name, message in REJECTED:
         built = cc("-c", here / f"{name}.c", "-o", f"{name}.o")
         check(name.replace("_", "-"), built.returncode == 1 and message in built.stderr, f"no '{message}' error")
+
+
+# the host linker rejects a second external definition, bin/link does not
+def inline_definition():
+    cc("-c", here / "inline_def.c", here / "inline_ext.c")
+    linked = subprocess.run([s.hostcc, "-no-pie", "inline_def.o", "inline_ext.o", "-o", "inline"], cwd=s.dir, capture_output=True, text=True)
+    s.log(linked.stdout + linked.stderr)
+    result = ran(s.dir / "inline") if linked.returncode == 0 else None
+    check("inline-definition", result and result.returncode == 0, "inline functions do not link as C99 and gnu_inline say")
 
 
 def suite():
@@ -89,7 +124,10 @@ def suite():
     hard_errors()
     accepted_flags()
     preprocess_output()
-    vla_jumps()
+    interposed_atexit()
+    predef_override()
+    rejected()
+    inline_definition()
 
 
 s.for_levels(suite)

@@ -6,32 +6,8 @@
 #include "ir/type.h"
 
 namespace rat {
-	void SimplifyCFGPass::reachableControl(Function& fn) {
-		reach.assign(fn.idBound(), 0);
-		reach[fn.getStart()->getId()] = 1;
-		stack.clear();
-		if(Node* e = fn.getStart()->projection(StartNode::controlProjIndex())) stack.push_back(e);
-		while(!stack.empty()) {
-			Node* n = stack.back();
-			stack.pop_back();
-			if(reach[n->getId()]) continue;
-			reach[n->getId()] = 1;
-			for(Node* u : n->getUsers()) {
-				if(isControlNode(u))
-					stack.push_back(u);
-				else if((isa<CallNode>(u) || isa<AsmNode>(u)) && u->getControlInput() == n)
-					if(Node* cp = u->projection(CallNode::controlProjIndex())) stack.push_back(cp);
-			}
-		}
-	}
-
 	B32 SimplifyCFGPass::reached(Node* n) const {
 		return n && n->getId() < reach.size() && reach[n->getId()];
-	}
-
-	void SimplifyCFGPass::removePred(RegionNode* r, U32 i) {
-		for(PhiNode* p : usersOfType<PhiNode>(r)) p->removeInput(1 + i);
-		r->removeInput(i);
 	}
 
 	// keep the taken arm, cut the other out of the regions it reaches
@@ -47,7 +23,7 @@ namespace rat {
 				continue;
 			}
 			for(U32 i = r->getPredecessorCount(); i-- > 0;)
-				if(r->getPredecessor(i) == dead) removePred(r, i);
+				if(r->getPredecessor(i) == dead) r->removePredecessor(i);
 		}
 		fn.removeNode(iff);
 		if(taken) fn.removeNode(taken);
@@ -217,14 +193,6 @@ namespace rat {
 	// detach unreachable control and everything anchored to it
 	U32 SimplifyCFGPass::clearUnreachable(Function& fn) {
 		U32 changed = 0;
-		if(StopNode* stop = fn.getStop())
-			for(U32 i = stop->getInputCount(); i-- > 0;) {
-				Node* r = stop->getInput(i);
-				if(r && !reached(r)) {
-					stop->removeInput(i);
-					++changed;
-				}
-			}
 		for(Node* n : fn) {
 			if(n == fn.getStart() || n == fn.getStop()) continue;
 			B32 dead = false;
@@ -236,19 +204,6 @@ namespace rat {
 				n->clearInputs();
 				++changed;
 			}
-		}
-		return changed;
-	}
-
-	U32 SimplifyCFGPass::dropDeadPreds() {
-		U32 changed = 0;
-		for(RegionNode* r : regions) {
-			if(!reached(r)) continue;
-			for(U32 i = r->getPredecessorCount(); i-- > 0;)
-				if(!reached(r->getPredecessor(i))) {
-					removePred(r, i);
-					++changed;
-				}
 		}
 		return changed;
 	}
@@ -291,9 +246,9 @@ namespace rat {
 					regions.push_back(r);
 			}
 			U32 sweep = foldConstantIfs(fn);
-			reachableControl(fn);
+			reach = fn.reachableControl();
+			sweep += fn.dropUnreachablePreds(reach);
 			sweep += clearUnreachable(fn);
-			sweep += dropDeadPreds();
 			sweep += foldDegenerateIfs(fn);
 			sweep += collapseRegions();
 			for(RegionNode* r : regions) sweep += regionToSelect(fn, r);

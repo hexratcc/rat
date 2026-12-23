@@ -10,7 +10,6 @@ namespace rat::cc {
 		U32 alignedChunkWidth(U32 offset, U32 size);
 		void writeLittleEndian(List<U8>& out, U32 off, U64 value, U32 size);
 		U32 memberSpan(const Field& f);
-		B32 takesWholeString(CType elem);
 		AbiClass mergeAbiClass(AbiClass a, AbiClass b);
 		void classifyBits(AbiClass (&cls)[2], U64 bitOffset, U64 bits, AbiClass c);
 		Pair<String, DebugType::Kind> debugBaseName(CType t);
@@ -135,6 +134,10 @@ namespace rat::cc {
 			virtual B32 bitfield(U32, CType, U32, U32, const Expr*) { return true; }
 			virtual B32 charArray(U32, CType, U32, const Expr*) { return true; }
 			virtual B32 structCopy(U32, CType, const Expr*) { return true; }
+			virtual void zero(U32, U32) {}
+			void clear(U32 off, U32 size);
+			void wrote(U32 end) { writtenEnd = std::max(writtenEnd, end); }
+			U32 writtenEnd = 0;
 		};
 		struct ImageSink final : InitSink {
 			ImageSink(Emitter& e, List<U8>& image)
@@ -144,6 +147,7 @@ namespace rat::cc {
 			B32 bitfield(U32 off, CType dt, U32 width, U32 bitOff, const Expr* e) override;
 			B32 charArray(U32 base, CType elem, U32 count, const Expr* e) override;
 			B32 structCopy(U32, CType, const Expr*) override { return emit.failNonConstInit(); }
+			void zero(U32 off, U32 size) override;
 			Emitter& emit;
 			List<U8>& img;
 		};
@@ -156,6 +160,7 @@ namespace rat::cc {
 			B32 bitfield(U32 off, CType dt, U32 width, U32 bitOff, const Expr* e) override;
 			B32 charArray(U32 base, CType elem, U32 count, const Expr* e) override;
 			B32 structCopy(U32 off, CType ty, const Expr* e) override;
+			void zero(U32 off, U32 size) override;
 			B32 store(U32 off, LValue lv, const Expr* e);
 			B32 evaluate(const Expr* e, Value& v);
 			Emitter& emit;
@@ -187,6 +192,7 @@ namespace rat::cc {
 		void markRestrictParam(Function& fn, Function::Var v, U32 index);
 		void dropRestrictParam(Function& fn, Function::Var v);
 		B32 checkAliases();
+		void dropUnusedInlines(const TransUnit& unit);
 
 		// types and sizes
 		Type* irType(CType t);
@@ -387,12 +393,11 @@ namespace rat::cc {
 		B32 internCompoundLiteral(const Expr* compound, String& outSym);
 		B32 registerGlobals(const TransUnit& unit);
 		B32 registerGlobalAlias(const Declarator& d);
-		B32 registerGlobal(const Declarator& d, const String& sym, Function* fn);
-		B32 registerGlobalArray(const Declarator& d, const String& sym, Function* fn);
-		B32 registerGlobalStruct(const Declarator& d, const String& sym, Function* fn);
-		B32 registerGlobalScalar(const Declarator& d, const String& sym, Function* fn);
+		B32 registerGlobal(const Declarator& d, const String& sym);
+		B32 registerGlobalArray(const Declarator& d, const String& sym);
+		B32 registerGlobalStruct(const Declarator& d, const String& sym);
+		B32 registerGlobalScalar(const Declarator& d, const String& sym);
 		void defineGlobal(const Declarator& d, const String& sym, Type* ty, List<U8>&& img);
-		void bindGlobal(const Declarator& d, const String& sym, Function* fn, CType type);
 
 		// debug info, the hooks do nothing without -g
 		SrcLoc debugLoc(U32 tok);

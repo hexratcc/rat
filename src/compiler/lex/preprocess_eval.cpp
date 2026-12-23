@@ -23,6 +23,11 @@ namespace rat::cc {
 			if(isOp("(")) {
 				++i;
 				Val v = parseExpr();
+				while(isOp(",")) { // legal only where not evaluated
+					if(live) fail("comma operator in #if expression");
+					++i;
+					v = parseExpr();
+				}
 				if(!isOp(")"))
 					fail("expected ')' in #if expression");
 				else

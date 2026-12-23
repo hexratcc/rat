@@ -1,6 +1,36 @@
 #include "parse/parser.h"
 
+#include "parse/parser_detail.h"
+
 namespace rat::cc {
+	namespace detail {
+		B32 fillsOneElem(CType elem, const Expr* item) {
+			if(!isArrayType(elem) && !isStruct(elem)) return true;
+			if(item->kind == ExprKind::InitList) return true;
+			return item->kind == ExprKind::StrLit && isArrayType(elem) &&
+						 takesWholeString(arrayElem(elem));
+		}
+
+		// 0 when brace elision or a nested designator sets the bound, the emitter counts those
+		U64 initArrayCount(CType elem, const Expr* init) {
+			const Expr* str = init;
+			if(init->kind == ExprKind::InitList && init->args.size() == 1 && !init->designators[0].isSet)
+				str = init->args[0];
+			if(str->kind == ExprKind::StrLit && takesWholeString(elem)) return stringElemCount(str);
+			if(init->kind != ExprKind::InitList) return 0;
+			U64 next = 0;
+			U64 count = 0;
+			for(U32 i = 0; i < init->args.size(); ++i) {
+				const Designator& des = init->designators[i];
+				if(des.isSet && (!des.isIndex || des.next)) return 0;
+				if(!fillsOneElem(elem, init->args[i])) return 0;
+				if(des.isSet) next = (U64)std::max(des.index, des.rangeEnd);
+				count = std::max(count, ++next);
+			}
+			return count;
+		}
+	} // namespace detail
+
 	// . name | '[' const-expr [ '...' const-expr ] ']'
 	B32 Parser::parseDesignator(Designator& cur) {
 		if(accept(TokKind::Dot)) {

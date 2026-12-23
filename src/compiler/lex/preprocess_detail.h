@@ -65,9 +65,14 @@ namespace rat::cc {
 			if(s[2] == '\0') return x.size() == 2 && x[0] == s[0] && x[1] == s[1];
 			return x == s;
 		}
+		// # and ## also in digraph spelling
+		inline B32 isHash(const PpToken& t) { return isPunct(t, "#") || isPunct(t, "%:"); }
+		inline B32 isPaste(const PpToken& t) { return isPunct(t, "##") || isPunct(t, "%:%:"); }
 		String unquote(const String& s);
 		B32 isAbsPath(const String& s);
 		U64 ucnLen(const String& s, U64 i);
+		// every UCN as \U and 8 lowercase hex digits
+		String ucnCanonical(const String& s);
 
 		// absolute line correction at an output offset (emitted at splices)
 		struct LineMark {
@@ -195,6 +200,7 @@ namespace rat::cc {
 			const String* idAttr = interner.intern("__attribute__");
 			const String* idAttr2 = interner.intern("__attribute");
 			const String* idNoinlineMark = interner.intern("__rat_noinline__");
+			const String* idGnuInlineMark = interner.intern("__rat_gnuinline__");
 			const String* idPragma = interner.intern("_Pragma");
 			String err;
 			B32 ok = true;

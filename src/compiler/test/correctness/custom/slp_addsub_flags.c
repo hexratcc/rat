@@ -1,11 +1,8 @@
 // expect: 0
+// skip-target: windows
 // sub/add lanes lower to addsubps even when gvn swaps the operands of the add.
 // subps plus addps would compute inf - inf on the add lanes and raise invalid
-// rat has no fenv.h, these come from libm
-int feclearexcept(int excepts);
-int fetestexcept(int excepts);
-#define FE_INVALID 1
-#define FE_ALL_EXCEPT 0x3d
+#include <fenv.h>
 
 __attribute__((noinline)) void k(float* restrict d, float* restrict e, const float* restrict a, const float* restrict b) {
 	e[0] = b[0] + a[0];

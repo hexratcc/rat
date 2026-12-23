@@ -30,13 +30,10 @@ namespace rat {
 
 		U32 foldConstantIfs(Function& fn);
 		U32 clearUnreachable(Function& fn);
-		U32 dropDeadPreds();
 		U32 foldDegenerateIfs(Function& fn);
 		U32 collapseRegions();
 
-		void reachableControl(Function& fn);
 		B32 reached(Node* n) const;
-		static void removePred(RegionNode* r, U32 i);
 		static void foldIf(Function& fn, IfNode* iff, B32 thenTaken);
 
 		// if-conversion

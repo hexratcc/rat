@@ -34,15 +34,19 @@ namespace rat::cc {
 			U32 typeWordCount = 0;
 			U32 storageCount = 0;
 			U32 align = 0; // raised by alignas
+			U32 modeBytes = 0;
 		};
 		B32 startsType(const Token& tok);
 		B32 parseTypeSpec(CType& out);
 		B32 parseQualStorage(DeclSpecs& seen);
+		B32 rejectStorage(const C8* where, B32 allowRegister = false);
 		B32 parseTypeKeywords(DeclSpecs& seen);
 		CType basicType(const DeclSpecs& seen);
 		B32 finishTypeSpec(DeclSpecs seen, CType& out);
 		B32 parseAlignasSpec(U32& align);
 		B32 acceptTrailingAlignas(U32& align);
+		B32 parseModeSpec(U32& bytes);
+		B32 applyMode(CType& t, U32 bytes);
 		B32 parseTypeofSpec(CType& out);
 		B32 parseEnumSpec(CType& out);
 		B32 parseEnumerators(NamedType& e);
@@ -58,7 +62,7 @@ namespace rat::cc {
 		B32 arrayMemberCount(CType& t);
 		B32 parseBitfield(StructType* st, Field f, U32 memberAlign, B32 isUnion, StructLayout& l);
 		U64 placeMember(U64 size, U32 align, B32 isUnion, StructLayout& l);
-		B32 parseTypedef(Stmt* s);
+		B32 parseTypedef(CType base, Stmt* s);
 		B32 parseTypeName(CType& out);
 
 		// declarators
@@ -72,7 +76,7 @@ namespace rat::cc {
 			U64 count = 0;						// elements of an Array (0 when not constant)
 			Expr* bound = nullptr;		// bound of an Array as written
 			FuncType* func = nullptr; // parameter list of a Func
-			CType pointers = {};			// stars and qualifiers of a Pointer, relative to the type below
+			CType pointers = {};			// stars and qualifiers of a Pointer, [ ] qualifiers of an Array
 		};
 		struct DeclResult {
 			B32 allowOldStyle = false;		// in: an old-style name list may end the declarator
@@ -80,12 +84,13 @@ namespace rat::cc {
 			U32 offset = 0;								// of the name
 			CType type;
 			U32 align = 0; // raised by alignas inside the declarator
+			U32 modeBytes = 0;
 		};
 		void parsePointers(CType& t);
 		B32 parseDeclarator(CType base, DeclResult& out);
 		B32 parseDeclaratorOps(List<DeclOp>& ops, DeclResult& out);
 		B32 parseDirectDeclarator(List<DeclOp>& ops, DeclResult& out);
-		B32 parseDeclaratorSuffixes(List<DeclOp>& ops, U32& align);
+		B32 parseDeclaratorSuffixes(List<DeclOp>& ops, DeclResult& out);
 		B32 parseArrayBound(DeclOp& op);
 		B32 parseParamTypeList(FuncType* ft);
 		B32 parseParams(FuncType* ft);
@@ -105,24 +110,25 @@ namespace rat::cc {
 		B32 parseObjectDeclarator(
 				const DeclResult& r, const Token& start, const DeclSpecs& ds, Stmt* s, B32 fileScope);
 		FuncDef* makeFuncDef(const DeclResult& r, const Token& start, const DeclSpecs& ds);
-		B32 parseFunctionDef(FuncDef* fn, B32 oldStyle);
+		B32 parseFunctionDef(FuncDef* fn, const FuncType* declared);
 		B32 parseOldStyleDecls(FuncDef* fn);
 		B32 parseDeclAttributes(const String*& aliasOut, B32& noInlineOut, U32& alignOut);
 		B32 checkParamNames(const FuncDef* fn);
 		B32 checkObjectComplete(const Declarator& d);
 		void declare(const String& name, CType type);
 		void declareObject(Declarator& d, B32 hasInit);
-		void keepParamEnumerators(const FuncType* ft);
 		const CType* typedefType(const String& name);
 		B32 parseStaticAssert();
 		Stmt* parseDeclaration(TransUnit* unit);
 		void boundTentativeArrays(TransUnit* unit);
+		void markInlineDefinitions(TransUnit* unit);
 
 		// statements
 		Stmt* parseCompound();
 		void pushScope();
 		void popScope();
 		Stmt* parseStatement();
+		Stmt* parseScopedStatement();
 		Stmt* parseAsmStatement();
 		B32 parseStrings(String& out, const C8* where);
 		Stmt* parseLabeledSub();
@@ -215,6 +221,11 @@ namespace rat::cc {
 			CType type;		 // a function has func set and ptr 0
 			I64 value = 0; // of an enum constant
 		};
+		struct ProtoScope {
+			Map<String, Ident> idents;
+			Map<String, const NamedType*> enumTags;
+			Map<String, TagBinding> structTypes;
+		};
 
 		// input
 		TokenStream& lex;
@@ -233,10 +244,13 @@ namespace rat::cc {
 		ScopeMap<Ident> idents; // objects, functions, typedef names and enum constants
 		ScopeMap<const NamedType*> enumTags;
 		ScopeMap<TagBinding> structTypes;
+		Map<const FuncType*, ProtoScope> protoScopes;
 
 		// unit-wide tables
 		Map<String, FuncDef*> funcDefs;
 		List<FuncDef*> blockProtos;
 		Map<String, CType> linkedObjects; // the type of each object with linkage
+		// declared extern, gnu_inline or not inline at file scope
+		Set<String> externalFuncs = {"main"};
 	};
 } // namespace rat::cc

@@ -92,6 +92,8 @@ namespace rat::cc {
 		return e->kind == ExprKind::IntLit && e->intLit.value == 0;
 	}
 
+	U64 stringElemCount(const Expr* str) { return str->str.bytes->size() / str->str.charSize + 1; }
+
 	// c ? a : b, a null pointer constant takes the type of the other pointer arm
 	CType ternaryType(const Expr* whenTrue, const Expr* whenFalse) {
 		CType a = rvalueType(whenTrue->type);
@@ -154,10 +156,12 @@ namespace rat::cc {
 		constexpr CType kFloat{32, 0, 0, 0, 0, CType::Base::Float};
 		constexpr CType kCharPtr{8, 1, 0, 0, 0, CType::Base::Int, CType::PlainChar};
 		constexpr CType kLongLong{64, 0, 0, 0, 0, CType::Base::Int, CType::Long | CType::LongLong};
+		constexpr CType kLongDouble{128, 0, 0, 0, 0, CType::Base::Float};
 		// clang-format off
 		static const Map<String, CType> kTypes = {
 				{"sqrtf", kFloat}, {"fabsf", kFloat}, {"copysignf", kFloat},
 				{"sqrt", ctDouble()}, {"fabs", ctDouble()}, {"copysign", ctDouble()},
+				{"sqrtl", kLongDouble}, {"fabsl", kLongDouble}, {"copysignl", kLongDouble},
 				{"alloca", ctVoidPtr()}, {"calloc", ctVoidPtr()}, {"malloc", ctVoidPtr()},
 				{"realloc", ctVoidPtr()}, {"memcpy", ctVoidPtr()}, {"memmove", ctVoidPtr()},
 				{"memset", ctVoidPtr()}, {"strcat", kCharPtr}, {"strchr", kCharPtr}, {"strcpy", kCharPtr},

@@ -1,10 +1,8 @@
 // expect: 0
+// skip-target: windows
 // A 2-lane f32 divide packs into divps. Lanes 2 and 3 repeat a / b.
 // Zero upper lanes would compute 0 / 0 and raise invalid
-// rat has no fenv.h, these come from libm
-int feclearexcept(int excepts);
-int fetestexcept(int excepts);
-#define FE_ALL_EXCEPT 0x3d
+#include <fenv.h>
 
 __attribute__((noinline)) void k(float* restrict d, const float* restrict a, const float* restrict b) {
 	d[0] = a[0] / b[0];

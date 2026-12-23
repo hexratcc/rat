@@ -73,6 +73,8 @@ namespace rat {
 			Node* ctrl = nullptr;		 // control anchor once active
 			B32 sealed = false;
 			B32 finished = false; // ended in a terminator
+			// read before any pred came in, a dead loop needs its trivial phis
+			B32 entryless = false;
 			List<Pair<Var, Node*>> defs;
 			List<Pair<Var, PhiNode*>> incompletePhis;
 		};
@@ -173,6 +175,8 @@ namespace rat {
 		void markCleanFor(const void* pass);
 		B32 hasReturn() const;
 
+		List<U8> reachableControl() const; // by node id
+		U32 dropUnreachablePreds(const List<U8>& reach);
 		void eliminateDeadNodes(B32 includeControl = false);
 		void pruneUnreachable();
 		void removeNode(Node* n);

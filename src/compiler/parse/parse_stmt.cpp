@@ -32,28 +32,39 @@ namespace rat::cc {
 		return cond;
 	}
 
+	Stmt* Parser::parseScopedStatement() {
+		pushScope();
+		Stmt* s = parseStatement();
+		popScope();
+		return s;
+	}
+
 	// if ( expr ) stmt [ else stmt ] | while ( expr ) stmt
 	Stmt* Parser::parseCondStmt(StmtKind kind) {
 		Token kw = advance(); // if / while
+		pushScope();
 		Expr* cond = parseParenCond();
 		if(!cond) return nullptr;
-		Stmt* body = parseStatement();
+		Stmt* body = parseScopedStatement();
 		if(!body) return nullptr;
 		Stmt* s = makeStmt(kind, kw.offset, cond, body);
 		if(kind == StmtKind::If && accept(TokKind::KwElse)) {
-			s->elseBody = parseStatement();
+			s->elseBody = parseScopedStatement();
 			if(!s->elseBody) return nullptr;
 		}
+		popScope();
 		return s;
 	}
 
 	// do stmt while ( expr ) ;
 	Stmt* Parser::parseDoWhile() {
 		Token kw = advance(); // do
-		Stmt* body = parseStatement();
+		pushScope();
+		Stmt* body = parseScopedStatement();
 		if(!body || !expect(TokKind::KwWhile)) return nullptr;
 		Expr* cond = parseParenCond();
 		if(!cond || !expect(TokKind::Semicolon)) return nullptr;
+		popScope();
 		return makeStmt(StmtKind::DoWhile, kw.offset, cond, body);
 	}
 
@@ -67,8 +78,7 @@ namespace rat::cc {
 
 		Stmt* init = nullptr;
 		if(!accept(TokKind::Semicolon)) {
-			B32 isDeclaration = startsType(peek()) || check(TokKind::KwTypedef);
-			init = isDeclaration ? parseDeclaration(nullptr) : parseExprStatement();
+			init = startsType(peek()) ? parseDeclaration(nullptr) : parseExprStatement();
 			if(!init) return nullptr;
 		}
 
@@ -77,7 +87,7 @@ namespace rat::cc {
 		if(!parseOptionalExpr(TokKind::Semicolon, cond) || !parseOptionalExpr(TokKind::RParen, post))
 			return nullptr;
 
-		Stmt* body = parseStatement();
+		Stmt* body = parseScopedStatement();
 		if(!body) return nullptr;
 		popScope();
 		Stmt* s = makeStmt(StmtKind::For, kw.offset, cond, body);
@@ -90,16 +100,18 @@ namespace rat::cc {
 	// a non-block body is wrapped in a compound
 	Stmt* Parser::parseSwitch() {
 		Token kw = advance(); // switch
+		pushScope();
 		Expr* ctrl = parseParenCond();
 		if(!ctrl) return nullptr;
 		Stmt* block = nullptr;
 		if(!check(TokKind::LBrace)) block = makeStmt(StmtKind::Compound, peek().offset);
-		Stmt* body = parseStatement();
+		Stmt* body = parseScopedStatement();
 		if(!body) return nullptr;
 		if(block) {
 			block->body.push_back(body);
 			body = block;
 		}
+		popScope();
 		return makeStmt(StmtKind::Switch, kw.offset, ctrl, body);
 	}
 
@@ -190,8 +202,7 @@ namespace rat::cc {
 		if(!enterDepth()) return nullptr;
 		const Token& tok = peek();
 		if(tok.kind == TokKind::Identifier && peek2().kind == TokKind::Colon) return parseLabel();
-		if(startsType(tok) || tok.kind == TokKind::KwTypedef || tok.kind == TokKind::KwStaticAssert)
-			return parseDeclaration(nullptr);
+		if(startsType(tok) || tok.kind == TokKind::KwStaticAssert) return parseDeclaration(nullptr);
 		switch(tok.kind) {
 		case TokKind::LBrace: return parseCompound();
 		case TokKind::KwAsm: return parseAsmStatement();

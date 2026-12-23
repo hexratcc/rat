@@ -26,7 +26,7 @@ namespace rat::cc {
 		return makeStmt(StmtKind::Asm, kw.offset);
 	}
 
-	// [ alias ( string-literal... ) | asm | noinline | alignas ]...
+	// [ alias ( string-literal... ) | asm | noinline | gnu_inline | alignas ]...
 	// the markers the preprocessor leaves behind, in any order. An asm label is rejected
 	B32 Parser::parseDeclAttributes(const String*& aliasOut, B32& noInlineOut, U32& alignOut) {
 		for(;;) {
@@ -40,6 +40,8 @@ namespace rat::cc {
 				return fail(peek(), "asm labels on declarations are not supported");
 			} else if(accept(TokKind::KwNoinline)) {
 				noInlineOut = true;
+			} else if(accept(TokKind::KwGnuInline)) {
+				// counts only in the specifiers
 			} else if(check(TokKind::KwAlignas)) {
 				if(!parseAlignasSpec(alignOut)) return false;
 			} else {

@@ -3,25 +3,18 @@
 namespace rat::cc {
 	B32 Emitter::declareStatic(Function& fn, const Declarator& d) {
 		String sym = "__ratcc_static" + std::to_string(data.staticCounter++) + "_" + *d.name;
-		return registerGlobal(d, sym, &fn);
+		if(isUnsizedArray(d.type) && !d.init) return failArrayUnknownSize(*d.name);
+		Local loc = Local::mem(fn.global(sym), d.type);
+		loc.staticSymbol = arena.make<String>(sym);
+		func.scopes.set(*d.name, loc);
+		return registerGlobal(d, sym);
 	}
 
 	B32 Emitter::emitVlaDecl(Function& fn, const Declarator& d) {
-		CType elem = arrayElem(d.type);
-		if(!bindVlaDims(&fn, elem)) return false;
-		Node* elemBytes = emitArrayByteSize(fn, elem);
-		if(!elemBytes) return false;
-		Node* bytes = elemBytes;
-		if(d.type.array->countExpr) {
-			Node* len = vlaDimCount(fn, d.type);
-			if(!len) return false;
-			bytes = fn.mul(len, elemBytes);
-		}
-		Node* slot = fn.stackAlloc(bytes);
-		func.sp = slot; // the block's exit restore hands this storage back
-		Local loc = Local::mem(slot, sizedArray(arena, d.type, 0)); // debug info gets no outer bound
-		loc.lengthNode = bytes;
-		func.scopes.set(*d.name, loc);
+		Node* bytes = emitArrayByteSize(fn, d.type);
+		if(!bytes) return false;
+		func.sp = fn.stackAlloc(bytes); // the block's exit restore hands this storage back
+		func.scopes.set(*d.name, Local::mem(func.sp, d.type));
 		return true;
 	}
 
@@ -45,6 +38,7 @@ namespace rat::cc {
 	B32 Emitter::emitComplexDecl(Function& fn, const Declarator& d, B32 live) {
 		CType ct = d.type;
 		Node* slot = declSlot(fn, d, byteArrayType(ct.strukt->size), ct.strukt->size);
+		func.scopes.set(*d.name, Local::mem(slot, ct));
 		if(live && d.init) {
 			// one braced value is the whole complex value, two are its parts
 			B32 pair = d.init->kind == ExprKind::InitList && d.init->args.size() != 1;
@@ -66,12 +60,12 @@ namespace rat::cc {
 				storeComplex(fn, slot, ct, v);
 			}
 		}
-		func.scopes.set(*d.name, Local::mem(slot, ct));
 		return true;
 	}
 
 	B32 Emitter::emitStructDecl(Function& fn, const Declarator& d, B32 live) {
 		Node* slot = declSlot(fn, d, byteArrayType(d.type.strukt->size), d.type.strukt->size);
+		func.scopes.set(*d.name, Local::mem(slot, d.type));
 		if(live && d.init && d.init->kind == ExprKind::InitList) {
 			emitMemCopy(fn, slot, nullptr, d.type.strukt->size);
 			StoreSink sink(*this, fn, slot);
@@ -83,7 +77,6 @@ namespace rat::cc {
 				return diag.fail("invalid initializer for struct '" + *d.name + "'");
 			emitMemCopy(fn, slot, v.node, d.type.strukt->size);
 		}
-		func.scopes.set(*d.name, Local::mem(slot, d.type));
 		return true;
 	}
 
@@ -95,7 +88,6 @@ namespace rat::cc {
 		if(!checkStringElem(elem, cw)) return false;
 		const String& bytes = *d.init->str.bytes;
 		I64 nchars = (I64)bytes.size() / (I64)cw;
-		if(isUnsizedArray(d.type)) count = nchars + 1;
 		Node* slot = declSlot(fn, d, mod.getArray(elemTy, (U32)count), (U32)count * elemSize);
 		if(live) {
 			for(I64 i = 0; i < count; ++i) {
@@ -134,12 +126,12 @@ namespace rat::cc {
 		B32 typedElems = scalarElem && !isComplexType(elem);
 		Type* type = typedElems ? mod.getArray(irType(elem), (U32)count) : byteArrayType(total);
 		Node* slot = declSlot(fn, d, type, total);
+		func.scopes.set(*d.name, Local::mem(slot, completeArray(d.type, (U64)count)));
 		if(live && (d.init || !scalarElem)) {
 			emitMemCopy(fn, slot, nullptr, total);
 			StoreSink sink(*this, fn, slot);
 			if(d.init && !initArrayInit(sink, 0, elem, (U32)count, d.init)) return false;
 		}
-		func.scopes.set(*d.name, Local::mem(slot, completeArray(d.type, (U64)count)));
 		return true;
 	}
 
@@ -150,9 +142,10 @@ namespace rat::cc {
 			func.scopes.set(*d.name, proto);
 			return true;
 		}
-		if(d.isTypedef) return bindVlaDims(&fn, d.type);
 		if(d.isExtern) return declareExtern(fn, d);
+		if(!bindVlaDims(&fn, d.type)) return false;
 		if(d.isStatic) return declareStatic(fn, d);
+		if(d.isTypedef) return true;
 		if(isArrayType(d.type)) return emitArrayDecl(fn, d, live);
 		if(isComplexType(d.type)) return emitComplexDecl(fn, d, live);
 		if(isStruct(d.type)) return emitStructDecl(fn, d, live);

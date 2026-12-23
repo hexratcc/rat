@@ -58,6 +58,22 @@ namespace rat::cc {
 			return 2 + ndig;
 		}
 
+		String ucnCanonical(const String& s) {
+			String out;
+			for(U64 i = 0; i < s.size();) {
+				U64 len = ucnLen(s, i);
+				if(!len) {
+					out += s[i++];
+					continue;
+				}
+				out += "\\U";
+				out.append(10 - len, '0'); // \u has 4 digits
+				for(U64 d = i + 2; d < i + len; ++d) out += (C8)(s[d] | 0x20);
+				i += len;
+			}
+			return out;
+		}
+
 		U64 decodeTrigraph(const String& src, U64 p, C8& c) {
 			static const C8 kFrom[] = "=(/)'<!>-";
 			static const C8 kTo[] = "#[\\]^{|}~";
@@ -159,9 +175,6 @@ namespace rat::cc {
 			}
 		}
 
-		const std::string_view kDigraphs[][2] = {
-				{"<:", "["}, {":>", "]"}, {"<%", "{"}, {"%>", "}"}, {"%:", "#"}, {"%:%:", "##"}};
-
 		// apply splice line-corrections at offsets <= p
 		inline void PpLexer::advanceTo(U64 p) {
 			while(mi < marks.size() && marks[mi].off <= p) {
@@ -173,9 +186,10 @@ namespace rat::cc {
 
 		inline void PpLexer::push(Pk kind, U64 start, U64 end) {
 			std::string_view sv(s.data() + start, end - start);
-			if(kind == Pk::Punct) { // digraph canonicalization
-				for(const auto& [digraph, canonical] : kDigraphs)
-					if(sv == digraph) sv = canonical;
+			String canonical;
+			if(kind == Pk::Id && sv.find('\\') != std::string_view::npos) {
+				canonical = ucnCanonical(String(sv));
+				sv = canonical;
 			}
 			PpToken t;
 			t.kind = kind;
@@ -200,7 +214,6 @@ namespace rat::cc {
 			i += 2;
 			while(i + 1 < n && !(s[i] == '*' && s[i + 1] == '/')) {
 				if(s[i] == '\n') {
-					bolPending = true;
 					advanceTo(i);
 					++line;
 					lineStart = i + 1;

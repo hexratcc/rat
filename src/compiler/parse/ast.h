@@ -213,6 +213,7 @@ namespace rat::cc {
 		CType elem;
 		U64 count = 0;
 		const Expr* countExpr = nullptr; // bound as written, a VLA bound when count is 0
+		CType quals = {};								 // qualifiers in the [ ] of a parameter
 	};
 
 	constexpr B32 isArrayType(CType t) { return t.array != nullptr && t.ptr == 0; }
@@ -256,6 +257,9 @@ namespace rat::cc {
 
 	constexpr B32 isFuncPtr(CType t) { return t.func != nullptr && t.ptr > 0; }
 	constexpr CType arrayElem(CType t) { return t.array->elem; }
+	constexpr B32 takesWholeString(CType elem) {
+		return !isPointer(elem) && !isArrayType(elem) && !isStruct(elem);
+	}
 	// the array of t without its typedef name and qualifiers
 	constexpr CType plainArray(CType t) {
 		CType plain;
@@ -457,6 +461,7 @@ namespace rat::cc {
 	CType valueType(CType t);
 	CType rvalueType(CType t);
 	B32 isNullPointerConst(const Expr* e);
+	U64 stringElemCount(const Expr* str);
 	CType ternaryType(const Expr* whenTrue, const Expr* whenFalse);
 	B32 typesCompatible(const CType& a, const CType& b);
 	B32 builtinReturnType(const String& name, U32 longBits, CType& out);
@@ -489,7 +494,7 @@ namespace rat::cc {
 	struct FuncDef {
 		String name;
 		FuncType* type = nullptr; // own copy, old-style decls fill in its params
-		B32 isExternInline = false;
+		B32 isInline = false;
 		B32 isStatic = false;
 		B32 isNoInline = false;
 		const String* aliasOf = nullptr; // __attribute__((alias("target")))

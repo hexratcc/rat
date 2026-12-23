@@ -104,7 +104,9 @@ namespace rat {
 		for(const Node* n : sched->allocNodes()) {
 			const AllocNode* al = cast<AllocNode>(n);
 			U32 sz = std::max(al->getAllocType()->byteSize(ptrBytes), 8u);
-			fl->allocOff[n->getId()] = reserve((U32)alignUp(sz, 8), al->getAlign());
+			// gcc aligns an array this large to 16
+			U32 align = sz >= 16 ? 16 : al->getAlign();
+			fl->allocOff[n->getId()] = reserve((U32)alignUp(sz, 8), align);
 		}
 		fl->variadic = fn->getAttrs().variadic;
 		if(!fl->variadic) return;

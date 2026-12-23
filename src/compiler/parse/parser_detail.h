@@ -12,7 +12,7 @@ namespace rat::cc::detail {
 			Storage = 2,	 // counts toward the one storage class allowed
 			FuncSpec = 4,
 			TypeWord = 8,
-			TypeHead = 16, // enum, struct, union, typeof, alignas
+			TypeHead = 16, // enum, struct, union, typeof, alignas, mode
 		};
 		I32 binaryPrec; // 0 when not a binary operator
 		ExprOp binaryOp;
@@ -31,6 +31,8 @@ namespace rat::cc::detail {
 	inline const TokSyntax& tokSyntax(TokKind kind) { return kTokSyntax[(U32)kind]; }
 	B32 isTypeQualifier(TokKind kind);
 	B32 isQualOrStorage(TokKind kind);
+	void addQualifier(CType& t, TokKind qual);
+	void addTopQualifiers(CType& t, const CType& quals);
 
 	void utf8Encode(String& out, U32 cp);
 	U32 utf8Decode(const String& bytes, U32& i, U32 n);
@@ -38,4 +40,6 @@ namespace rat::cc::detail {
 	U32 escapeMaxVal(C8 prefix);
 	B32 isAbsName(const String& name);
 	Pair<U32, U32> quotedRange(const String& s, C8 quote);
+	B32 fillsOneElem(CType elem, const Expr* item);
+	U64 initArrayCount(CType elem, const Expr* init);
 } // namespace rat::cc::detail

@@ -88,5 +88,6 @@ void clearerr(FILE* stream);
 void perror(const char* prefix);
 
 FILE* tmpfile(void);
+char* tmpnam(char* s);
 
 #endif

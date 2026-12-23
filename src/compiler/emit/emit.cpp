@@ -30,26 +30,25 @@ namespace rat::cc {
 		Node* count = constSize(fn, 1);
 		CType cur = t;
 		while(isArrayType(cur)) {
-			Node* dim;
-			if(isVlaType(cur)) {
-				dim = vlaDimCount(fn, cur);
-				if(!dim) return nullptr;
-			} else {
-				dim = constSize(fn, cur.array->count);
-			}
+			Node* dim = vlaDimCount(fn, cur);
+			if(!dim) return nullptr;
 			count = fn.mul(count, dim);
 			cur = cur.array->elem;
 		}
 		return fn.mul(count, constSize(fn, byteSize(cur)));
 	}
 
-	// the outer bound of arr as a node, the one bindVlaDims took or evaluated here
+	// the outer bound of arr as a node
 	Node* Emitter::vlaDimCount(Function& fn, CType arr) {
+		if(arr.array->count != 0 || !arr.array->countExpr) return constSize(fn, arr.array->count);
 		auto bound = func.vlaDims.find(arr.array);
-		if(bound != func.vlaDims.end()) return bound->second;
+		if(bound != func.vlaDims.end()) return fn.get(bound->second);
 		Value v = emitExpr(fn, arr.array->countExpr);
 		if(!v.node) return nullptr;
-		return convert(fn, v.node, v.type, sizeType(lay));
+		Function::Var dimVar = fn.newVar("vla.dim", irType(sizeType(lay)));
+		func.vlaDims[arr.array] = dimVar;
+		fn.set(dimVar, convert(fn, v.node, v.type, sizeType(lay)));
+		return fn.get(dimVar);
 	}
 
 	// takes every bound of t the parser left open, also behind pointers, inner first
@@ -68,9 +67,7 @@ namespace rat::cc {
 			return true;
 		}
 		if(!fn) return failArrayCount();
-		Node* bound = vlaDimCount(*fn, t);
-		func.vlaDims[dim] = bound;
-		return bound != nullptr;
+		return vlaDimCount(*fn, t) != nullptr;
 	}
 
 	// arr with count as its outer bound, set in place so expressions the parser typed see it
@@ -246,6 +243,11 @@ namespace rat::cc {
 		}
 		if(e->kind == ExprKind::Member) return emitMemberLValue(fn, e, out);
 		if(e->kind == ExprKind::CompoundLit) return emitCompoundLitLValue(fn, e, out);
+		if(e->kind == ExprKind::StrLit) {
+			out.addr = fn.global(internString(e));
+			out.type = e->type;
+			return true;
+		}
 		CType st = valueType(e->type);
 		if(isStruct(st)) {
 			Value v = emitExpr(fn, e);
@@ -353,9 +355,42 @@ namespace rat::cc {
 		}
 
 		for(const FuncDef* def : unit.functions) {
-			if(def->body && !def->isExternInline && !emitFunctionBody(def)) return false;
+			if(def->body && !emitFunctionBody(def)) return false;
 		}
+		dropUnusedInlines(unit);
 		return checkAliases() && !diag.failed;
+	}
+
+	// an unused inline may call functions that have no definition
+	void Emitter::dropUnusedInlines(const TransUnit& unit) {
+		Set<String> inlines;
+		for(const FuncDef* def : unit.functions)
+			if(def->isInline) inlines.insert(def->name);
+		List<String> work;
+		for(Function* fn : mod)
+			if(!fn->getAttrs().isInternal() || !inlines.count(fn->getName()))
+				work.push_back(fn->getName());
+		for(const Global* g : mod.globals()) {
+			for(const Reloc& r : g->getRelocs()) work.push_back(r.symbol);
+			if(g->isAlias()) work.push_back(g->getAliasTarget());
+		}
+		Set<String> reached;
+		while(!work.empty()) {
+			String name = std::move(work.back());
+			work.pop_back();
+			if(!reached.insert(name).second) continue;
+			Function* fn = mod.getFunction(name);
+			if(!fn) continue;
+			for(Node* n : *fn) {
+				if(CallNode* c = dyn_cast<CallNode>(n); c && !c->isIndirect())
+					work.push_back(c->getCallee());
+				else if(GlobalNode* g = dyn_cast<GlobalNode>(n))
+					work.push_back(g->getSymbol());
+			}
+		}
+		List<Function*> funcs(mod.begin(), mod.end());
+		for(Function* fn : funcs)
+			if(!reached.count(fn->getName())) mod.removeFunction(fn);
 	}
 
 	B32 Emitter::checkAliases() {
@@ -464,13 +499,19 @@ namespace rat::cc {
 		bindFunctionParams(*fn, def, paramBase, regs);
 		debugFunction(*fn, def);
 		for(const Param& p : def->type->params) {
-			if(!p.vlaBound) continue;
 			diag.offset = p.offset;
-			if(!emitExpr(*fn, p.vlaBound).node) return false;
+			if(!bindVlaDims(fn, p.type)) return false;
+			if(p.vlaBound && !emitExpr(*fn, p.vlaBound).node) return false;
 		}
 		if(!emitStmt(*fn, def->body)) return false;
 		func.scopes.pop();
-		for(auto& [name, label] : func.labels) fn->seal(label.block);
+		// an unreachable label stays unsealed, pruneUnreachable drops it
+		List<U8> reach = fn->reachableControl();
+		for(auto& [name, label] : func.labels) {
+			if(!reach[label.block->region->getId()]) continue;
+			label.block->entryless = false;
+			fn->seal(label.block);
+		}
 		if(!fn->blockFinished()) emitReturn(*fn, nullptr);
 		finishGotoRestores(*fn);
 		fn->setLoc(0); // nodes later passes create carry no line

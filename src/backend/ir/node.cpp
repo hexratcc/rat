@@ -158,6 +158,11 @@ namespace rat {
 		return clone;
 	}
 
+	void RegionNode::removePredecessor(U32 index) {
+		for(PhiNode* p : usersOfType<PhiNode>(this)) p->removeInput(1 + index);
+		removeInput(index);
+	}
+
 	RegionNode* PhiNode::getRegion() const { return cast<RegionNode>(getInput(0)); }
 
 	std::optional<ByvalArg> CallAbi::byvalAt(U32 index) const {

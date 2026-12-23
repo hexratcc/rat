@@ -1,5 +1,7 @@
 #include "parse/parser.h"
 
+#include "parse/parser_detail.h"
+
 namespace rat::cc {
 	B32 Parser::enterDepth() {
 		if(++parseDepth > kMaxParseDepth) return fail(peek(), "nesting too deep");
@@ -19,7 +21,8 @@ namespace rat::cc {
 
 	Failed Parser::fail(const Token& at, const String& msg) {
 		if(failed) return {};
-		errMsg = lex.file() + ":" + std::to_string(at.line) + ":" + std::to_string(at.col) + ": " + msg;
+		errMsg = lex.files[at.file] + ":" + std::to_string(at.line) + ":" + std::to_string(at.col) +
+						 ": " + msg;
 		failed = true;
 		return {};
 	}
@@ -86,19 +89,12 @@ namespace rat::cc {
 			declare(*d.name, d.type);
 			return;
 		}
-		auto [linked, fresh] = linkedObjects.try_emplace(*d.name, d.type);
-		if(!fresh && !(isUnsizedArray(d.type) && !hasInit)) linked->second = d.type;
-		declare(*d.name, linked->second);
-	}
-
-	// enum constants a parameter type declares stay visible after the prototype scope
-	void Parser::keepParamEnumerators(const FuncType* ft) {
-		for(const Param& p : ft->params) {
-			const NamedType* named = p.type.named;
-			if(!named || !named->isEnum) continue;
-			for(const auto& [name, value] : named->enumerators)
-				if(!idents.get(name)) idents.set(name, {Ident::Kind::EnumConst, ctInt(), value});
-		}
+		CType& linked = linkedObjects.try_emplace(*d.name, d.type).first->second;
+		if(isUnsizedArray(d.type) && isArrayType(linked) && !isUnsizedArray(linked))
+			d.type = linked;
+		else if(hasInit || !isUnsizedArray(d.type))
+			linked = d.type;
+		declare(*d.name, linked);
 	}
 
 	// the type a typedef name stands for, null for any other name
@@ -126,7 +122,7 @@ namespace rat::cc {
 		FuncDef* fn = arena.make<FuncDef>();
 		fn->name = *r.name;
 		fn->type = arena.make<FuncType>(*r.type.func);
-		fn->isExternInline = ds.has(TokKind::KwExtern) && ds.has(TokKind::KwInline);
+		fn->isInline = ds.has(TokKind::KwInline);
 		fn->isStatic = ds.has(TokKind::KwStatic);
 		fn->isNoInline = ds.has(TokKind::KwNoinline);
 		fn->align = r.align;
@@ -140,6 +136,7 @@ namespace rat::cc {
 		while(startsType(peek())) {
 			CType base;
 			if(!parseTypeSpec(base)) return fail(peek(), "expected parameter type");
+			if(!rejectStorage("a parameter", true)) return false;
 			for(;;) {
 				DeclResult r;
 				if(!parseDeclarator(base, r)) return false;
@@ -164,14 +161,18 @@ namespace rat::cc {
 	}
 
 	// [old-style-decls] compound
-	B32 Parser::parseFunctionDef(FuncDef* fn, B32 oldStyle) {
-		idents.push(); // the parameters, an old-style declaration may name an earlier one
+	B32 Parser::parseFunctionDef(FuncDef* fn, const FuncType* declared) {
+		pushScope(); // the parameters, an old-style declaration may name an earlier one
+		const ProtoScope& proto = protoScopes[declared]; // its tags and enum constants reach the body
+		idents.scopes.back() = proto.idents;
+		enumTags.scopes.back() = proto.enumTags;
+		structTypes.scopes.back() = proto.structTypes;
 		for(const Param& p : fn->type->params)
 			if(p.name) declare(*p.name, p.type);
-		if((oldStyle && !parseOldStyleDecls(fn)) || !checkParamNames(fn)) return false;
+		if((fn->type->oldStyle && !parseOldStyleDecls(fn)) || !checkParamNames(fn)) return false;
 		curFuncName = fn->name;
 		fn->body = parseCompound();
-		idents.pop();
+		popScope();
 		curFuncName.clear();
 		return fn->body != nullptr;
 	}
@@ -181,15 +182,19 @@ namespace rat::cc {
 	B32 Parser::parseFunctionDeclarator(
 			const DeclResult& r, const Token& start, const DeclSpecs& ds, TransUnit* unit, B32& defined) {
 		FuncDef* fn = makeFuncDef(r, start, ds);
+		B32 isExtern = ds.has(TokKind::KwExtern);
+		B32 isGnuInline = fn->isInline && ds.has(TokKind::KwGnuInline);
+		if(unit && (!fn->isInline || isExtern || isGnuInline)) externalFuncs.insert(fn->name);
 		if(!parseDeclAttributes(fn->aliasOf, fn->isNoInline, fn->align)) return false;
 		B32 oldStyle = r.type.func->oldStyle;
 		defined = check(TokKind::LBrace) || (oldStyle && startsType(peek()));
 		if(oldStyle && !defined)
 			return fail(peek(), "parameter names (without types) in function declaration");
 		if(defined) {
-			if(!parseFunctionDef(fn, oldStyle)) return false;
-			if(unit && !funcDefs.try_emplace(fn->name, fn).second) // one body per unit
-				return fail(peek(), "redefinition of function");
+			if(!parseFunctionDef(fn, r.type.func)) return false;
+			if(isGnuInline && isExtern) fn->body = nullptr; // never emitted, a real body may follow
+			FuncDef* earlier = unit ? std::exchange(funcDefs[fn->name], fn) : nullptr;
+			if(earlier && (earlier->body || !fn->body)) return fail(peek(), "redefinition of function");
 		}
 		List<FuncDef*>& into = unit ? unit->functions : blockProtos;
 		into.push_back(fn);
@@ -212,6 +217,10 @@ namespace rat::cc {
 				return fail(start, "'extern' variable cannot have an initializer");
 			d.init = parseInitializer();
 			if(!d.init) return false;
+			// the array is our own, sized here so sizeof folds in the parser
+			if(isUnsizedArray(d.type))
+				const_cast<ArrayType*>(d.type.array)->count =
+						detail::initArrayCount(arrayElem(d.type), d.init);
 		}
 		if(!checkObjectComplete(d)) return false;
 		s->decls.push_back(d);
@@ -248,7 +257,7 @@ namespace rat::cc {
 		return expect(TokKind::Semicolon);
 	}
 
-	// static-assert | typedef | type-spec ; | type-spec declarators
+	// static-assert | type-spec ; | type-spec declarators
 	// the Decl stmt lists the objects and block-scope functions, every function goes to the unit or blockProtos
 	Stmt* Parser::parseDeclaration(TransUnit* unit) {
 		Token start = peek();
@@ -256,13 +265,13 @@ namespace rat::cc {
 			if(!parseStaticAssert()) return nullptr;
 			return makeStmt(StmtKind::Empty, start.offset);
 		}
-		if(check(TokKind::KwTypedef)) {
-			Stmt* s = makeStmt(StmtKind::Empty, start.offset);
-			if(!parseTypedef(s)) return nullptr;
-			return s;
-		}
 		CType base;
 		if(!parseTypeSpec(base)) return fail(peek(), "expected type specifier");
+		if(specs.has(TokKind::KwTypedef)) {
+			Stmt* s = makeStmt(StmtKind::Empty, start.offset);
+			if(!parseTypedef(base, s)) return nullptr;
+			return s;
+		}
 		Stmt* s = makeStmt(StmtKind::Decl, start.offset);
 		if(accept(TokKind::Semicolon)) return s;
 		if(!parseDeclarators(base, start, s, unit)) return nullptr;
@@ -287,6 +296,12 @@ namespace rat::cc {
 			}
 	}
 
+	// an inline definition gives no external symbol, so it is emitted as static
+	void Parser::markInlineDefinitions(TransUnit* unit) {
+		for(FuncDef* fn : unit->functions)
+			if(fn->body && !externalFuncs.count(fn->name)) fn->isStatic = true;
+	}
+
 	// [ ; | asm-stmt | declaration ]... eof
 	// a file-scope asm-stmt is a no-op
 	TransUnit* Parser::parseUnit() {
@@ -303,6 +318,7 @@ namespace rat::cc {
 		}
 		if(failed) return nullptr;
 		boundTentativeArrays(unit);
+		markInlineDefinitions(unit);
 		unit->functions.insert(unit->functions.end(), blockProtos.begin(), blockProtos.end());
 		return unit;
 	}
