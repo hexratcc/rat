@@ -137,6 +137,7 @@ namespace rat::cc {
 	struct GlobalData {
 		String nextName(const C8* prefix) { return prefix + std::to_string(nameCounter++); }
 		void setReloc(U32 off, const String& sym, I64 add);
+		void dropRelocs(U32 off, U32 size);
 
 		List<Reloc> relocs;
 		U32 nameCounter = 0;

@@ -53,11 +53,6 @@ namespace rat::cc {
 			if(f.anonGroup) return (U32)f.anonGroup->fields.size();
 			return 1;
 		}
-
-		// an array of non-pointer scalars takes a string whole
-		B32 takesWholeString(CType elem) {
-			return !isPointer(elem) && !isArrayType(elem) && !isStruct(elem);
-		}
 	} // namespace detail
 
 	Emitter::InitCursor::InitCursor(const Expr* init)
@@ -79,6 +74,7 @@ namespace rat::cc {
 															U32* flexExtent) {
 		if(init->kind != ExprKind::InitList)
 			return diag.fail("expected a brace initializer for struct '" + st->tag + "'");
+		sink.clear(base, st->size);
 		InitCursor src(init);
 		if(!initStruct(sink, base, st, src, true, flexCount, flexExtent)) return false;
 		if(src.done()) return true;
@@ -101,9 +97,11 @@ namespace rat::cc {
 			if(cur >= st->fields.size()) break;
 			U32 at = src.pos;
 			if(!initMember(sink, base, st, cur, src, flexCount, flexExtent)) return false;
+			const Field& f = st->fields[cur];
+			sink.wrote((U32)(base + f.offset + byteSize(f.type)));
 			// a zero size member takes nothing, the owner reports the value as excess
 			if(src.pos == at) break;
-			cur += detail::memberSpan(st->fields[cur]);
+			cur += detail::memberSpan(f);
 			// a union takes one member, a later designator may pick another
 			if(st->isUnion) cur = (U32)st->fields.size();
 		}
@@ -154,8 +152,9 @@ namespace rat::cc {
 		InitCursor src(init);
 		const List<Expr*>& els = init->args;
 		B32 bracedString = els.size() == 1 && !src.des && els[0]->kind == ExprKind::StrLit;
-		if(bracedString && detail::takesWholeString(elem))
+		if(bracedString && takesWholeString(elem))
 			return initArrayObject(sink, base, elem, count, src, extent);
+		sink.clear(base, count * byteSize(elem));
 		if(!initArray(sink, base, elem, count, src, true, extent)) return false;
 		if(!src.done()) return diag.fail("too many initializers for the array");
 		return true;
@@ -189,6 +188,7 @@ namespace rat::cc {
 			// a zero size element takes nothing
 			if(src.pos == at) break;
 			cur = last + 1;
+			sink.wrote(base + cur * esz);
 		}
 		return true;
 	}
@@ -236,10 +236,11 @@ namespace rat::cc {
 			src.next();
 			return initArrayInit(sink, base, elem, count, e, extent);
 		}
-		B32 wholeString = detail::takesWholeString(elem);
+		B32 wholeString = takesWholeString(elem);
 		if(wholeString && e->kind == ExprKind::StrLit) {
 			src.next();
-			if(extent) *extent = std::max(*extent, (U32)(e->str.bytes->size() / e->str.charSize) + 1);
+			sink.clear(base, count * byteSize(elem));
+			if(extent) *extent = std::max(*extent, (U32)stringElemCount(e));
 			return sink.charArray(base, elem, count, e);
 		}
 		if(wholeString && isArrayType(e->type))

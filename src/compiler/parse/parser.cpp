@@ -1,5 +1,7 @@
 #include "parse/parser.h"
 
+#include "parse/parser_detail.h"
+
 namespace rat::cc {
 	B32 Parser::enterDepth() {
 		if(++parseDepth > kMaxParseDepth) return fail(peek(), "nesting too deep");
@@ -211,6 +213,10 @@ namespace rat::cc {
 				return fail(start, "'extern' variable cannot have an initializer");
 			d.init = parseInitializer();
 			if(!d.init) return false;
+			// the array is our own, sized here so sizeof folds in the parser
+			if(isUnsizedArray(d.type))
+				const_cast<ArrayType*>(d.type.array)->count =
+						detail::initArrayCount(arrayElem(d.type), d.init);
 		}
 		if(!checkObjectComplete(d)) return false;
 		s->decls.push_back(d);

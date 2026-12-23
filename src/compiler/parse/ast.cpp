@@ -92,6 +92,8 @@ namespace rat::cc {
 		return e->kind == ExprKind::IntLit && e->intLit.value == 0;
 	}
 
+	U64 stringElemCount(const Expr* str) { return str->str.bytes->size() / str->str.charSize + 1; }
+
 	// c ? a : b, a null pointer constant takes the type of the other pointer arm
 	CType ternaryType(const Expr* whenTrue, const Expr* whenFalse) {
 		CType a = rvalueType(whenTrue->type);

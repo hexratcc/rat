@@ -46,6 +46,7 @@ namespace rat::cc {
 		case ExprKind::Unary:
 			if(lv->unary.op == ExprOp::Deref) return evalAddrConst(lv->unary.operand, sym, addend);
 			return false;
+		case ExprKind::StrLit: sym = internString(lv); return true;
 		case ExprKind::CompoundLit: return internCompoundLiteral(lv, sym);
 		default: return false;
 		}
@@ -58,6 +59,11 @@ namespace rat::cc {
 		case ExprKind::CompoundLit:
 			return isArrayType(e->compound.type) && internCompoundLiteral(e, sym);
 		case ExprKind::Cast: return evalAddrConst(e->cast.operand, sym, addend);
+		case ExprKind::Ternary: {
+			B32 cond;
+			if(!folder.evalTruth(e->ternary.cond, cond)) return false;
+			return evalAddrConst(cond ? e->ternary.whenTrue : e->ternary.whenFalse, sym, addend);
+		}
 		case ExprKind::Ident: {
 			Symbol found = lookupSymbol(*e->ident.name);
 			if(found.kind != Symbol::Kind::Function && !isArrayType(found.type)) return false;
@@ -72,7 +78,8 @@ namespace rat::cc {
 		}
 		case ExprKind::Unary: {
 			if(e->unary.op == ExprOp::Addr) return addrConstOf(e->unary.operand, sym, addend);
-			if(e->unary.op == ExprOp::Deref && isArrayType(e->type))
+			B32 designator = isArrayType(e->type) || (e->type.func && e->type.ptr == 0);
+			if(e->unary.op == ExprOp::Deref && designator)
 				return evalAddrConst(e->unary.operand, sym, addend);
 			return false;
 		}

@@ -8,7 +8,7 @@ namespace rat::cc {
 		CType elem;
 		elem.bits = e->str.charSize * 8;
 		elem.set(CType::PlainChar, !e->str.isWide);
-		U64 units = e->str.bytes->size() / e->str.charSize + 1;
+		U64 units = stringElemCount(e);
 		CType t;
 		t.array = arena.make<ArrayType>(ArrayType{elem, units});
 		return t;

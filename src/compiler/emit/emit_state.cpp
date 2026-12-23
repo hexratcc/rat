@@ -27,4 +27,11 @@ namespace rat::cc {
 			}
 		relocs.push_back(Reloc{off, sym, add});
 	}
+
+	void GlobalData::dropRelocs(U32 off, U32 size) {
+		U32 kept = 0;
+		for(const Reloc& r : relocs)
+			if(r.offset < off || r.offset >= off + size) relocs[kept++] = r;
+		relocs.resize(kept);
+	}
 } // namespace rat::cc

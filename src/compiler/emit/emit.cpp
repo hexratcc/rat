@@ -246,6 +246,11 @@ namespace rat::cc {
 		}
 		if(e->kind == ExprKind::Member) return emitMemberLValue(fn, e, out);
 		if(e->kind == ExprKind::CompoundLit) return emitCompoundLitLValue(fn, e, out);
+		if(e->kind == ExprKind::StrLit) {
+			out.addr = fn.global(internString(e));
+			out.type = e->type;
+			return true;
+		}
 		CType st = valueType(e->type);
 		if(isStruct(st)) {
 			Value v = emitExpr(fn, e);

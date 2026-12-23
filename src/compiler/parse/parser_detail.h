@@ -40,4 +40,6 @@ namespace rat::cc::detail {
 	U32 escapeMaxVal(C8 prefix);
 	B32 isAbsName(const String& name);
 	Pair<U32, U32> quotedRange(const String& s, C8 quote);
+	B32 fillsOneElem(CType elem, const Expr* item);
+	U64 initArrayCount(CType elem, const Expr* init);
 } // namespace rat::cc::detail
