@@ -5,24 +5,17 @@
 
 namespace rat {
 	namespace detail {
+		// up to 3 straight-line ops and the br, so a copy runs like the original
 		B32 isPureTestBlock(const MachineBlock& b) {
-			if(b.insts.empty() || b.insts.size() > 3 || (X86Op)b.insts.back().op != X86Op::Br)
+			if(b.insts.empty() || b.insts.size() > 4 || (X86Op)b.insts.back().op != X86Op::Br)
 				return false;
 			for(U32 i = 0; i + 1 < (U32)b.insts.size(); ++i) {
-				const MachineInstr& in = b.insts[i];
-				if((X86Op)in.op != X86Op::Cmp || !in.defs.empty() || in.isCall) return false;
+				X86Op op = (X86Op)b.insts[i].op;
+				if(op != X86Op::Cmp && op != X86Op::Load && op != X86Op::Copy && op != X86Op::MaskBits &&
+					 op != X86Op::SignExtBits)
+					return false;
 			}
 			return true;
-		}
-
-		// the pure test block p jumps to, -1 when none
-		I32 jumpedTestBlock(const MachineFunc& mf, const MachineBlock& p) {
-			if(p.id < 0 || p.insts.empty() || (X86Op)p.insts.back().op != X86Op::Jmp) return -1;
-			I32 t = p.insts.back().uses[0].block;
-			if(t < 0 || t >= (I32)mf.blocks.size() || t == p.id) return -1;
-			const MachineBlock& b = mf.blocks[(U32)t];
-			if(b.id < 0 || !isPureTestBlock(b)) return -1;
-			return t;
 		}
 
 		void copyTestBlock(MachineFunc& mf, MachineBlock& p, const MachineBlock& b) {
@@ -35,23 +28,32 @@ namespace rat {
 			p.dbgEnd = mf.copyDbg(b.dbgEnd);
 		}
 
-		void moveTestEdges(MachineFunc& mf, MachineBlock& p, MachineBlock& b) {
-			p.succs.erase(std::remove(p.succs.begin(), p.succs.end(), b.id), p.succs.end());
-			b.preds.erase(std::remove(b.preds.begin(), b.preds.end(), p.id), b.preds.end());
-			for(I32 s : b.succs) {
-				p.succs.push_back(s);
-				mf.blocks[(U32)s].preds.push_back(p.id);
+		// debug records of the jump-only blocks the forwarded jmp of p skips, see forwardJumpChains
+		U32 skippedDbg(MachineFunc& mf, const MachineBlock& p, U32 header) {
+			U32 records = 0;
+			I32 next = p.succs[0]; // succs still name the first skipped block
+			for(U32 hops = 0; (U32)next != header && hops < 16; ++hops) {
+				const MachineBlock& skipped = mf.blocks[(U32)next];
+				if(skipped.insts.size() != 1) break;
+				records = mf.joinDbg(records, mf.copyDbg(skipped.insts[0].dbg));
+				records = mf.joinDbg(records, mf.copyDbg(skipped.dbgEnd));
+				next = skipped.succs[0];
 			}
+			return records;
 		}
 
-		U32 duplicateTestBlocks(MachineFunc& mf) {
+		// only back edges, elsewhere a copy mostly grows the code
+		U32 duplicateTestBlocks(MachineFunc& mf, U32 entry) {
+			List<Pair<U32, U32>> backEdges;
+			findBackEdges(mf, entry, backEdges);
 			U32 changed = 0;
-			for(MachineBlock& p : mf.blocks) {
-				I32 t = jumpedTestBlock(mf, p);
-				if(t < 0) continue;
-				MachineBlock& b = mf.blocks[(U32)t];
+			for(const auto& [latch, header] : backEdges) {
+				MachineBlock& p = mf.blocks[latch];
+				const MachineBlock& b = mf.blocks[header];
+				if((X86Op)p.insts.back().op != X86Op::Jmp || !isPureTestBlock(b)) continue;
+				p.dbgEnd = mf.joinDbg(p.dbgEnd, skippedDbg(mf, p, header));
 				copyTestBlock(mf, p, b);
-				moveTestEdges(mf, p, b);
+				p.succs = b.succs; // preds go stale, nothing after layout reads them
 				++changed;
 			}
 			return changed;
@@ -91,7 +93,7 @@ namespace rat {
 
 		// a branch to a block still on the depth-first search stack is a back edge,
 		// its target a loop header. returns the search state by id, nonzero once reached
-		List<U8> alignLoopHeaders(MachineFunc& mf, U32 entry) {
+		List<U8> findBackEdges(const MachineFunc& mf, U32 entry, List<Pair<U32, U32>>& backEdges) {
 			List<U8> state(mf.blocks.size(), 0); // 0 unseen, 1 on the stack, 2 done
 			List<U32> stack{entry};
 			List<U32> cursor{0}; // next branch operand of each stacked block
@@ -107,12 +109,19 @@ namespace rat {
 				}
 				const MachineOperand& u = b.insts.back().uses[k];
 				if(!u.isBlock() || u.block < 0) continue;
-				if(state[(U32)u.block] == 1) mf.blocks[(U32)u.block].align = kLoopAlign;
+				if(state[(U32)u.block] == 1) backEdges.push_back({(U32)b.id, (U32)u.block});
 				if(state[(U32)u.block] != 0) continue;
 				state[(U32)u.block] = 1;
 				stack.push_back((U32)u.block);
 				cursor.push_back(0);
 			}
+			return state;
+		}
+
+		List<U8> alignLoopHeaders(MachineFunc& mf, U32 entry) {
+			List<Pair<U32, U32>> backEdges;
+			List<U8> state = findBackEdges(mf, entry, backEdges);
+			for(const auto& [latch, header] : backEdges) mf.blocks[header].align = kLoopAlign;
 			return state;
 		}
 
@@ -170,11 +179,12 @@ namespace rat {
 	// the loop header search also tells which blocks the entry reaches
 	B32 X86LayoutPass::run(Module&, const Function&, MachineFunc& mf, const TargetInfo&) {
 		detail::blocksById(mf);
-		U32 changed = detail::duplicateTestBlocks(mf);
-		changed += detail::forwardJumpChains(mf);
 		U32 entry = 0;
 		while(entry < (U32)mf.blocks.size() && mf.blocks[entry].id < 0) ++entry;
-		if(entry < (U32)mf.blocks.size()) detail::chainLayout(mf, detail::alignLoopHeaders(mf, entry));
+		if(entry == (U32)mf.blocks.size()) return false;
+		U32 changed = detail::forwardJumpChains(mf); // a latch then jumps straight to its test block
+		changed += detail::duplicateTestBlocks(mf, entry);
+		detail::chainLayout(mf, detail::alignLoopHeaders(mf, entry));
 		return changed != 0;
 	}
 } // namespace rat

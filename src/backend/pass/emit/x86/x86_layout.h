@@ -1,13 +1,13 @@
-// post-RA branch layout: tail-duplicate tiny flag-test blocks into
-// predecessors that reach them with an unconditional jump:
+// post-RA branch layout, tail-duplicates tiny test blocks into
+// loop latches that reach them with an unconditional jump
 //
 //   header: cmp; jcc exit          header: cmp; jcc exit
 //   body:   ...              ->    body:   ...
 //   latch:  jmp header             latch:  cmp; jcc exit / fall into body
 //
-// then aligns each loop header, the target of a back edge, to 64 bytes so
-// that a loop of up to 64 bytes sits in one 64-byte fetch block. Branches
-// skip blocks that only jump, and the blocks are ordered into fallthrough chains
+// branches first skip blocks that only jump. Then each loop header, the target
+// of a back edge, is aligned to 64 bytes so that a loop of up to 64 bytes sits in
+// one 64-byte fetch block, and the blocks are ordered into fallthrough chains
 
 #pragma once
 
@@ -24,13 +24,13 @@ namespace rat {
 
 		void blocksById(MachineFunc& mf);
 		B32 isPureTestBlock(const MachineBlock& b);
-		I32 jumpedTestBlock(const MachineFunc& mf, const MachineBlock& p);
 		void copyTestBlock(MachineFunc& mf, MachineBlock& p, const MachineBlock& b);
-		void moveTestEdges(MachineFunc& mf, MachineBlock& p, MachineBlock& b);
-		U32 duplicateTestBlocks(MachineFunc& mf);
+		U32 skippedDbg(MachineFunc& mf, const MachineBlock& p, U32 header);
+		U32 duplicateTestBlocks(MachineFunc& mf, U32 entry);
 		B32 endsInBranch(const MachineBlock& b);
 		I32 resolveJump(const MachineFunc& mf, I32 id);
 		U32 forwardJumpChains(MachineFunc& mf);
+		List<U8> findBackEdges(const MachineFunc& mf, U32 entry, List<Pair<U32, U32>>& backEdges);
 		List<U8> alignLoopHeaders(MachineFunc& mf, U32 entry);
 		I32 chainSuccessor(const MachineBlock& b, const List<B32>& placed, const List<U8>& reached);
 		void chainLayout(MachineFunc& mf, const List<U8>& reached);
