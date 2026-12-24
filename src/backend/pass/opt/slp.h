@@ -10,8 +10,9 @@
 #include "core.h"
 
 #include "analysis/address.h"
+#include "ir/function.h"
 #include "ir/node.h"
-#include "ir/opcode.h"
+#include "ir/type.h"
 #include "pass/opt/slp_memory.h"
 #include "pass/pass.h"
 
@@ -32,6 +33,8 @@ namespace rat {
 		B32 isNarrowable(Opcode op);
 		B32 isDemotable(const Node* lane, const Node* wide0);
 		Opcode narrowOpcode(const Node* wide);
+
+		B32 readSameState(const LoadNode* a, const LoadNode* b);
 	} // namespace detail
 
 	struct SlpPass : FunctionPass {
@@ -45,14 +48,40 @@ namespace rat {
 		static constexpr I32 kMinReduceProfit = 1; // of a reduction with no call after its loads
 
 		using Lanes = SmallList<Node*, kMaxLanes>;
+		using LaneIndices = SmallList<U32, kMaxLanes>;
+		using Operands = SmallList<Node*, 3>;
 		using Terms = SmallList<Node*, 16>;
 		using StoreAccess = SlpMemory::StoreAccess;
 
-		// A vector node and the scalar lanes it replaces
 		struct Vector {
 			Lanes lanes;
 			Node* node = nullptr;
-			I32 cost = 0; // 0 when borrowed from an earlier vector
+			I32 cost = 0; // 0 for a node that is already paid for
+		};
+
+		// The loads around lane 0, one slot per element, see findWindows
+		struct LoadFrame {
+			static constexpr U32 kMaxSlots = 4 * kMaxLanes - 1;
+
+			U32 slotCount() const { return 4 * laneCount - 1; } // fits any two windows around lane 0
+			U32 middle() const { return slotCount() / 2; }			// slot of lane 0
+			B32 place(LoadNode* load, const Addr& addr);
+
+			B32 hasHole() const;
+			B32 hasTwoWindows() const { return width > laneCount; }
+			LoadNode* first() const { return cast<LoadNode>(loads[start]); }
+			U32 byteSize() const { return width * (U32)laneBytes; }
+			Lanes window(U32 index) const;
+			B32 canShuffle() const;
+
+			LoadNode* lane0 = nullptr;
+			Addr addr0;
+			I64 laneBytes = 0;
+			U32 laneCount = 0;
+			LaneIndices slots;
+			Node* loads[kMaxSlots] = {}; // per slot, null for a hole
+			U32 start = 0;							 // first slot of the windows
+			U32 width = 0;							 // slots of one or two windows
 		};
 	public:
 		void printStats(const Module& module, std::ostream& os) const override;
@@ -72,15 +101,25 @@ namespace rat {
 		Node* combine(Node* root, Node* a, Node* b);
 		B32 loadsBeforeCall();
 
+		U32 byteSize(const Type* type) const { return memory.byteSize(type); }
+		Type* vectorType(Type* lane, U32 count) const { return fn->types().getVec(lane, count); }
+		Node* shuffle(Node* first, Node* second, const LaneIndices& sources);
+
 		// vectors
 		List<Node*> tryPack(const List<Lanes>& tuples, Set<const Node*> dead, I32& gain, I32 minProfit);
 		static B32 markDead(Node* lane, Set<const Node*>& dead);
 		Node* vectorize(const Lanes& lanes);
+
+		// loads
 		Node* wideLoad(const Lanes& lanes);
-		Node* windowLoad(const Lanes& window, Type* type);
-		B32 loadWindows(const Lanes& lanes, LoadNode* lane0, U16& sel, Lanes& low, Lanes& high);
-		void fillHoles(Node** frame, U32 frameSize, LoadNode* lane0);
-		U32 slotOf(Node* node, LoadNode* lane0, U32 frameSize);
+		Node* splatLoad(const Lanes& lanes);
+		Node* windowLoad(const Lanes& window);
+		LoadNode* loadLike(LoadNode* load, Type* type);
+		B32 placeLanes(const Lanes& lanes, LoadFrame& frame);
+		B32 findWindows(LoadFrame& frame);
+		void fillHoles(LoadFrame& frame);
+
+		// ops
 		Node* vectorOp(const Lanes& lanes);
 		B32 opFits(const Lanes& lanes, Opcode alt);
 		Node* demote(const Lanes& lanes);

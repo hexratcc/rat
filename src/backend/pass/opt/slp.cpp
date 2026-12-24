@@ -157,6 +157,10 @@ namespace rat {
 			if(wide->getInput(0)->getOpcode() == Opcode::SExt) return Opcode::AShr;
 			return Opcode::LShr;
 		}
+
+		B32 readSameState(const LoadNode* a, const LoadNode* b) {
+			return a->getMemory() == b->getMemory() && a->getControl() == b->getControl();
+		}
 	} // namespace detail
 
 	void SlpPass::printStats(const Module&, std::ostream& os) const {
@@ -336,6 +340,15 @@ namespace rat {
 		return terms;
 	}
 
+	// The sources count through the lanes of first, then of second
+	Node* SlpPass::shuffle(Node* first, Node* second, const LaneIndices& sources) {
+		assert(sources.size() <= ShuffleNode::kMaxLanes);
+		U16 selector = 0;
+		for(U32 i = 0; i < sources.size(); ++i)
+			selector |= (U16)(sources[i] << (ShuffleNode::kSourceBits * i));
+		return fn->make(Opcode::Shuffle, first->getType(), {first, second}, selector);
+	}
+
 	// Combine the vectors, fold them into lane 0, then combine in the leftover scalar terms
 	Node* SlpPass::foldLanes(Node* root, const List<Node*>& termVectors, const Terms& terms) {
 		Node* folded = termVectors[0];
@@ -428,107 +441,135 @@ namespace rat {
 		return gather(lanes);
 	}
 
-	// A wide load, a splat of one load, or a shuffle of one or two wide loads
 	Node* SlpPass::wideLoad(const Lanes& lanes) {
-		LoadNode* lane0 = dyn_cast<LoadNode>(lanes[0]);
-		U16 sel = 0;
-		Lanes low;	// first window, empty for a splat
-		Lanes high; // second window, may be empty
-		if(!lane0 || !loadWindows(lanes, lane0, sel, low, high)) return nullptr;
-		Type* scalarType = lane0->getType();
-		U32 size = scalarType->byteSize(ptrBytes);
-		Type* type = fn->types().getVec(scalarType, lanes.size());
-		B32 inOrder = lanes == low;
-		if(size < 4 && !inOrder) return nullptr; // x86 splats and shuffles only dword and qword lanes
-		if(!high.empty() && size * lanes.size() != kVecBytes)
-			return nullptr; // two windows shuffle by one shufps, only for a full vector
-		// A new load, so the scheduler can put it next to its use
-		if(low.empty()) {
-			Node* state = lane0->getMemory();
-			Node* one =
-					fn->make(Opcode::Load, scalarType, {lane0->getControl(), state, lane0->getPointer()});
-			memory.indexLoad(cast<LoadNode>(one)); // may fill a hole when the lanes are dead
-			return addVector(lanes, fn->make(Opcode::Splat, type, {one}), 1);
-		}
-		if(memory.forwardStalls(cast<LoadNode>(low[0]), size * (low.size() + high.size())))
-			return nullptr;
-		Node* lowLoad = windowLoad(low, type);
-		if(inOrder) return lowLoad;
-		Node* highLoad = high.empty() ? lowLoad : windowLoad(high, type);
-		return addVector(lanes, fn->make(Opcode::Shuffle, type, {lowLoad, highLoad}, sel), 1);
+		if(!isa<LoadNode>(lanes[0])) return nullptr;
+		LoadFrame frame;
+		if(!placeLanes(lanes, frame)) return nullptr;
+		if(frame.slots.allSame()) return splatLoad(lanes);
+		if(!findWindows(frame)) return nullptr;
+		B32 inOrder = lanes == frame.window(0);
+		if(!inOrder && !frame.canShuffle()) return nullptr;
+		if(memory.forwardStalls(frame.first(), frame.byteSize())) return nullptr;
+		Node* low = windowLoad(frame.window(0));
+		if(inOrder) return low;
+		Node* high = low;
+		if(frame.hasTwoWindows()) high = windowLoad(frame.window(1));
+		LaneIndices sources;
+		for(U32 slot : frame.slots) sources.push_back(slot - frame.start);
+		return addVector(lanes, shuffle(low, high, sources), 1);
 	}
 
-	// Wide load of a window, one per address, type, state and control in vectors
-	Node* SlpPass::windowLoad(const Lanes& window, Type* type) {
+	Node* SlpPass::splatLoad(const Lanes& lanes) {
+		LoadNode* lane0 = cast<LoadNode>(lanes[0]);
+		Type* type = lane0->getType();
+		if(byteSize(type) < 4) return nullptr; // no narrow splats, see emitVSplat
+		// A new load, so the scheduler can put it next to its use
+		LoadNode* load = loadLike(lane0, type);
+		memory.indexLoad(load); // it may fill a hole when the lanes are dead
+		Node* splat = fn->make(Opcode::Splat, vectorType(type, lanes.size()), {load});
+		return addVector(lanes, splat, 1);
+	}
+
+	Node* SlpPass::windowLoad(const Lanes& window) {
 		LoadNode* first = cast<LoadNode>(window[0]);
-		Node* control = first->getControl();
-		Node* state = first->getMemory();
+		Type* type = vectorType(first->getType(), window.size());
 		for(const Vector& vec : vectors) {
 			LoadNode* load = dyn_cast<LoadNode>(vec.node);
-			B32 sameState = load && load->getMemory() == state && load->getControl() == control;
-			if(sameState && load->getPointer() == first->getPointer() && load->getType() == type)
-				return addVector(window, load, 0); // so its lanes count as dead
+			if(!load || load->getType() != type) continue;
+			if(load->getPointer() != first->getPointer()) continue;
+			if(detail::readSameState(load, first)) return addVector(window, load, 0);
 		}
-		return addVector(
-				window, fn->make(Opcode::Load, type, {control, state, first->getPointer()}), 1);
+		return addVector(window, loadLike(first, type), 1);
 	}
 
-	// Find the load windows that hold the lanes, sel shuffles them into lane order
-	B32 SlpPass::loadWindows(const Lanes& lanes, LoadNode* lane0, U16& sel, Lanes& low, Lanes& high) {
-		U32 laneCount = lanes.size();
-		U32 frameSize = 4 * laneCount - 1;	 // fits any two windows around lane0
-		U32 slots[kMaxLanes] = {};					 // per lane
-		Node* frame[4 * kMaxLanes - 1] = {}; // lanes win over other loads of the same bytes
-		for(U32 i = 0; i < laneCount; ++i) {
-			slots[i] = slotOf(lanes[i], lane0, frameSize);
-			if(slots[i] >= frameSize) return false;
-			frame[slots[i]] = lanes[i];
-		}
-		U32 start = *std::min_element(slots, slots + laneCount);
-		U32 top = *std::max_element(slots, slots + laneCount);
-		if(top == start) // one address, a splat
-			return true;
-		U32 width = top - start < laneCount ? laneCount : 2 * laneCount; // one window or two
-		// Fill holes with other loads of the state, then slide down to the first full window
-		if(std::count(frame + start, frame + start + width, nullptr))
-			fillHoles(frame, frameSize, lane0);
-		for(; std::count(frame + start, frame + start + width, nullptr); --start)
-			if(!start) return false; // no full window
-		for(U32 i = 0; i < laneCount; ++i) {
-			U32 source = slots[i] - start; // element in the windows
-			// With two windows, low lanes read the first and high lanes the second, so one shufps
-			if(width != laneCount && (source >= laneCount) != (2 * i >= laneCount)) return false;
-			// More than four lanes are narrow and never shuffle, see wideLoad
-			if(i < ShuffleNode::kMaxLanes) sel |= (U16)(source << (ShuffleNode::kSourceBits * i));
-		}
-		low.assign(frame + start, frame + start + laneCount);
-		high.assign(frame + start + laneCount, frame + start + width);
-		return top - start < width; // no lane above the windows
+	LoadNode* SlpPass::loadLike(LoadNode* load, Type* type) {
+		Operands inputs = {load->getControl(), load->getMemory(), load->getPointer()};
+		return cast<LoadNode>(fn->make(Opcode::Load, type, inputs));
 	}
 
-	// Put a live load of lane0's state in each empty slot
-	void SlpPass::fillHoles(Node** frame, U32 frameSize, LoadNode* lane0) {
-		Addr addr = memory.addrOf(lane0->getPointer());
-		I64 size = lane0->getType()->byteSize(ptrBytes);
-		addr.offset -= frameSize / 2 * size; // slot 0
-		for(U32 slot = 0; slot < frameSize; ++slot, addr.offset += size)
-			if(!frame[slot]) frame[slot] = memory.findLoad(lane0, addr);
+	B32 SlpPass::placeLanes(const Lanes& lanes, LoadFrame& frame) {
+		frame.lane0 = cast<LoadNode>(lanes[0]);
+		frame.addr0 = memory.addrOf(frame.lane0->getPointer());
+		frame.laneBytes = byteSize(frame.lane0->getType());
+		frame.laneCount = lanes.size();
+		for(Node* lane : lanes) {
+			LoadNode* load = dyn_cast<LoadNode>(lane);
+			if(!load) return false;
+			// Look up even a load we reject, a later reduction may replace part of its address
+			Addr addr = memory.addrOf(load->getPointer());
+			if(!frame.place(load, addr)) return false;
+		}
+		return true;
 	}
 
-	// Frame slot of node with lane0 in the middle, frameSize if no matching load or out of range
-	U32 SlpPass::slotOf(Node* node, LoadNode* lane0, U32 frameSize) {
-		LoadNode* load = dyn_cast<LoadNode>(node);
-		if(!load) return frameSize;
-		Addr addr = memory.addrOf(load->getPointer());
-		Addr addr0 = memory.addrOf(lane0->getPointer());
-		B32 sameAccess = !load->isVolatile() && load->getType() == lane0->getType() &&
-										 load->getMemory() == lane0->getMemory() &&
-										 load->getControl() == lane0->getControl() && addr.group == addr0.group;
-		I64 size = lane0->getType()->byteSize(ptrBytes);
+	// A window is a run of laneCount slots, lanes too far apart for one take two. It starts at the
+	// lowest lane and slides down until no hole is left
+	//
+	//   lanes      a[1] a[3] a[2] a[2]
+	//
+	//   slot         6     7     8     9     10
+	//   placed             a[1]  a[2]  a[3]
+	//   filled       a[0]                           from another load
+	//   first try          [--------------------]   nothing loads a[4]
+	//   slide        [--------------------]         load a[0] to a[3], then shuffle 1 3 2 2
+	B32 SlpPass::findWindows(LoadFrame& frame) {
+		U32 lowest = *std::min_element(frame.slots.begin(), frame.slots.end());
+		U32 highest = *std::max_element(frame.slots.begin(), frame.slots.end());
+		frame.start = lowest;
+		frame.width = frame.laneCount;
+		if(highest - lowest >= frame.laneCount) frame.width *= 2;
+		if(frame.hasHole()) fillHoles(frame);
+		while(frame.hasHole()) {
+			if(!frame.start) return false;
+			--frame.start;
+		}
+		return highest < frame.start + frame.width; // the slide may lose the highest lane
+	}
+
+	void SlpPass::fillHoles(LoadFrame& frame) {
+		Addr addr = frame.addr0;
+		addr.offset -= frame.middle() * frame.laneBytes;
+		for(U32 slot = 0; slot < frame.slotCount(); ++slot) {
+			if(!frame.loads[slot]) frame.loads[slot] = memory.findLoad(frame.lane0, addr);
+			addr.offset += frame.laneBytes;
+		}
+	}
+
+	B32 SlpPass::LoadFrame::place(LoadNode* load, const Addr& addr) {
+		if(load->isVolatile() || load->getType() != lane0->getType()) return false;
+		if(!detail::readSameState(load, lane0) || addr.group != addr0.group) return false;
 		I64 distance = addr.offset - addr0.offset;
-		I64 slot = distance / size + frameSize / 2;
-		if(!sameAccess || distance % size != 0 || slot < 0 || slot >= frameSize) return frameSize;
-		return (U32)slot;
+		if(distance % laneBytes != 0) return false;
+		I64 slot = middle() + distance / laneBytes;
+		if(slot < 0 || slot >= slotCount()) return false;
+		loads[slot] = load;
+		slots.push_back((U32)slot);
+		return true;
+	}
+
+	B32 SlpPass::LoadFrame::hasHole() const {
+		Node* const* first = loads + start;
+		return std::count(first, first + width, nullptr) != 0;
+	}
+
+	SlpPass::Lanes SlpPass::LoadFrame::window(U32 index) const {
+		Lanes window;
+		Node* const* first = loads + start + index * laneCount;
+		window.assign(first, first + laneCount);
+		return window;
+	}
+
+	B32 SlpPass::LoadFrame::canShuffle() const {
+		if(laneBytes < 4) return false; // no narrow shuffles, see shuffleDwords
+		if(!hasTwoWindows()) return true;
+		// One shufps takes the low half from the first window, the high half from the second
+		if(laneBytes * laneCount != kVecBytes) return false;
+		for(U32 i = 0; i < laneCount; ++i) {
+			B32 isHighLane = i >= laneCount / 2;
+			B32 readsSecond = slots[i] >= start + laneCount;
+			if(isHighLane != readsSecond) return false;
+		}
+		return true;
 	}
 
 	// One op on the operand vectors, or a blend of two ops for mixed lanes
