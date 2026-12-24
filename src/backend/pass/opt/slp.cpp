@@ -1,6 +1,5 @@
 #include "pass/opt/slp.h"
 
-#include "hash.h"
 #include "ir/function.h"
 #include "ir/node.h"
 #include "ir/type.h"
@@ -169,12 +168,9 @@ namespace rat {
 		fn = &function;
 		ptrBytes = target.getPointerSizeInBytes();
 		LoadCanonPass::Handoff handoff = LoadCanonPass::takeHandoff(function);
-		addrs = std::move(handoff.addrs);
-		storedObjects.clear();
-		loadsOn.clear();
-		effectsOnState.clear();
+		memory = SlpMemory(std::move(handoff.addrs), ptrBytes);
 		for(const List<StoreNode*>& chain : handoff.chains)
-			for(StoreNode* store : chain) storedObjects.insert(addrs.get(store->getPointer()).object);
+			for(StoreNode* store : chain) memory.noteChainStore(store);
 		U32 packsBefore = packedWindows + packedReductions;
 		movedChains.clear();
 		if(!handoff.hoists.empty()) movedChains = std::move(handoff.movedChains);
@@ -183,7 +179,7 @@ namespace rat {
 			if(packChain(handoff.chains[c])) keepsHoists[c] = true;
 		// Other chains get their loads back, hoisted loads would sit far from their use
 		LoadCanonPass::unhoistLoads(handoff.hoists, keepsHoists);
-		loadsOn.clear(); // unhoisted loads changed their state
+		memory.forgetLoads(); // unhoisted loads changed their state
 		function.eliminateDeadNodes();
 		// Walk a copy, packing adds nodes
 		for(Node* node : List<Node*>(function.begin(), function.end())) packReduction(node);
@@ -198,14 +194,13 @@ namespace rat {
 		U32 windowsBefore = packedWindows;
 		List<StoreAccess> stretch;
 		for(StoreNode* store : chain) {
-			U32 size = store->getValue()->getType()->byteSize(ptrBytes);
-			Addr addr = addrs.get(store->getPointer());
+			StoreAccess next = memory.accessOf(store);
 			B32 prevUnread = stretch.empty() || stretch.back().store->getUsers().size() == 1;
 			B32 joins = prevUnread && stretch.size() < kMaxStretch;
 			for(const StoreAccess& member : stretch)
-				joins = joins && disjoint(addr, size, member.addr, member.size);
+				joins = joins && disjoint(next.addr, next.size, member.addr, member.size);
 			if(!joins) packStretch(stretch);
-			stretch.push_back({store, addr, size}); // AddrCache gives every store a group
+			stretch.push_back(next);
 		}
 		packStretch(stretch);
 		return packedWindows != windowsBefore;
@@ -375,31 +370,10 @@ namespace rat {
 	// A call follows a wide load of the pack. The fold may land after it, and SysV saves no xmm
 	// register, so the vectors spill
 	B32 SlpPass::loadsBeforeCall() {
-		// Load states, then the stores and phis after them, each once
 		List<Node*> states;
-		for(const Vector& vec : vectors) {
-			LoadNode* load = dyn_cast<LoadNode>(vec.node);
-			if(load && !std::count(states.begin(), states.end(), load->getMemory()))
-				states.push_back(load->getMemory());
-		}
-		for(U32 i = 0; i < states.size() && states.size() <= kMaxHops; ++i)
-			for(Node* user : effectsOn(states[i])) {
-				if(isa<CallNode>(user) || isa<AsmNode>(user)) return true; // treat asm as a call
-				if(!std::count(states.begin(), states.end(), user)) states.push_back(user);
-				if(states.size() > kMaxHops) break;
-			}
-		return states.size() > kMaxHops; // too far, assume a call
-	}
-
-	// Calls, asm, stores and phis on state. Many reductions may read one state and none changes
-	// these users, so we scan each state once
-	const List<Node*>& SlpPass::effectsOn(const Node* state) {
-		auto [entry, isNew] = effectsOnState.try_emplace(state);
-		if(isNew)
-			for(Node* user : state->getUsers())
-				if(isa<CallNode>(user) || isa<AsmNode>(user) || isa<StoreNode>(user) || isa<PhiNode>(user))
-					entry->second.push_back(user);
-		return entry->second;
+		for(const Vector& vec : vectors)
+			if(LoadNode* load = dyn_cast<LoadNode>(vec.node)) detail::addOnce(states, load->getMemory());
+		return memory.callFollows(std::move(states));
 	}
 
 	// One vector per tuple, empty if a tuple fails or gain stays below minProfit. gain comes in
@@ -473,10 +447,11 @@ namespace rat {
 			Node* state = lane0->getMemory();
 			Node* one =
 					fn->make(Opcode::Load, scalarType, {lane0->getControl(), state, lane0->getPointer()});
-			indexLoad(cast<LoadNode>(one)); // may fill a hole when the lanes are dead
+			memory.indexLoad(cast<LoadNode>(one)); // may fill a hole when the lanes are dead
 			return addVector(lanes, fn->make(Opcode::Splat, type, {one}), 1);
 		}
-		if(forwardStalls(cast<LoadNode>(low[0]), size * (low.size() + high.size()))) return nullptr;
+		if(memory.forwardStalls(cast<LoadNode>(low[0]), size * (low.size() + high.size())))
+			return nullptr;
 		Node* lowLoad = windowLoad(low, type);
 		if(inOrder) return lowLoad;
 		Node* highLoad = high.empty() ? lowLoad : windowLoad(high, type);
@@ -531,52 +506,21 @@ namespace rat {
 		return top - start < width; // no lane above the windows
 	}
 
-	// Put a live load of lane0's state in each empty slot. A scan of the users of the state for each
-	// window would be quadratic
+	// Put a live load of lane0's state in each empty slot
 	void SlpPass::fillHoles(Node** frame, U32 frameSize, LoadNode* lane0) {
-		Node* state = lane0->getMemory();
-		auto [entry, isNew] = loadsOn.try_emplace(state);
-		if(isNew)
-			for(Node* user : state->getUsers())
-				if(LoadNode* load = dyn_cast<LoadNode>(user)) indexLoad(load);
-		Addr addr = addrs.get(lane0->getPointer());
+		Addr addr = memory.addrOf(lane0->getPointer());
 		I64 size = lane0->getType()->byteSize(ptrBytes);
 		addr.offset -= frameSize / 2 * size; // slot 0
-		for(U32 slot = 0; slot < frameSize; ++slot, addr.offset += size) {
-			if(frame[slot]) continue;
-			auto loads = entry->second.find(loadKey(addr, lane0));
-			if(loads == entry->second.end()) continue;
-			for(LoadNode* load : loads->second)
-				if(load->hasUsers() && slotOf(load, lane0, frameSize) == slot) {
-					frame[slot] = load;
-					break;
-				}
-		}
-	}
-
-	// States without a hole have no index
-	void SlpPass::indexLoad(LoadNode* load) {
-		auto loads = loadsOn.find(load->getMemory());
-		if(loads == loadsOn.end()) return;
-		loads->second[loadKey(addrs.get(load->getPointer()), load)].push_back(load);
-	}
-
-	// Key of addr with the type and control of load. Other loads may share it, slotOf tells them apart
-	U64 SlpPass::loadKey(const Addr& addr, const LoadNode* load) {
-		U64 key = kFnvBasis;
-		hashMix(key, addr.group);
-		hashMix(key, (U64)addr.offset);
-		hashMix(key, load->getType()->getUid());
-		hashMix(key, load->getControl()->getId());
-		return key;
+		for(U32 slot = 0; slot < frameSize; ++slot, addr.offset += size)
+			if(!frame[slot]) frame[slot] = memory.findLoad(lane0, addr);
 	}
 
 	// Frame slot of node with lane0 in the middle, frameSize if no matching load or out of range
 	U32 SlpPass::slotOf(Node* node, LoadNode* lane0, U32 frameSize) {
 		LoadNode* load = dyn_cast<LoadNode>(node);
 		if(!load) return frameSize;
-		Addr addr = addrs.get(load->getPointer());
-		Addr addr0 = addrs.get(lane0->getPointer());
+		Addr addr = memory.addrOf(load->getPointer());
+		Addr addr0 = memory.addrOf(lane0->getPointer());
 		B32 sameAccess = !load->isVolatile() && load->getType() == lane0->getType() &&
 										 load->getMemory() == lane0->getMemory() &&
 										 load->getControl() == lane0->getControl() && addr.group == addr0.group;
@@ -585,39 +529,6 @@ namespace rat {
 		I64 slot = distance / size + frameSize / 2;
 		if(!sameAccess || distance % size != 0 || slot < 0 || slot >= frameSize) return frameSize;
 		return (U32)slot;
-	}
-
-	// Store forwarding fails if a store above covers only part of the load, or a call writes it
-	B32 SlpPass::forwardStalls(LoadNode* first, U32 bytes) {
-		Node* state = first->getMemory();
-		Addr loaded = addrs.get(first->getPointer());
-		for(U32 hops = 0; hops < kMaxHops; ++hops) {
-			if(PhiNode* phi = dyn_cast<PhiNode>(state); phi && phi->getRegion()->isLoopHeader()) {
-				state = phi->getValue(0); // the first iteration reads the entry state
-				continue;
-			}
-			StoreNode* store = dyn_cast<StoreNode>(state);
-			if(!store) return callWrites(state, loaded.object);
-			Addr addr = addrs.get(store->getPointer());
-			U32 size = store->getValue()->getType()->byteSize(ptrBytes);
-			B32 holdsAll = addr.offset <= loaded.offset && addr.offset + size >= loaded.offset + bytes;
-			// Overlap with another group is unproven, assume no stall
-			if(!disjoint(loaded, bytes, addr, size)) return addr.group == loaded.group && !holdsAll;
-			state = store->getMemory();
-		}
-		return false;
-	}
-
-	// state is a call that gets a pointer to object, and no chain store writes object. Likely an
-	// out parameter, filled with stores of unknown width
-	B32 SlpPass::callWrites(Node* state, U32 object) {
-		ProjNode* proj = dyn_cast<ProjNode>(state);
-		CallNode* call = proj ? dyn_cast<CallNode>(proj->getProducer()) : nullptr;
-		if(!call || !object || storedObjects.count(object)) return false;
-		for(U32 i = 0; i < call->getArgCount(); ++i)
-			if(call->getArg(i)->getType()->isPtr() && addrs.get(call->getArg(i)).object == object)
-				return true;
-		return false;
 	}
 
 	// One op on the operand vectors, or a blend of two ops for mixed lanes
@@ -727,8 +638,8 @@ namespace rat {
 	B32 SlpPass::alike(Node* a, Node* b) {
 		if(a->getOpcode() != b->getOpcode()) return false;
 		if(a == b || !isa<LoadNode>(a)) return true;
-		U32 group = addrs.get(cast<LoadNode>(a)->getPointer()).group;
-		return group == addrs.get(cast<LoadNode>(b)->getPointer()).group;
+		U32 group = memory.addrOf(cast<LoadNode>(a)->getPointer()).group;
+		return group == memory.addrOf(cast<LoadNode>(b)->getPointer()).group;
 	}
 
 	// x86 has no packed neg or not, so 0 - x and x ^ -1
