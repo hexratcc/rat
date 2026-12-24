@@ -10,13 +10,28 @@
 #include "core.h"
 
 #include "analysis/address.h"
+#include "ir/node.h"
 #include "ir/opcode.h"
 #include "pass/pass.h"
 
 namespace rat {
-	struct LoadNode;
-	struct StoreNode;
-	struct Type;
+	namespace detail {
+		using TypeSet = U8; // see TypeBit in slp.cpp
+
+		TypeSet typeBits(const Type* type);
+		B32 accepts(TypeSet types, const Type* type);
+		B32 hasRule(const Node* lane);
+		B32 shiftsPastWidth(const Node* shift);
+		I32 opCost(const Node* node);
+		B32 needsPoolLoad(NodeSpan lanes);
+
+		B32 isMinMax(const Node* node);
+		B32 isSameStep(const Node* node, const Node* root);
+
+		B32 isNarrowable(Opcode op);
+		B32 isDemotable(const Node* lane, const Node* wide0);
+		Opcode narrowOpcode(const Node* wide);
+	} // namespace detail
 
 	struct SlpPass : FunctionPass {
 		static constexpr U32 kVecBytes = 16; // SSE
@@ -61,8 +76,6 @@ namespace rat {
 		static Terms flatten(Node* root, Terms& steps);
 		Node* foldLanes(Node* root, const List<Node*>& termVectors, const Terms& terms);
 		Node* combine(Node* root, Node* a, Node* b);
-		static B32 isMinMax(const Node* node);
-		static B32 sameStep(const Node* node, const Node* root);
 		B32 loadsBeforeCall();
 		const List<Node*>& effectsOn(const Node* state);
 
@@ -82,7 +95,6 @@ namespace rat {
 		Node* vectorOp(const Lanes& lanes);
 		B32 opFits(const Lanes& lanes, Opcode alt);
 		Node* demote(const Lanes& lanes);
-		static B32 demotable(const Node* lane, const Node* wide0);
 		Node* narrowOperand(Node* wide, Type* narrowType);
 		Node* matchedInput(Node* lane, Node* lane0, U32 k);
 		B32 alike(Node* a, Node* b);
@@ -90,8 +102,6 @@ namespace rat {
 		Node* blend(const Lanes& lanes, Node* node, Node* other);
 		Node* addSubShuffled(const Lanes& lanes);
 		static B32 addSubOrder(const Lanes& lanes);
-		static U8 typeBits(const Type* type);
-		static B32 hasRule(const Node* lane);
 		Type* laneType(const Node* lane);
 		Node* gather(const Lanes& lanes);
 		Node* addVector(const Lanes& lanes, Node* node, I32 cost);

@@ -11,8 +11,7 @@
 
 namespace rat {
 	namespace detail {
-		// One bit per scalar type, so a rule can name a set of types
-		enum TypeBit : U8 {
+		enum TypeBit : TypeSet {
 			kInt8 = 1,
 			kInt16 = 2,
 			kInt32 = 4,
@@ -27,11 +26,11 @@ namespace rat {
 
 		constexpr U32 kValueInput = 3; // of a store
 
-		// Lane types SSE packs for a range of opcodes, see hasRule
+		// An empty set accepts any type
 		struct LaneRule {
-			Opcode first, last; // inclusive, in Opcode order
-			U8 laneTypes;				// 0 for any, compares are i1 so they check inputTypes
-			U8 inputTypes;			// of input 0, 0 for any
+			Opcode first, last; // inclusive
+			TypeSet laneTypes;
+			TypeSet inputTypes; // of input 0
 		};
 
 		// clang-format off
@@ -55,6 +54,110 @@ namespace rat {
 			{Opcode::Select,  Opcode::Select,  kInt32Int64 | kFloat, 0},       // blendv, pminsd, minps
 		};
 		// clang-format on
+
+		TypeSet typeBits(const Type* type) {
+			if(type->isPtr()) return kPtr;
+			if(type->isInt(8)) return kInt8;
+			if(type->isInt(16)) return kInt16;
+			if(type->isInt(32)) return kInt32;
+			if(type->isInt(64)) return kInt64;
+			if(!type->isFloat()) return 0;
+			if(type->getFloatWidth() == 32) return kFloat32;
+			if(type->getFloatWidth() == 64) return kFloat64;
+			return 0;
+		}
+
+		B32 accepts(TypeSet types, const Type* type) { return !types || types & typeBits(type); }
+
+		B32 hasRule(const Node* lane) {
+			Opcode op = lane->getOpcode();
+			for(const LaneRule& rule : kLaneRules) {
+				if(op < rule.first || op > rule.last) continue;
+				if(!accepts(rule.laneTypes, lane->getType())) continue;
+				return accepts(rule.inputTypes, lane->getInput(0)->getType());
+			}
+			return false;
+		}
+
+		// A scalar shift wraps the amount, an SSE shift does not
+		B32 shiftsPastWidth(const Node* shift) {
+			const ConstantNode* amount = dyn_cast<ConstantNode>(shift->getInput(1));
+			return amount && (U64)amount->getValue() >= shift->getType()->getIntWidth();
+		}
+
+		I32 opCost(const Node* node) {
+			const Type* type = node->getType();
+			Opcode op = node->getOpcode();
+			// pshufb and a mask load. Scalar truncs are free, so we take back their gain
+			if(op == Opcode::Trunc) return 2 + (I32)type->getVecLanes();
+			// See emitByteShift and emitByteMul
+			if(type->getVecElement()->isInt(8)) {
+				if(op == Opcode::Mul) return 8;
+				if(op == Opcode::AShr) return 6;
+				if(isShiftOpcode(op)) return 3;
+			}
+			// A variable amount moves to xmm
+			if(isShiftOpcode(op) && !isa<ConstantNode>(node->getInput(1))) return 2;
+			return 1;
+		}
+
+		// Same test as fromPool in emitPack
+		B32 needsPoolLoad(NodeSpan lanes) {
+			if(isa<ConstantNode>(lanes[0])) return true;
+			for(Node* lane : lanes) {
+				const ConstantNode* constant = dyn_cast<ConstantNode>(lane);
+				if(constant && constant->getValue() != 0) return true;
+			}
+			return false;
+		}
+
+		B32 isMinMax(const Node* node) {
+			const SelectNode* select = dyn_cast<SelectNode>(node);
+			if(!select) return false;
+			const Node* compare = select->getCondition();
+			Opcode op = compare->getOpcode();
+			if(!isFloatOrderOpcode(op) && !isIntOrderOpcode(op)) return false;
+			if(compare->getUsers().size() != 1) return false;
+			return armsAreOperands(compare, select->getTrue(), select->getFalse());
+		}
+
+		B32 isSameStep(const Node* node, const Node* root) {
+			if(node->getOpcode() != root->getOpcode()) return false;
+			if(node->getType() != root->getType()) return false;
+			if(!isa<SelectNode>(root)) return true;
+			if(!isMinMax(node)) return false;
+			if(node->getInput(0)->getOpcode() != root->getInput(0)->getOpcode()) return false;
+			return picksCompareLhs(node) == picksCompareLhs(root);
+		}
+
+		// The low bits depend only on the low bits of the inputs. Right shifts are special, see
+		// isDemotable
+		B32 isNarrowable(Opcode op) {
+			return (op >= Opcode::Add && op <= Opcode::Mul) || (op >= Opcode::And && op <= Opcode::AShr);
+		}
+
+		B32 isDemotable(const Node* lane, const Node* wide0) {
+			if(lane->getOpcode() != Opcode::Trunc) return false;
+			const Node* wide = lane->getInput(0);
+			Opcode op = wide->getOpcode();
+			if(!isNarrowable(op) || wide->getUsers().size() != 1) return false;
+			if(op != wide0->getOpcode() || wide->getType() != wide0->getType()) return false;
+			if(!isShiftOpcode(op)) return true;
+			const ConstantNode* amount = dyn_cast<ConstantNode>(wide->getInput(1));
+			if(!amount || amount != wide0->getInput(1)) return false;
+			if((U64)amount->getValue() >= lane->getType()->getIntWidth()) return false;
+			if(op == Opcode::Shl) return true;
+			Opcode extend = wide->getInput(0)->getOpcode();
+			return isExtendOpcode(extend) && extend == wide0->getInput(0)->getOpcode();
+		}
+
+		// A right shift of a sext is an ashr on the narrow lanes, of a zext an lshr
+		Opcode narrowOpcode(const Node* wide) {
+			Opcode op = wide->getOpcode();
+			if(op != Opcode::LShr && op != Opcode::AShr) return op;
+			if(wide->getInput(0)->getOpcode() == Opcode::SExt) return Opcode::AShr;
+			return Opcode::LShr;
+		}
 	} // namespace detail
 
 	void SlpPass::printStats(const Module&, std::ostream& os) const {
@@ -114,7 +217,7 @@ namespace rat {
 		std::sort(stretch.begin(), stretch.end(), byAddress);
 		for(U32 start = 0; start < stretch.size();) {
 			const StoreAccess& first = stretch[start];
-			B32 scalar = typeBits(first.store->getValue()->getType()) != 0;
+			B32 scalar = detail::typeBits(first.store->getValue()->getType()) != 0;
 			U32 maxCount = scalar ? kVecBytes / first.size : 1;
 			U32 count = 1;
 			for(; count < maxCount && start + count < stretch.size(); ++count) {
@@ -169,16 +272,16 @@ namespace rat {
 	// Pack the chain that ends at root, then fold the lanes
 	void SlpPass::packReduction(Node* root) {
 		// min and max reassociate too
-		B32 minMax = isMinMax(root) && hasRule(root->getInput(0));
+		B32 minMax = detail::isMinMax(root) && detail::hasRule(root->getInput(0));
 		B32 reassociates = root->isCommutative() || minMax;
 		// Roots are i32, i64, f32 or f64, so i1 compares drop out. fsub and fdiv do not commute,
 		// folding them would raise flags the scalar code does not, fsub under directed rounding
-		U8 bits = typeBits(root->getType()) & (detail::kInt32Int64 | detail::kFloat);
+		U8 bits = detail::typeBits(root->getType()) & (detail::kInt32Int64 | detail::kFloat);
 		B32 floatRoot = bits & detail::kFloat;
 		// Only a live last step is a root
-		if(!reassociates || !bits || !hasRule(root) || !root->hasUsers()) return;
+		if(!reassociates || !bits || !detail::hasRule(root) || !root->hasUsers()) return;
 		for(Node* user : root->getUsers())
-			if(sameStep(user, root)) return;
+			if(detail::isSameStep(user, root)) return;
 		Terms steps = {root};													 // die with the pack
 		if(minMax) steps.push_back(root->getInput(0)); // the compare dies with its select
 		// A float root packs just its two operands, lane 0 op lane 1 is the scalar op exactly.
@@ -187,7 +290,7 @@ namespace rat {
 		Terms terms = {root->getInput(firstInput), root->getInput(firstInput + 1)};
 		if(!floatRoot)
 			terms = flatten(root, steps); // an int root packs its whole chain
-		else if(terms[0]->getOpcode() != terms[1]->getOpcode() || !hasRule(terms[0]))
+		else if(terms[0]->getOpcode() != terms[1]->getOpcode() || !detail::hasRule(terms[0]))
 			return; // both terms must be the same packable op
 		U32 laneCount = floatRoot ? 2 : kVecBytes / root->getType()->byteSize(ptrBytes);
 		U32 vectorCount = terms.size() / laneCount;
@@ -224,7 +327,7 @@ namespace rat {
 		while(!todo.empty()) {
 			Node* node = todo.back();
 			todo.pop_back();
-			B32 isStep = sameStep(node, root) && node->getUsers().size() == stepUsers;
+			B32 isStep = detail::isSameStep(node, root) && node->getUsers().size() == stepUsers;
 			B32 room = terms.size() + todo.size() + 2 <= kMaxTerms; // a step adds two terms
 			if(isStep && room) {
 				steps.push_back(node);
@@ -267,24 +370,6 @@ namespace rat {
 		if(!picksCompareLhs(root)) std::swap(inputs[0], inputs[1]);
 		Node* mask = fn->make(compare->getOpcode(), maskType, NodeSpan(inputs, 2));
 		return fn->make(Opcode::Select, type, {mask, a, b});
-	}
-
-	// Selects the smaller or larger operand of a compare only it uses
-	B32 SlpPass::isMinMax(const Node* node) {
-		if(!isa<SelectNode>(node)) return false;
-		const Node* compare = node->getInput(0);
-		Opcode op = compare->getOpcode();
-		B32 orders = isFloatOrderOpcode(op) || isIntOrderOpcode(op);
-		return orders && compare->getUsers().size() == 1 &&
-					 armsAreOperands(compare, node->getInput(1), node->getInput(2));
-	}
-
-	// Same op as root, for min and max also the same compare and direction
-	B32 SlpPass::sameStep(const Node* node, const Node* root) {
-		if(node->getOpcode() != root->getOpcode() || node->getType() != root->getType()) return false;
-		if(!isa<SelectNode>(root)) return true;
-		B32 sameCompare = node->getInput(0)->getOpcode() == root->getInput(0)->getOpcode();
-		return isMinMax(node) && sameCompare && picksCompareLhs(node) == picksCompareLhs(root);
 	}
 
 	// A call follows a wide load of the pack. The fold may land after it, and SysV saves no xmm
@@ -566,11 +651,7 @@ namespace rat {
 			return addVector(lanes, negOrNot(op, type, inputs[0]), 2);
 		Node* node = fn->make(op, type, NodeSpan(inputs, getOpcodeInfo(op).minInputs));
 		if(alt != op) return blend(lanes, node, fn->make(alt, type, NodeSpan(inputs, 2)));
-		I32 cost = 1;
-		if(shift && !isa<ConstantNode>(inputs[1])) ++cost; // a variable amount moves to xmm
-		// pshufb loads a mask. Scalar truncs are free, so their dead lanes save nothing
-		if(op == Opcode::Trunc) cost += 1 + (I32)lanes.size();
-		return addVector(lanes, node, cost);
+		return addVector(lanes, node, detail::opCost(node));
 	}
 
 	// The lanes fit the SSE op of lane 0, or its blend with alt
@@ -579,9 +660,7 @@ namespace rat {
 		Opcode op = lane0->getOpcode();
 		B32 shift = isShiftOpcode(op);
 		B32 blendable = isBinaryOpcode(op) && isBinaryOpcode(alt) && !shift && !isShiftOpcode(alt);
-		// SSE zeroes lanes shifted past the width
-		const ConstantNode* amount = shift ? dyn_cast<ConstantNode>(lane0->getInput(1)) : nullptr;
-		B32 pastWidth = amount && (U64)amount->getValue() >= lane0->getType()->getIntWidth();
+		B32 pastWidth = shift && detail::shiftsPastWidth(lane0);
 		if((alt != op && !blendable) || pastWidth) return false;
 		B32 floatOrder = op >= Opcode::FLt && op <= Opcode::FGe;
 		// cmpltps signals on a quiet NaN, our ucomiss does not. Full width compares pack anyway,
@@ -590,10 +669,11 @@ namespace rat {
 				floatOrder && lanes.size() * lane0->getInput(0)->getType()->byteSize(ptrBytes) < kVecBytes;
 		for(Node* lane : lanes) {
 			B32 sameOp = lane->getOpcode() == op || lane->getOpcode() == alt;
-			B32 quiet =
-					!signalingOrder || (lane->getUsers().size() == 1 && isMinMax(lane->getUsers()[0]));
+			B32 quiet = !signalingOrder ||
+									(lane->getUsers().size() == 1 && detail::isMinMax(lane->getUsers()[0]));
 			// SSE shifts every lane by one amount
-			if(!sameOp || !hasRule(lane) || !quiet || (shift && lane->getInput(1) != lane0->getInput(1)))
+			if(!sameOp || !detail::hasRule(lane) || !quiet ||
+				 (shift && lane->getInput(1) != lane0->getInput(1)))
 				return false;
 		}
 		return true;
@@ -604,18 +684,13 @@ namespace rat {
 	Node* SlpPass::demote(const Lanes& lanes) {
 		Node* lane0 = lanes[0];
 		Type* narrowType = lane0->getType();
-		B32 narrow = typeBits(narrowType) & detail::kNarrow;
+		B32 narrow = detail::typeBits(narrowType) & detail::kNarrow;
 		if(lane0->getOpcode() != Opcode::Trunc || !narrow || !budget) return nullptr;
 		Node* wide0 = lane0->getInput(0);
 		for(Node* lane : lanes)
-			if(!demotable(lane, wide0)) return nullptr;
+			if(!detail::isDemotable(lane, wide0)) return nullptr;
 		--budget;
-		Opcode op = wide0->getOpcode();
-		B32 shift = isShiftOpcode(op);
-		// A right shift of a sext is an ashr on the narrow lanes, of a zext an lshr
-		Opcode narrowOp = op;
-		if(shift && op != Opcode::Shl)
-			narrowOp = wide0->getInput(0)->getOpcode() == Opcode::SExt ? Opcode::AShr : Opcode::LShr;
+		B32 shift = isShiftOpcode(wide0->getOpcode());
 		Node* inputs[2] = {nullptr, shift ? wide0->getInput(1) : nullptr};
 		U32 operandCount = shift ? 1 : 2;
 		for(U32 k = 0; k < operandCount; ++k) {
@@ -627,31 +702,8 @@ namespace rat {
 			if(!inputs[k]) return nullptr;
 		}
 		Type* type = fn->types().getVec(narrowType, lanes.size());
-		Node* node = fn->make(narrowOp, type, NodeSpan(inputs, 2));
-		// SSE has no byte shift or multiply, see emitByteShift and emitByteMul
-		I32 cost = 1;
-		if(narrowType->isInt(8) && shift) cost = narrowOp == Opcode::AShr ? 6 : 3;
-		if(narrowType->isInt(8) && op == Opcode::Mul) cost = 8;
-		return addVector(lanes, node, cost);
-	}
-
-	// lane truncs an op like wide0 that only the trunc uses, so the op dies too
-	B32 SlpPass::demotable(const Node* lane, const Node* wide0) {
-		if(lane->getOpcode() != Opcode::Trunc) return false;
-		const Node* wide = lane->getInput(0);
-		Opcode op = wide->getOpcode();
-		B32 narrowable =
-				(op >= Opcode::Add && op <= Opcode::Mul) || (op >= Opcode::And && op <= Opcode::AShr);
-		B32 sameOp = op == wide0->getOpcode() && wide->getType() == wide0->getType();
-		if(!narrowable || !sameOp || wide->getUsers().size() != 1) return false;
-		if(!isShiftOpcode(op)) return true;
-		// One amount for all lanes, a constant below the narrow width, see emitByteShift
-		const ConstantNode* amount = dyn_cast<ConstantNode>(wide->getInput(1));
-		B32 belowWidth = amount && (U64)amount->getValue() < lane->getType()->getIntWidth();
-		if(wide->getInput(1) != wide0->getInput(1) || !belowWidth) return false;
-		// A right shift needs the same sext or zext as wide0
-		Opcode ext = wide->getInput(0)->getOpcode();
-		return op == Opcode::Shl || (isExtendOpcode(ext) && ext == wide0->getInput(0)->getOpcode());
+		Node* node = fn->make(detail::narrowOpcode(wide0), type, NodeSpan(inputs, 2));
+		return addVector(lanes, node, detail::opCost(node));
 	}
 
 	// The narrow value that wide extends, or a constant cut to the narrow type
@@ -734,26 +786,6 @@ namespace rat {
 		return true;
 	}
 
-	// 0 for i1 and non-scalar types
-	U8 SlpPass::typeBits(const Type* type) {
-		using namespace detail;
-		if(type->isPtr()) return kPtr;
-		if(type->isFloat())
-			return (type->getFloatWidth() == 32) * kFloat32 | (type->getFloatWidth() == 64) * kFloat64;
-		return type->isInt(8) * kInt8 | type->isInt(16) * kInt16 | type->isInt(32) * kInt32 |
-					 type->isInt(64) * kInt64;
-	}
-
-	// Some kLaneRules row covers the opcode and types of lane
-	B32 SlpPass::hasRule(const Node* lane) {
-		Opcode op = lane->getOpcode();
-		U8 laneBits = typeBits(lane->getType());
-		for(const detail::LaneRule& rule : detail::kLaneRules)
-			if(op >= rule.first && op <= rule.last && (!rule.laneTypes || (laneBits & rule.laneTypes)))
-				return !rule.inputTypes || (typeBits(lane->getInput(0)->getType()) & rule.inputTypes);
-		return false;
-	}
-
 	// A compare lane is a mask as wide as its operands
 	Type* SlpPass::laneType(const Node* lane) {
 		if(!isCompareOpcode(lane->getOpcode())) return lane->getType();
@@ -764,21 +796,17 @@ namespace rat {
 	Node* SlpPass::gather(const Lanes& lanes) {
 		Node* lane0 = lanes[0];
 		I32 variables = 0;
-		B32 poolLoad = isa<ConstantNode>(lane0);
-		for(Node* lane : lanes) {
-			const ConstantNode* constant = dyn_cast<ConstantNode>(lane);
-			variables += !constant;
-			poolLoad |= constant && constant->getValue() != 0;
-		}
+		for(Node* lane : lanes)
+			if(!isa<ConstantNode>(lane)) ++variables;
 		// Scalars only. x86 inserts only dwords and qwords, so narrow lanes must be constants
-		U8 bits = typeBits(lane0->getType());
+		U8 bits = detail::typeBits(lane0->getType());
 		if(!bits || (variables && (bits & detail::kNarrow))) return nullptr;
 		Type* type = fn->types().getVec(lane0->getType(), lanes.size());
 		// The same variable in every lane
 		if(variables && lanes.allSame())
 			return addVector(lanes, fn->make(Opcode::Splat, type, {lane0}), 1);
 		Node* pack = fn->make(Opcode::Pack, type, lanes);
-		return addVector(lanes, pack, variables + poolLoad);
+		return addVector(lanes, pack, variables + detail::needsPoolLoad(lanes));
 	}
 
 	// cost counts against the pack gain
