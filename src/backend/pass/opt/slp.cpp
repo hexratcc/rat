@@ -1,5 +1,6 @@
 #include "pass/opt/slp.h"
 
+#include "hash.h"
 #include "ir/function.h"
 #include "ir/node.h"
 #include "ir/type.h"
@@ -67,6 +68,7 @@ namespace rat {
 		LoadCanonPass::Handoff handoff = LoadCanonPass::takeHandoff(function);
 		addrs = std::move(handoff.addrs);
 		storedObjects.clear();
+		loadsOn.clear();
 		for(const List<StoreNode*>& chain : handoff.chains)
 			for(StoreNode* store : chain) storedObjects.insert(addrs.get(store->getPointer()).object);
 		U32 packsBefore = packedWindows + packedReductions;
@@ -77,6 +79,7 @@ namespace rat {
 			if(packChain(handoff.chains[c])) keepsHoists[c] = true;
 		// Other chains get their loads back, hoisted loads would sit far from their use
 		LoadCanonPass::unhoistLoads(handoff.hoists, keepsHoists);
+		loadsOn.clear(); // unhoisted loads changed their state
 		function.eliminateDeadNodes();
 		// Walk a copy, packing adds nodes
 		for(Node* node : List<Node*>(function.begin(), function.end())) packReduction(node);
@@ -373,6 +376,7 @@ namespace rat {
 			Node* state = lane0->getMemory();
 			Node* one =
 					fn->make(Opcode::Load, scalarType, {lane0->getControl(), state, lane0->getPointer()});
+			indexLoad(cast<LoadNode>(one)); // may fill a hole when the lanes are dead
 			return addVector(lanes, fn->make(Opcode::Splat, type, {one}), 1);
 		}
 		if(forwardStalls(cast<LoadNode>(low[0]), size * (low.size() + high.size()))) return nullptr;
@@ -415,10 +419,7 @@ namespace rat {
 		U32 width = top - start < laneCount ? laneCount : 2 * laneCount; // one window or two
 		// Fill holes with other loads of the state, then slide down to the first full window
 		if(std::count(frame + start, frame + start + width, nullptr))
-			for(Node* user : lane0->getMemory()->getUsers()) {
-				U32 slot = slotOf(user, lane0, frameSize);
-				if(slot < frameSize && !frame[slot] && user->hasUsers()) frame[slot] = user;
-			}
+			fillHoles(frame, frameSize, lane0);
 		for(; std::count(frame + start, frame + start + width, nullptr); --start)
 			if(!start) return false; // no full window
 		for(U32 i = 0; i < laneCount; ++i) {
@@ -431,6 +432,46 @@ namespace rat {
 		low.assign(frame + start, frame + start + laneCount);
 		high.assign(frame + start + laneCount, frame + start + width);
 		return top - start < width; // no lane above the windows
+	}
+
+	// Put a live load of lane0's state in each empty slot. A scan of the users of the state for each
+	// window would be quadratic
+	void SlpPass::fillHoles(Node** frame, U32 frameSize, LoadNode* lane0) {
+		Node* state = lane0->getMemory();
+		auto [entry, isNew] = loadsOn.try_emplace(state);
+		if(isNew)
+			for(Node* user : state->getUsers())
+				if(LoadNode* load = dyn_cast<LoadNode>(user)) indexLoad(load);
+		Addr addr = addrs.get(lane0->getPointer());
+		I64 size = lane0->getType()->byteSize(ptrBytes);
+		addr.offset -= frameSize / 2 * size; // slot 0
+		for(U32 slot = 0; slot < frameSize; ++slot, addr.offset += size) {
+			if(frame[slot]) continue;
+			auto loads = entry->second.find(loadKey(addr, lane0));
+			if(loads == entry->second.end()) continue;
+			for(LoadNode* load : loads->second)
+				if(load->hasUsers() && slotOf(load, lane0, frameSize) == slot) {
+					frame[slot] = load;
+					break;
+				}
+		}
+	}
+
+	// States without a hole have no index
+	void SlpPass::indexLoad(LoadNode* load) {
+		auto loads = loadsOn.find(load->getMemory());
+		if(loads == loadsOn.end()) return;
+		loads->second[loadKey(addrs.get(load->getPointer()), load)].push_back(load);
+	}
+
+	// Key of addr with the type and control of load. Other loads may share it, slotOf tells them apart
+	U64 SlpPass::loadKey(const Addr& addr, const LoadNode* load) {
+		U64 key = kFnvBasis;
+		hashMix(key, addr.group);
+		hashMix(key, (U64)addr.offset);
+		hashMix(key, load->getType()->getUid());
+		hashMix(key, load->getControl()->getId());
+		return key;
 	}
 
 	// Frame slot of node with lane0 in the middle, frameSize if no matching load or out of range

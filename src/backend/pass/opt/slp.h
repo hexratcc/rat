@@ -72,6 +72,9 @@ namespace rat {
 		Node* wideLoad(const Lanes& lanes);
 		Node* windowLoad(const Lanes& window, Type* type);
 		B32 loadWindows(const Lanes& lanes, LoadNode* lane0, U16& sel, Lanes& low, Lanes& high);
+		void fillHoles(Node** frame, U32 frameSize, LoadNode* lane0);
+		void indexLoad(LoadNode* load);
+		static U64 loadKey(const Addr& addr, const LoadNode* load);
 		U32 slotOf(Node* node, LoadNode* lane0, U32 frameSize);
 		B32 forwardStalls(LoadNode* first, U32 bytes);
 		B32 callWrites(Node* state, U32 object);
@@ -104,5 +107,7 @@ namespace rat {
 		U32 packedReductions = 0;
 		List<U32> movedChains; // node id -> 1 + chain of a moved load, from loadcanon
 		List<B32> keepsHoists; // per chain, see runOnFunction
+		// loads of a state by loadKey, filled at the first hole of the state
+		Map<const Node*, Map<U64, List<LoadNode*>>> loadsOn;
 	};
 } // namespace rat
