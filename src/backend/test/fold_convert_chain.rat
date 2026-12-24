@@ -1,0 +1,104 @@
+@name fold: int resize chains collapse onto the innermost value, zext(trunc x) needs known zero dropped bits or becomes a mask, chains that change bits or share the inner ext stay
+@passes fold verify
+
+@input
+func chains(ptr, i8, i32, i16, i64) -> void {
+	v0 = start : (ctrl, mem, ptr, i8, i32, i16, i64)
+	v1 = stop : ctrl v165
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i8  #3 "arg1" of v0
+	v7 = proj : i32  #4 "arg2" of v0
+	v8 = proj : i16  #5 "arg3" of v0
+	v10 = proj : i64  #6 "arg4" of v0
+	v100 = zext : i32 v5
+	v101 = zext : i64 v100
+	v102 = store : mem v2, v3, v4, v101
+	v106 = zext : i16 v5
+	v107 = sext : i64 v106
+	v108 = store : mem v2, v102, v4, v107
+	v109 = zext : i32 v5
+	v110 = trunc : i8 v109
+	v111 = store : mem v2, v108, v4, v110
+	v115 = sext : i64 v5
+	v116 = trunc : i16 v115
+	v117 = store : mem v2, v111, v4, v116
+	v121 = sext : i32 v5
+	v122 = zext : i64 v121
+	v123 = store : mem v2, v117, v4, v122
+	v124 = trunc : i8 v7
+	v125 = sext : i32 v124
+	v126 = store : mem v2, v123, v4, v125
+	v127 = trunc : i8 v8
+	v128 = zext : i32 v127
+	v129 = store : mem v2, v126, v4, v128
+	v130 = trunc : i32 v10
+	v131 = zext : i64 v130
+	v132 = store : mem v2, v129, v4, v131
+	v133 = zext : i32 v5
+	v134 = zext : i64 v133
+	v135 = zext : i64 v133
+	v136 = add : i64 v134, v135
+	v137 = trunc : i32 v136
+	v138 = add : i32 v137, v133
+	v139 = zext : i64 v138
+	v140 = store : mem v2, v132, v4, v139
+	v147 = const : i32  255
+	v148 = and : i32 v7, v147
+	v149 = trunc : i16 v148
+	v150 = zext : i64 v149
+	v151 = store : mem v2, v140, v4, v150
+	v157 = trunc : i8 v7
+	v158 = zext : i32 v157
+	v159 = store : mem v2, v151, v4, v158
+	v165 = return : ctrl v2, v159
+}
+
+@expect
+func chains(ptr, i8, i32, i16, i64) -> void {
+	v0 = start : (ctrl, mem, ptr, i8, i32, i16, i64)
+	v1 = stop : ctrl v49
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i8  #3 "arg1" of v0
+	v6 = proj : i32  #4 "arg2" of v0
+	v7 = proj : i16  #5 "arg3" of v0
+	v8 = proj : i64  #6 "arg4" of v0
+	v11 = store : mem v2, v3, v4, v50
+	v14 = store : mem v2, v11, v4, v51
+	v17 = store : mem v2, v14, v4, v5
+	v20 = store : mem v2, v17, v4, v52
+	v21 = sext : i32 v5
+	v22 = zext : i64 v21
+	v23 = store : mem v2, v20, v4, v22
+	v24 = trunc : i8 v6
+	v25 = sext : i32 v24
+	v26 = store : mem v2, v23, v4, v25
+	v27 = trunc : i8 v7
+	v28 = zext : i32 v27
+	v29 = store : mem v2, v26, v4, v28
+	v30 = trunc : i32 v8
+	v31 = zext : i64 v30
+	v32 = store : mem v2, v29, v4, v31
+	v33 = zext : i32 v5
+	v34 = zext : i64 v33
+	v35 = zext : i64 v33
+	v36 = add : i64 v34, v35
+	v37 = trunc : i32 v36
+	v38 = add : i32 v37, v33
+	v39 = zext : i64 v38
+	v40 = store : mem v2, v32, v4, v39
+	v41 = const : i32  255
+	v42 = and : i32 v6, v41
+	v45 = store : mem v2, v40, v4, v53
+	v48 = store : mem v2, v45, v4, v55
+	v49 = return : ctrl v2, v48
+	v50 = zext : i64 v5
+	v51 = zext : i64 v5
+	v52 = sext : i16 v5
+	v53 = zext : i64 v42
+	v54 = const : i32  255
+	v55 = and : i32 v6, v54
+}

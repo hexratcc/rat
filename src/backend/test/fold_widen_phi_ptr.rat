@@ -1,0 +1,91 @@
+@name fold: a merge phi of zero-high truncs widens, one of ptr truncs with a ptr zext user stays, a mask of a ptr trunc stays
+@passes fold
+
+@input
+func ints(i64, i64) -> i64 {
+	v0 = start : (ctrl, mem, i64, i64)
+	v1 = stop : ctrl v99
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : i64  #3 "arg1" of v0
+	v6 = const : i64  255
+	v7 = and : i64 v4, v6
+	v8 = and : i64 v5, v6
+	v9 = trunc : i32 v7
+	v10 = trunc : i32 v8
+	v11 = region : ctrl v2, v2
+	v12 = phi : i32 v11, v9, v10
+	v13 = zext : i64 v12
+	v99 = return : ctrl v11, v3, v13
+}
+
+func ptrs(ptr, ptr) -> ptr {
+	v0 = start : (ctrl, mem, ptr, ptr)
+	v1 = stop : ctrl v99
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = trunc : i32 v4
+	v7 = trunc : i32 v5
+	v8 = region : ctrl v2, v2
+	v9 = phi : i32 v8, v6, v7
+	v10 = zext : ptr v9
+	v99 = return : ctrl v8, v3, v10
+}
+
+func ptrmask(ptr) -> i32 {
+	v0 = start : (ctrl, mem, ptr)
+	v1 = stop : ctrl v99
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = trunc : i32 v4
+	v6 = const : i32  255
+	v7 = and : i32 v5, v6
+	v99 = return : ctrl v2, v3, v7
+}
+
+@expect
+func ints(i64, i64) -> i64 {
+	v0 = start : (ctrl, mem, i64, i64)
+	v1 = stop : ctrl v99
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : i64  #3 "arg1" of v0
+	v6 = const : i64  255
+	v7 = and : i64 v4, v6
+	v8 = and : i64 v5, v6
+	v11 = region : ctrl v2, v2
+	v12 = phi : i64 v11, v7, v8
+	v99 = return : ctrl v11, v3, v12
+}
+
+func ptrs(ptr, ptr) -> ptr {
+	v0 = start : (ctrl, mem, ptr, ptr)
+	v1 = stop : ctrl v99
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = trunc : i32 v4
+	v7 = trunc : i32 v5
+	v8 = region : ctrl v2, v2
+	v9 = phi : i32 v8, v6, v7
+	v10 = zext : ptr v9
+	v99 = return : ctrl v8, v3, v10
+}
+
+func ptrmask(ptr) -> i32 {
+	v0 = start : (ctrl, mem, ptr)
+	v1 = stop : ctrl v99
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = trunc : i32 v4
+	v6 = const : i32  255
+	v7 = and : i32 v5, v6
+	v99 = return : ctrl v2, v3, v7
+}

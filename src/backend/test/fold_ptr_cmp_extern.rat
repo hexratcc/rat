@@ -1,0 +1,40 @@
+@name fold: an extern may be weak, so its address against null stays, a defined global folds
+@passes fold
+
+@input
+var g : i32 = ""
+
+func compares(ptr) -> void {
+	v0 = start : (ctrl, mem, ptr)
+	v1 = stop : ctrl v13
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = global : ptr  "ext"
+	v6 = const : ptr  0
+	v7 = ne : i1 v5, v6
+	v8 = store : mem v2, v3, v4, v7
+	v9 = global : ptr  "g"
+	v10 = const : ptr  0
+	v11 = ne : i1 v9, v10
+	v12 = store : mem v2, v8, v4, v11
+	v13 = return : ctrl v2, v12
+}
+
+@expect
+var g : i32 = ""
+
+func compares(ptr) -> void {
+	v0 = start : (ctrl, mem, ptr)
+	v1 = stop : ctrl v13
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = global : ptr  "ext"
+	v6 = const : ptr  0
+	v7 = ne : i1 v5, v6
+	v8 = store : mem v2, v3, v4, v7
+	v12 = store : mem v2, v8, v4, v14
+	v13 = return : ctrl v2, v12
+	v14 = const : i1  1
+}

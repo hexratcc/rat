@@ -1,0 +1,112 @@
+@name fold: an and that only clears known zero bits is dropped, one that may clear a set bit or reads a merge of more than 8 values stays
+@passes fold verify
+
+@input
+func masks(ptr, i8, i1, i32) -> void {
+	v0 = start : (ctrl, mem, ptr, i8, i1, i32)
+	v1 = stop : ctrl v153
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i8  #3 "arg1" of v0
+	v6 = proj : i1  #4 "arg2" of v0
+	v7 = proj : i32  #5 "arg3" of v0
+	v100 = zext : i32 v5
+	v101 = const : i32  1
+	v102 = lshr : i32 v100, v101
+	v103 = const : i32  127
+	v104 = and : i32 v102, v103
+	v105 = store : mem v2, v3, v4, v104
+	v106 = zext : i32 v5
+	v108 = ashr : i32 v106, v101
+	v110 = and : i32 v108, v103
+	v111 = store : mem v2, v105, v4, v110
+	v112 = zext : i32 v5
+	v113 = const : i32  4
+	v114 = shl : i32 v112, v113
+	v115 = const : i32  4080
+	v116 = and : i32 v114, v115
+	v117 = store : mem v2, v111, v4, v116
+	v118 = zext : i32 v5
+	v119 = const : i32  128
+	v120 = or : i32 v118, v119
+	v121 = select : i32 v6, v120, v118
+	v122 = const : i32  255
+	v123 = and : i32 v121, v122
+	v124 = store : mem v2, v117, v4, v123
+	v131 = const : i32  24
+	v132 = ashr : i32 v7, v131
+	v134 = and : i32 v132, v122
+	v135 = store : mem v2, v124, v4, v134
+	v148 = zext : i32 v5
+	v149 = select : i32 v6, v148, v7
+	v151 = and : i32 v149, v122
+	v152 = store : mem v2, v135, v4, v151
+	v153 = return : ctrl v2, v152
+}
+
+func widemerge(i1) -> i32 {
+	v0 = start : (ctrl, mem, i1)
+	v1 = stop : ctrl v99
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v8 = region : ctrl v2, v2, v2, v2, v2, v2, v2, v2, v2
+	v10 = const : i32  1
+	v11 = const : i32  2
+	v12 = phi : i32 v8, v10, v11, v10, v11, v10, v11, v10, v11, v10
+	v13 = const : i32  3
+	v14 = and : i32 v12, v13
+	v99 = return : ctrl v8, v3, v14
+}
+
+@expect
+func masks(ptr, i8, i1, i32) -> void {
+	v0 = start : (ctrl, mem, ptr, i8, i1, i32)
+	v1 = stop : ctrl v39
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i8  #3 "arg1" of v0
+	v6 = proj : i1  #4 "arg2" of v0
+	v7 = proj : i32  #5 "arg3" of v0
+	v8 = zext : i32 v5
+	v9 = const : i32  1
+	v10 = lshr : i32 v8, v9
+	v13 = store : mem v2, v3, v4, v10
+	v14 = zext : i32 v5
+	v15 = ashr : i32 v14, v9
+	v17 = store : mem v2, v13, v4, v15
+	v18 = zext : i32 v5
+	v19 = const : i32  4
+	v20 = shl : i32 v18, v19
+	v23 = store : mem v2, v17, v4, v20
+	v24 = zext : i32 v5
+	v25 = const : i32  128
+	v26 = or : i32 v24, v25
+	v27 = select : i32 v6, v26, v24
+	v28 = const : i32  255
+	v30 = store : mem v2, v23, v4, v27
+	v31 = const : i32  24
+	v32 = ashr : i32 v7, v31
+	v33 = and : i32 v32, v28
+	v34 = store : mem v2, v30, v4, v33
+	v35 = zext : i32 v5
+	v36 = select : i32 v6, v35, v7
+	v37 = and : i32 v36, v28
+	v38 = store : mem v2, v34, v4, v37
+	v39 = return : ctrl v2, v38
+}
+
+func widemerge(i1) -> i32 {
+	v0 = start : (ctrl, mem, i1)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = region : ctrl v2, v2, v2, v2, v2, v2, v2, v2, v2
+	v5 = const : i32  1
+	v6 = const : i32  2
+	v7 = phi : i32 v4, v5, v6, v5, v6, v5, v6, v5, v6, v5
+	v8 = const : i32  3
+	v9 = and : i32 v7, v8
+	v10 = return : ctrl v4, v3, v9
+}

@@ -1,0 +1,122 @@
+@name fold: a narrow loop phi fed by zero-high truncs becomes a wide phi, one fed by a set high bit stays, a climbing phi keeps a mask
+@passes fold verify
+
+@input
+func shift(i8, i1) -> i8 {
+	v0 = start : (ctrl, mem, i8, i1)
+	v1 = stop : ctrl v30
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v7 = const : i32  1
+	v8 = region : ctrl  loop v2, v12
+	v11 = if : (ctrl, ctrl) v8, v5
+	v12 = proj : ctrl  #0 "then" of v11
+	v13 = proj : ctrl  #1 "else" of v11
+	v14 = phi : i8 v8, v4, v18
+	v15 = zext : i32 v14
+	v16 = lshr : i32 v15, v7
+	v17 = xor : i32 v16, v7
+	v18 = trunc : i8 v17
+	v30 = return : ctrl v13, v3, v14
+}
+
+func high(i8, i1) -> i32 {
+	v0 = start : (ctrl, mem, i8, i1)
+	v1 = stop : ctrl v30
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v8 = region : ctrl  loop v2, v12
+	v11 = if : (ctrl, ctrl) v8, v5
+	v12 = proj : ctrl  #0 "then" of v11
+	v13 = proj : ctrl  #1 "else" of v11
+	v14 = phi : i8 v8, v4, v18
+	v15 = zext : i32 v14
+	v16 = const : i32  256
+	v17 = or : i32 v15, v16
+	v18 = trunc : i8 v17
+	v30 = return : ctrl v13, v3, v15
+}
+
+func climb(i8, i1) -> i32 {
+	v0 = start : (ctrl, mem, i8, i1)
+	v1 = stop : ctrl v30
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v7 = const : i32  1
+	v8 = region : ctrl  loop v2, v12
+	v11 = if : (ctrl, ctrl) v8, v5
+	v12 = proj : ctrl  #0 "then" of v11
+	v13 = proj : ctrl  #1 "else" of v11
+	v15 = zext : i32 v4
+	v14 = phi : i32 v8, v15, v16
+	v16 = shl : i32 v14, v7
+	v17 = trunc : i8 v14
+	v18 = zext : i32 v17
+	v30 = return : ctrl v13, v3, v18
+}
+
+@expect
+func shift(i8, i1) -> i8 {
+	v0 = start : (ctrl, mem, i8, i1)
+	v1 = stop : ctrl v16
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v6 = const : i32  1
+	v7 = region : ctrl  loop v2, v9
+	v8 = if : (ctrl, ctrl) v7, v5
+	v9 = proj : ctrl  #0 "then" of v8
+	v10 = proj : ctrl  #1 "else" of v8
+	v13 = lshr : i32 v18, v6
+	v14 = xor : i32 v13, v6
+	v16 = return : ctrl v10, v3, v19
+	v17 = zext : i32 v4
+	v18 = phi : i32 v7, v17, v14
+	v19 = trunc : i8 v18
+}
+
+func high(i8, i1) -> i32 {
+	v0 = start : (ctrl, mem, i8, i1)
+	v1 = stop : ctrl v15
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v6 = region : ctrl  loop v2, v8
+	v7 = if : (ctrl, ctrl) v6, v5
+	v8 = proj : ctrl  #0 "then" of v7
+	v9 = proj : ctrl  #1 "else" of v7
+	v10 = phi : i8 v6, v4, v14
+	v11 = zext : i32 v10
+	v12 = const : i32  256
+	v13 = or : i32 v11, v12
+	v14 = trunc : i8 v13
+	v15 = return : ctrl v9, v3, v11
+}
+
+func climb(i8, i1) -> i32 {
+	v0 = start : (ctrl, mem, i8, i1)
+	v1 = stop : ctrl v16
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v6 = const : i32  1
+	v7 = region : ctrl  loop v2, v9
+	v8 = if : (ctrl, ctrl) v7, v5
+	v9 = proj : ctrl  #0 "then" of v8
+	v10 = proj : ctrl  #1 "else" of v8
+	v11 = zext : i32 v4
+	v12 = phi : i32 v7, v11, v13
+	v13 = shl : i32 v12, v6
+	v16 = return : ctrl v10, v3, v18
+	v17 = const : i32  255
+	v18 = and : i32 v12, v17
+}

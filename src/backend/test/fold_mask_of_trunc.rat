@@ -1,0 +1,45 @@
+@name fold: a mask inside the kept bits of ext(trunc x) reads x directly, a mask past them stays
+@passes fold verify
+
+@input
+func masks(ptr, i64, i16) -> void {
+	v0 = start : (ctrl, mem, ptr, i64, i16)
+	v1 = stop : ctrl v115
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v6 = proj : i64  #3 "arg1" of v0
+	v7 = proj : i16  #4 "arg2" of v0
+	v105 = trunc : i8 v6
+	v106 = sext : i32 v105
+	v107 = const : i32  7
+	v108 = and : i32 v106, v107
+	v109 = store : mem v2, v3, v4, v108
+	v110 = trunc : i8 v7
+	v111 = sext : i32 v110
+	v112 = const : i32  511
+	v113 = and : i32 v111, v112
+	v114 = store : mem v2, v109, v4, v113
+	v115 = return : ctrl v2, v114
+}
+
+@expect
+func masks(ptr, i64, i16) -> void {
+	v0 = start : (ctrl, mem, ptr, i64, i16)
+	v1 = stop : ctrl v17
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i64  #3 "arg1" of v0
+	v6 = proj : i16  #4 "arg2" of v0
+	v9 = const : i32  7
+	v11 = store : mem v2, v3, v4, v19
+	v12 = trunc : i8 v6
+	v13 = sext : i32 v12
+	v14 = const : i32  511
+	v15 = and : i32 v13, v14
+	v16 = store : mem v2, v11, v4, v15
+	v17 = return : ctrl v2, v16
+	v18 = trunc : i32 v5
+	v19 = and : i32 v18, v9
+}

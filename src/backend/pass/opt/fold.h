@@ -16,6 +16,9 @@
 namespace rat {
 	struct Node;
 	struct ConstantNode;
+	struct ConvertNode;
+	struct PhiNode;
+	struct SelectNode;
 	struct Type;
 
 	Node* constant(Function& fn, Type* type, I64 value);
@@ -34,11 +37,51 @@ namespace rat {
 		B32 matchVarConst(Node* n, Opcode want, Node*& base, I64& c);
 		Node* mkBin(Function& fn, Opcode op, Type* ty, Node* x, I64 c, B32 nsw = false);
 
+		// a phi taken to have zero bits while its own inputs are checked
+		struct KnownPhi {
+			PhiNode* phi;
+			U64 zero;
+		};
+
+		// a constant inclusive bound on x from a signed or unsigned compare
+		struct RangeBound {
+			Node* x;
+			U64 value; // biased, so signed bounds compare unsigned too
+			U64 bias;	 // the sign bit for a signed bound, else 0
+			B32 isLower;
+		};
+
+		constexpr U32 kKnownZeroDepth = 6;
+		constexpr U32 kKnownPhiRounds = 3;
+		constexpr U32 kKnownPhiInputs = 8;
+		// bits of n known zero, the walk stops at kKnownZeroDepth
+		U64 knownZero(Node* n, U32 depth = 0, const KnownPhi* assumed = nullptr);
+		U64 knownZeroShift(Opcode op, U64 zero, U32 w, Node* amount);
+		U64 knownZeroPhi(PhiNode* phi);
+		B32 highBitsZero(Node* n, U32 kept);
+		Node* zextOrTrunc(Function& fn, Node* x, Type* ty);
+		// input 0 of n when n has opcode op, else null, n may be null
+		Node* operandOf(Node* n, Opcode op);
+
+		Node* foldMaskOfTrunc(Function& fn, Type* ty, Node* lhs, Node* rhs);
+		Node* foldBitwiseFactor(Function& fn, Opcode op, Type* ty, Node* lhs, Node* rhs);
+		B32 matchRangeBound(Node* cmp, RangeBound& bound);
+		Node* foldRangeCheck(Function& fn, Node* lhs, Node* rhs);
 		Node* foldBinary(Function& fn, Opcode op, Node* lhs, Node* rhs, B32 nsw);
 		Node* foldUnary(Function& fn, Opcode op, Node* operand);
 		Node* foldCompare(Function& fn, Opcode op, Node* lhs, Node* rhs);
+		B32 isNonNullPtr(const Module& mod, Node* n);
+		Node* foldPtrCompare(Function& fn, Opcode op, Node* lhs, Node* rhs);
 		Node* foldBoolRetest(Function& fn, Opcode op, Node* lhs, ConstantNode* cr);
 		Node* foldConvert(Function& fn, Opcode op, Node* operand, Type* destType);
+		Node* foldConvertChain(Function& fn, Opcode op, ConvertNode* inner, Type* destType);
+		Node* foldSelect(Function& fn, SelectNode* s);
+		Node* foldSelectOfBool(Function& fn, Type* ty, Node* cond, Node* t, Node* f);
+		Node* boolSource(Node* cond);
+		Node* foldSelectOfBit(Function& fn, Node* cond, Node* t, Node* f);
+		Node* foldSelectOfTruncs(Function& fn, Node* cond, Node* t, Node* f);
+		Node* widenPhi(Function& fn, PhiNode* phi);
+		Node* widenPhiTo(Function& fn, PhiNode* phi, Type* wide);
 		Node* foldBinaryIdentity(Function& fn, Opcode op, Type* ty, U32 w, Node* lhs, Node* rhs);
 		Node* foldSExtMask(Function& fn, Type* ty, Node* lhs, Node* rhs);
 		Node* foldRotate(Function& fn, U32 w, Node* lhs, Node* rhs);

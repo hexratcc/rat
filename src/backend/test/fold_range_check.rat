@@ -1,0 +1,109 @@
+@name fold: a constant range check is one unsigned compare of x - lo, mixed signs, two values, empty or unbounded ranges stay
+@passes fold verify
+
+@input
+func ranges(ptr, i8, i32, i32, i64) -> void {
+	v0 = start : (ctrl, mem, ptr, i8, i32, i32, i64)
+	v1 = stop : ctrl v154
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v7 = proj : i8  #3 "arg1" of v0
+	v8 = proj : i32  #4 "arg2" of v0
+	v9 = proj : i32  #5 "arg3" of v0
+	v10 = proj : i64  #6 "arg4" of v0
+	v112 = const : i8  -5
+	v113 = const : i8  100
+	v114 = slt : i1 v112, v7
+	v115 = sle : i1 v7, v113
+	v116 = and : i1 v115, v114
+	v117 = store : mem v2, v3, v4, v116
+	v118 = const : i32  -5
+	v119 = const : i32  -16
+	v120 = sle : i1 v118, v8
+	v121 = ule : i1 v8, v119
+	v122 = and : i1 v120, v121
+	v123 = store : mem v2, v117, v4, v122
+	v124 = const : i32  48
+	v125 = const : i32  57
+	v126 = sle : i1 v124, v8
+	v127 = sle : i1 v9, v125
+	v128 = and : i1 v126, v127
+	v129 = store : mem v2, v123, v4, v128
+	v130 = const : i32  58
+	v132 = sle : i1 v130, v8
+	v133 = sle : i1 v8, v125
+	v134 = and : i1 v132, v133
+	v135 = store : mem v2, v129, v4, v134
+	v136 = const : i32  1
+	v137 = const : i32  5
+	v138 = sle : i1 v136, v8
+	v139 = sle : i1 v137, v8
+	v140 = and : i1 v138, v139
+	v141 = store : mem v2, v135, v4, v140
+	v142 = const : i64  9223372036854775807
+	v143 = const : i64  5
+	v144 = slt : i1 v142, v10
+	v145 = sle : i1 v10, v143
+	v146 = and : i1 v144, v145
+	v147 = store : mem v2, v141, v4, v146
+	v148 = const : i32  0
+	v150 = ult : i1 v8, v148
+	v151 = ule : i1 v137, v8
+	v152 = and : i1 v150, v151
+	v153 = store : mem v2, v147, v4, v152
+	v154 = return : ctrl v2, v153
+}
+
+@expect
+func ranges(ptr, i8, i32, i32, i64) -> void {
+	v0 = start : (ctrl, mem, ptr, i8, i32, i32, i64)
+	v1 = stop : ctrl v49
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i8  #3 "arg1" of v0
+	v6 = proj : i32  #4 "arg2" of v0
+	v7 = proj : i32  #5 "arg3" of v0
+	v8 = proj : i64  #6 "arg4" of v0
+	v14 = store : mem v2, v3, v4, v53
+	v15 = const : i32  -5
+	v16 = const : i32  -16
+	v17 = sle : i1 v15, v6
+	v18 = ule : i1 v6, v16
+	v19 = and : i1 v17, v18
+	v20 = store : mem v2, v14, v4, v19
+	v21 = const : i32  48
+	v22 = const : i32  57
+	v23 = sle : i1 v21, v6
+	v24 = sle : i1 v7, v22
+	v25 = and : i1 v23, v24
+	v26 = store : mem v2, v20, v4, v25
+	v27 = const : i32  58
+	v28 = sle : i1 v27, v6
+	v29 = sle : i1 v6, v22
+	v30 = and : i1 v28, v29
+	v31 = store : mem v2, v26, v4, v30
+	v32 = const : i32  1
+	v33 = const : i32  5
+	v34 = sle : i1 v32, v6
+	v35 = sle : i1 v33, v6
+	v36 = and : i1 v34, v35
+	v37 = store : mem v2, v31, v4, v36
+	v38 = const : i64  9223372036854775807
+	v39 = const : i64  5
+	v40 = slt : i1 v38, v8
+	v41 = sle : i1 v8, v39
+	v42 = and : i1 v40, v41
+	v43 = store : mem v2, v37, v4, v42
+	v44 = const : i32  0
+	v45 = ult : i1 v6, v44
+	v46 = ule : i1 v33, v6
+	v47 = and : i1 v45, v46
+	v48 = store : mem v2, v43, v4, v47
+	v49 = return : ctrl v2, v48
+	v50 = const : i8  -4
+	v51 = sub : i8 v5, v50
+	v52 = const : i8  104
+	v53 = ule : i1 v51, v52
+}

@@ -1,0 +1,95 @@
+@name fold: select(c, x | 2^k, x) is x | (b << k) when c tests a 0 or 1 value b, other shapes stay
+@passes fold verify
+
+@input
+func selects(ptr, i32, i32, i32) -> void {
+	v0 = start : (ctrl, mem, ptr, i32, i32, i32)
+	v1 = stop : ctrl v150
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i32  #3 "arg1" of v0
+	v6 = proj : i32  #4 "arg2" of v0
+	v7 = proj : i32  #5 "arg3" of v0
+	v100 = const : i32  1
+	v101 = and : i32 v5, v100
+	v102 = eq : i1 v101, v100
+	v103 = const : i32  32768
+	v104 = or : i32 v6, v103
+	v105 = select : i32 v102, v104, v6
+	v106 = store : mem v2, v3, v4, v105
+	v108 = and : i32 v5, v100
+	v109 = const : i32  0
+	v110 = ne : i1 v108, v109
+	v111 = const : i32  -2147483648
+	v112 = or : i32 v6, v111
+	v113 = select : i32 v110, v112, v6
+	v114 = store : mem v2, v106, v4, v113
+	v116 = eq : i1 v5, v100
+	v118 = or : i32 v6, v103
+	v119 = select : i32 v116, v118, v6
+	v120 = store : mem v2, v114, v4, v119
+	v122 = and : i32 v5, v100
+	v123 = eq : i1 v122, v100
+	v124 = const : i32  16386
+	v125 = or : i32 v6, v124
+	v126 = select : i32 v123, v125, v6
+	v127 = store : mem v2, v120, v4, v126
+	v136 = and : i32 v5, v100
+	v138 = eq : i1 v136, v109
+	v140 = or : i32 v6, v103
+	v141 = select : i32 v138, v140, v6
+	v142 = store : mem v2, v127, v4, v141
+	v144 = and : i32 v5, v100
+	v145 = eq : i1 v144, v100
+	v147 = or : i32 v6, v103
+	v148 = select : i32 v145, v147, v7
+	v149 = store : mem v2, v142, v4, v148
+	v150 = return : ctrl v2, v149
+}
+
+@expect
+func selects(ptr, i32, i32, i32) -> void {
+	v0 = start : (ctrl, mem, ptr, i32, i32, i32)
+	v1 = stop : ctrl v42
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i32  #3 "arg1" of v0
+	v6 = proj : i32  #4 "arg2" of v0
+	v7 = proj : i32  #5 "arg3" of v0
+	v8 = const : i32  1
+	v9 = and : i32 v5, v8
+	v11 = const : i32  32768
+	v14 = store : mem v2, v3, v4, v45
+	v15 = and : i32 v5, v8
+	v16 = const : i32  0
+	v21 = store : mem v2, v14, v4, v48
+	v22 = eq : i1 v5, v8
+	v23 = or : i32 v6, v11
+	v24 = select : i32 v22, v23, v6
+	v25 = store : mem v2, v21, v4, v24
+	v26 = and : i32 v5, v8
+	v27 = eq : i1 v26, v8
+	v28 = const : i32  16386
+	v29 = or : i32 v6, v28
+	v30 = select : i32 v27, v29, v6
+	v31 = store : mem v2, v25, v4, v30
+	v32 = and : i32 v5, v8
+	v33 = eq : i1 v32, v16
+	v34 = or : i32 v6, v11
+	v35 = select : i32 v33, v34, v6
+	v36 = store : mem v2, v31, v4, v35
+	v37 = and : i32 v5, v8
+	v38 = eq : i1 v37, v8
+	v39 = or : i32 v6, v11
+	v40 = select : i32 v38, v39, v7
+	v41 = store : mem v2, v36, v4, v40
+	v42 = return : ctrl v2, v41
+	v43 = const : i32  15
+	v44 = shl : i32 v9, v43
+	v45 = or : i32 v6, v44
+	v46 = const : i32  31
+	v47 = shl : i32 v15, v46
+	v48 = or : i32 v6, v47
+}

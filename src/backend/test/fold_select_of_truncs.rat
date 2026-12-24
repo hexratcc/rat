@@ -1,0 +1,49 @@
+@name fold: a select of two truncs from one type is the trunc of a wide select, other mixes stay
+@passes fold verify
+
+@input
+func selects(ptr, i1, i32, i32, i1, i32, i64) -> void {
+	v0 = start : (ctrl, mem, ptr, i1, i32, i32, i1, i32, i64)
+	v1 = stop : ctrl v108
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v6 = proj : i32  #4 "arg2" of v0
+	v7 = proj : i32  #5 "arg3" of v0
+	v8 = proj : i1  #6 "arg4" of v0
+	v9 = proj : i32  #7 "arg5" of v0
+	v10 = proj : i64  #8 "arg6" of v0
+	v100 = trunc : i16 v6
+	v101 = trunc : i16 v7
+	v102 = select : i16 v5, v100, v101
+	v103 = store : mem v2, v3, v4, v102
+	v104 = trunc : i16 v9
+	v105 = trunc : i16 v10
+	v106 = select : i16 v8, v104, v105
+	v107 = store : mem v2, v103, v4, v106
+	v108 = return : ctrl v2, v107
+}
+
+@expect
+func selects(ptr, i1, i32, i32, i1, i32, i64) -> void {
+	v0 = start : (ctrl, mem, ptr, i1, i32, i32, i1, i32, i64)
+	v1 = stop : ctrl v18
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v6 = proj : i32  #4 "arg2" of v0
+	v7 = proj : i32  #5 "arg3" of v0
+	v8 = proj : i1  #6 "arg4" of v0
+	v9 = proj : i32  #7 "arg5" of v0
+	v10 = proj : i64  #8 "arg6" of v0
+	v11 = trunc : i16 v9
+	v12 = trunc : i16 v10
+	v13 = select : i16 v8, v11, v12
+	v14 = select : i32 v5, v6, v7
+	v15 = trunc : i16 v14
+	v16 = store : mem v2, v3, v4, v15
+	v17 = store : mem v2, v16, v4, v13
+	v18 = return : ctrl v2, v17
+}

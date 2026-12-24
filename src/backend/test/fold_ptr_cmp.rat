@@ -1,0 +1,65 @@
+@name fold: eq and ne fold for null against an alloc or global, for two constants and for one node, other pointer compares stay
+@passes fold verify
+
+@input
+var g : i32 = ""
+
+func compares(ptr, ptr, ptr) -> void {
+	v0 = start : (ctrl, mem, ptr, ptr, ptr)
+	v1 = stop : ctrl v121
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = proj : ptr  #4 "arg2" of v0
+	v100 = alloc : ptr  i32
+	v101 = const : ptr  0
+	v102 = eq : i1 v100, v101
+	v103 = store : mem v2, v3, v4, v102
+	v104 = global : ptr  "g"
+	v105 = const : ptr  0
+	v106 = ne : i1 v105, v104
+	v107 = store : mem v2, v103, v4, v106
+	v108 = const : ptr  16
+	v109 = const : ptr  0
+	v110 = eq : i1 v108, v109
+	v111 = store : mem v2, v107, v4, v110
+	v112 = const : ptr  0
+	v113 = eq : i1 v5, v112
+	v114 = store : mem v2, v111, v4, v113
+	v115 = alloc : ptr  i32
+	v116 = const : ptr  0
+	v117 = ult : i1 v116, v115
+	v118 = store : mem v2, v114, v4, v117
+	v119 = eq : i1 v6, v6
+	v120 = store : mem v2, v118, v4, v119
+	v121 = return : ctrl v2, v120
+}
+
+@expect
+var g : i32 = ""
+
+func compares(ptr, ptr, ptr) -> void {
+	v0 = start : (ctrl, mem, ptr, ptr, ptr)
+	v1 = stop : ctrl v21
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = const : ptr  0
+	v7 = eq : i1 v5, v6
+	v8 = alloc : ptr  i32
+	v9 = const : ptr  0
+	v10 = ult : i1 v9, v8
+	v11 = const : i1  0
+	v12 = const : i1  1
+	v13 = const : i1  0
+	v14 = const : i1  1
+	v15 = store : mem v2, v3, v4, v11
+	v16 = store : mem v2, v15, v4, v12
+	v17 = store : mem v2, v16, v4, v13
+	v18 = store : mem v2, v17, v4, v7
+	v19 = store : mem v2, v18, v4, v10
+	v20 = store : mem v2, v19, v4, v14
+	v21 = return : ctrl v2, v20
+}

@@ -1,8 +1,10 @@
 #include "pass/opt/fold.h"
 
 #include "ir/function.h"
+#include "ir/module.h"
 #include "ir/node.h"
 #include "ir/type.h"
+#include "target/target.h"
 
 namespace rat {
 	namespace detail {
@@ -48,6 +50,80 @@ namespace rat {
 			Node* b = fn.make(op, ty, {x, constant(fn, ty, c)});
 			b->setFlag(NodeFlag::Nsw, nsw);
 			return b;
+		}
+
+		U64 knownZero(Node* n, U32 depth, const KnownPhi* assumed) {
+			Type* ty = n->getType();
+			if(!ty->isInt()) return 0;
+			U64 all = maskW(-1, ty->getIntWidth());
+			if(ConstantNode* c = dyn_cast<ConstantNode>(n)) return ~(U64)c->getValue() & all;
+			if(assumed && assumed->phi == n) return assumed->zero;
+			if(depth >= kKnownZeroDepth) return 0;
+			Opcode op = n->getOpcode();
+			if(op == Opcode::Phi) return assumed ? 0 : knownZeroPhi(cast<PhiNode>(n));
+			if(op == Opcode::ZExt || op == Opcode::Trunc) {
+				Node* src = cast<ConvertNode>(n)->getOperand();
+				if(!src->getType()->isInt()) return 0; // a ptr trunc
+				U64 srcBits = maskW(-1, src->getType()->getIntWidth());
+				return (knownZero(src, depth + 1, assumed) | ~srcBits) & all; // zext clears the top
+			}
+			if(op == Opcode::Select) {
+				SelectNode* s = cast<SelectNode>(n);
+				U64 t = knownZero(s->getTrue(), depth + 1, assumed);
+				return t & knownZero(s->getFalse(), depth + 1, assumed);
+			}
+			if(!isBinaryOpcode(op)) return 0;
+			BinaryNode* b = cast<BinaryNode>(n);
+			if(isShiftOpcode(op) && !isa<ConstantNode>(b->getRHS())) return 0;
+			U64 lhs = knownZero(b->getLHS(), depth + 1, assumed);
+			if(isShiftOpcode(op)) return knownZeroShift(op, lhs, ty->getIntWidth(), b->getRHS());
+			if(op == Opcode::And) return lhs | knownZero(b->getRHS(), depth + 1, assumed);
+			if(op == Opcode::Or || op == Opcode::Xor)
+				return lhs & knownZero(b->getRHS(), depth + 1, assumed);
+			return 0;
+		}
+
+		U64 knownZeroShift(Opcode op, U64 zero, U32 w, Node* amount) {
+			ConstantNode* k = dyn_cast<ConstantNode>(amount);
+			if(!k || k->getValue() < 0 || k->getValue() >= (I64)w) return 0;
+			U32 s = (U32)k->getValue();
+			U64 all = maskW(-1, w);
+			if(op == Opcode::Shl) return ((zero << s) | ((1ULL << s) - 1)) & all;
+			B32 signZero = (zero >> (w - 1)) & 1;
+			if(op == Opcode::AShr && !signZero) return zero >> s; // the copied sign is unknown
+			return (zero >> s) | (all & ~(all >> s));
+		}
+
+		// guess all bits zero and shrink to what the inputs keep, a reproduced guess holds by induction
+		// inputs restart the depth and see no other phi
+		U64 knownZeroPhi(PhiNode* phi) {
+			if(phi->getValueCount() > kKnownPhiInputs) return 0; // a wide merge costs too much per query
+			KnownPhi guess{phi, maskW(-1, phi->getType()->getIntWidth())};
+			for(U32 round = 0; round < kKnownPhiRounds; ++round) {
+				U64 zero = guess.zero;
+				for(U32 i = 0, e = phi->getValueCount(); i < e && zero; ++i)
+					zero &= knownZero(phi->getValue(i), 0, &guess);
+				if(zero == guess.zero) return zero;
+				guess.zero = zero;
+			}
+			return 0;
+		}
+
+		// bits kept and above are known zero
+		B32 highBitsZero(Node* n, U32 kept) {
+			if(!n->getType()->isInt()) return false;
+			U64 high = maskW(-1, n->getType()->getIntWidth()) & ~maskW(-1, kept);
+			return (high & ~knownZero(n)) == 0;
+		}
+
+		Node* zextOrTrunc(Function& fn, Node* x, Type* ty) {
+			U32 xw = x->getType()->getIntWidth(), w = ty->getIntWidth();
+			if(xw == w) return x;
+			return fn.convert(xw < w ? Opcode::ZExt : Opcode::Trunc, x, ty);
+		}
+
+		Node* operandOf(Node* n, Opcode op) {
+			return n && n->getOpcode() == op ? n->getInput(0) : nullptr;
 		}
 	} // namespace detail
 
@@ -145,6 +221,9 @@ namespace rat {
 			case Opcode::And:
 				if(lhs == rhs || isAllOnesConst(rhs, w)) return lhs;
 				if(isZeroConst(rhs)) return constant(fn, ty, 0);
+				if(ConstantNode* mask = dyn_cast<ConstantNode>(rhs)) // only clears known zero bits
+					if((maskW(~mask->getValue(), w) & ~knownZero(lhs)) == 0) return lhs;
+				if(Node* r = foldMaskOfTrunc(fn, ty, lhs, rhs)) return r;
 				return foldSExtMask(fn, ty, lhs, rhs);
 			case Opcode::Or:
 				if(lhs == rhs || isZeroConst(rhs)) return lhs;
@@ -170,6 +249,67 @@ namespace rat {
 			ConstantNode* mc = dyn_cast<ConstantNode>(rhs);
 			if(!mc || (U64)mc->getValue() != ((1ULL << srcTy->getIntWidth()) - 1)) return nullptr;
 			return fn.make(Opcode::ZExt, ty, {cv->getOperand()});
+		}
+
+		// ext(trunc x) & m == resize(x) & m when m only reads bits the trunc kept
+		Node* foldMaskOfTrunc(Function& fn, Type* ty, Node* lhs, Node* rhs) {
+			Node* trunc = operandOf(lhs, Opcode::ZExt);
+			if(!trunc) trunc = operandOf(lhs, Opcode::SExt);
+			Node* x = operandOf(trunc, Opcode::Trunc);
+			ConstantNode* mask = dyn_cast<ConstantNode>(rhs);
+			if(!x || !mask || !x->getType()->isInt()) return nullptr;
+			if((U64)mask->getValue() & ~maskW(-1, trunc->getType()->getIntWidth())) return nullptr;
+			return fn.binary(Opcode::And, zextOrTrunc(fn, x, ty), rhs);
+		}
+
+		// op(zext a, zext b) == zext(op(a, b)) and op(a & m, b & m) == op(a, b) & m
+		// the zext form is i1 only, an i8 or i16 op would lose the free zero upper bits of x86 loads
+		Node* foldBitwiseFactor(Function& fn, Opcode op, Type* ty, Node* lhs, Node* rhs) {
+			if(op != Opcode::And && op != Opcode::Or && op != Opcode::Xor) return nullptr;
+			if(lhs->getUsers().size() != 1 || rhs->getUsers().size() != 1) return nullptr; // no growth
+			Node* a = operandOf(lhs, Opcode::ZExt);
+			Node* b = operandOf(rhs, Opcode::ZExt);
+			if(a && b && a->getType()->isInt(1) && b->getType()->isInt(1))
+				return fn.zext(fn.binary(op, a, b), ty);
+			I64 ma, mb;
+			if(!matchVarConst(lhs, Opcode::And, a, ma) || !matchVarConst(rhs, Opcode::And, b, mb))
+				return nullptr;
+			if(maskW(ma, ty->getIntWidth()) != maskW(mb, ty->getIntWidth())) return nullptr;
+			return mkBin(fn, Opcode::And, ty, fn.binary(op, a, b), ma);
+		}
+
+		B32 matchRangeBound(Node* cmp, RangeBound& bound) {
+			Opcode op = cmp->getOpcode();
+			if(op != Opcode::Slt && op != Opcode::Sle && op != Opcode::Ult && op != Opcode::Ule)
+				return false;
+			CompareNode* c = cast<CompareNode>(cmp);
+			ConstantNode* k = dyn_cast<ConstantNode>(c->getLHS());
+			bound.isLower = k != nullptr; // k <= x
+			bound.x = bound.isLower ? c->getRHS() : c->getLHS();
+			if(!k) k = dyn_cast<ConstantNode>(c->getRHS());
+			if(!k || isa<ConstantNode>(bound.x) || !bound.x->getType()->isInt()) return false;
+			U32 w = bound.x->getType()->getIntWidth();
+			bound.bias = op == Opcode::Slt || op == Opcode::Sle ? 1ULL << (w - 1) : 0;
+			bound.value = maskW(k->getValue(), w) ^ bound.bias;
+			if(op == Opcode::Sle || op == Opcode::Ule) return true;
+			// k < x is x >= k + 1 and x < k is x <= k - 1, unless that steps out of the type
+			U64 edge = bound.isLower ? maskW(-1, w) : 0;
+			if(bound.value == edge) return false;
+			bound.value = bound.isLower ? bound.value + 1 : bound.value - 1;
+			return true;
+		}
+
+		// lo <= x && x <= hi == (x - lo) <=u (hi - lo)
+		// the sub maps [lo, hi] onto [0, hi - lo] and all other values above it
+		Node* foldRangeCheck(Function& fn, Node* lhs, Node* rhs) {
+			RangeBound lo, hi;
+			if(!matchRangeBound(lhs, lo) || !matchRangeBound(rhs, hi)) return nullptr;
+			if(lo.isLower == hi.isLower || lo.x != hi.x || lo.bias != hi.bias) return nullptr;
+			if(!lo.isLower) std::swap(lo, hi);
+			if(lo.value > hi.value) return nullptr; // empty, left alone
+			Type* ty = lo.x->getType();
+			Node* offset = mkBin(fn, Opcode::Sub, ty, lo.x, (I64)(lo.value ^ lo.bias));
+			return fn.compare(Opcode::Ule, offset, constant(fn, ty, (I64)(hi.value - lo.value)));
 		}
 
 		// (x<<c)|(x>>(w-c)) == rotate (32/64-bit only, one rol/ror)
@@ -415,7 +555,10 @@ namespace rat {
 				std::swap(cl, cr);
 			}
 
+			if(op == Opcode::And && w == 1)
+				if(Node* r = foldRangeCheck(fn, lhs, rhs)) return r;
 			if(Node* r = foldBinaryIdentity(fn, op, ty, w, lhs, rhs)) return r;
+			if(Node* r = foldBitwiseFactor(fn, op, ty, lhs, rhs)) return r;
 			if(Node* r = foldBinaryReassoc(fn, op, ty, w, lhs, cr, nsw)) return r;
 			if(Node* r = foldBinaryStrength(fn, op, ty, w, lhs, rhs, nsw)) return r;
 			return foldShiftOfShift(fn, op, ty, w, lhs, rhs, nsw);
@@ -431,17 +574,37 @@ namespace rat {
 		}
 
 		Node* foldCompare(Function& fn, Opcode op, Node* lhs, Node* rhs) {
-			if(!lhs->getType()->isInt()) return nullptr;
+			B32 isPtr = lhs->getType()->isPtr();
+			Type* ty = isPtr ? fn.types().getInt(TargetInfo::kPointerSizeInBits) : lhs->getType();
+			if(!ty->isInt()) return nullptr;
 			ConstantNode* cl = dyn_cast<ConstantNode>(lhs);
 			ConstantNode* cr = dyn_cast<ConstantNode>(rhs);
 			if((cl && cr) || lhs == rhs) { // x op x folds like 0 op 0
 				I64 a = cl ? cl->getValue() : 0;
 				I64 b = cr ? cr->getValue() : 0;
 				I64 res;
-				if(!evalConst(op, lhs->getType(), fn.boolTy(), a, b, res)) return nullptr;
+				if(!evalConst(op, ty, fn.boolTy(), a, b, res)) return nullptr;
 				return fn.constBool(res != 0);
 			}
+			if(isPtr) return foldPtrCompare(fn, op, lhs, rhs);
 			return foldBoolRetest(fn, op, lhs, cr);
+		}
+
+		// a frame slot or a symbol defined here is never null, an extern may be weak
+		B32 isNonNullPtr(const Module& mod, Node* n) {
+			if(isa<AllocNode>(n)) return true;
+			GlobalNode* global = dyn_cast<GlobalNode>(n);
+			if(!global) return false;
+			const String& symbol = global->getSymbol();
+			return mod.getGlobal(symbol) || mod.getFunction(symbol);
+		}
+
+		// a non-null address against null, two constants fold in foldCompare
+		Node* foldPtrCompare(Function& fn, Opcode op, Node* lhs, Node* rhs) {
+			if(op != Opcode::Eq && op != Opcode::Ne) return nullptr;
+			if(isZeroConst(lhs)) std::swap(lhs, rhs);
+			if(!isZeroConst(rhs) || !isNonNullPtr(fn.getModule(), lhs)) return nullptr;
+			return fn.constBool(op == Opcode::Ne);
 		}
 
 		// collapse boolean re-tests, comparing an i1 (possibly zero-extended)
@@ -464,6 +627,8 @@ namespace rat {
 
 		Node* foldConvert(Function& fn, Opcode op, Node* operand, Type* destType) {
 			if(operand->getType() == destType) return operand;
+			if(ConvertNode* inner = dyn_cast<ConvertNode>(operand))
+				return foldConvertChain(fn, op, inner, destType);
 			ConstantNode* c = dyn_cast<ConstantNode>(operand);
 			if(!c || !operand->getType()->isInt() || !destType->isInt()) return nullptr;
 			I64 r;
@@ -471,14 +636,130 @@ namespace rat {
 			return constant(fn, destType, r);
 		}
 
+		// int resize chains collapse onto the innermost value
+		Node* foldConvertChain(Function& fn, Opcode op, ConvertNode* inner, Type* destType) {
+			Opcode innerOp = inner->getOpcode();
+			Node* x = inner->getOperand();
+			Type* xTy = x->getType();
+			if(!xTy->isInt() || !destType->isInt() || !inner->getType()->isInt()) return nullptr;
+			U32 iw = inner->getType()->getIntWidth();
+			if(op == Opcode::Trunc) {
+				if(destType->getIntWidth() <= xTy->getIntWidth()) return zextOrTrunc(fn, x, destType);
+				return fn.convert(innerOp, x, destType);
+			}
+			if(innerOp != Opcode::Trunc && inner->getUsers().size() != 1)
+				return nullptr; // a shared ext keeps one register for both widths
+			if(op == innerOp) return fn.convert(op, x, destType);
+			if(op == Opcode::SExt && innerOp == Opcode::ZExt) // the sign bit is a zero
+				return fn.convert(Opcode::ZExt, x, destType);
+			if(op != Opcode::ZExt || innerOp != Opcode::Trunc) return nullptr;
+			if(highBitsZero(x, iw)) return zextOrTrunc(fn, x, destType); // the trunc dropped only zeros
+			// a wider mask needs more than an imm32
+			if(xTy == destType && iw < 32) return mkBin(fn, Opcode::And, destType, x, (I64)maskW(-1, iw));
+			return nullptr;
+		}
+
+		Node* foldSelect(Function& fn, SelectNode* s) {
+			Node* cond = s->getCondition();
+			Node* t = s->getTrue();
+			Node* f = s->getFalse();
+			if(t == f) return t;
+			if(ConstantNode* c = dyn_cast<ConstantNode>(cond)) return c->getValue() != 0 ? t : f;
+			if(Node* r = foldSelectOfBool(fn, s->getType(), cond, t, f)) return r;
+			if(Node* r = foldSelectOfBit(fn, cond, t, f)) return r;
+			return foldSelectOfTruncs(fn, cond, t, f);
+		}
+
+		// select(c, 1, 0) == zext c, select(c, 0, 1) == zext !c
+		// select(c, zext bit, 0) == zext(c & bit)
+		Node* foldSelectOfBool(Function& fn, Type* ty, Node* cond, Node* t, Node* f) {
+			if(!ty->isInt()) return nullptr; // an int select has an i1 cond
+			Node* boolean = nullptr;
+			Node* bit = operandOf(t, Opcode::ZExt);
+			if(isConstWithValue(t, 1) && isZeroConst(f))
+				boolean = cond;
+			else if(isZeroConst(t) && isConstWithValue(f, 1))
+				boolean = fn.binary(Opcode::Xor, cond, fn.constBool(true));
+			else if(bit && bit->getType()->isInt(1) && isZeroConst(f))
+				boolean = fn.binary(Opcode::And, cond, bit);
+			if(!boolean || ty->isInt(1)) return boolean;
+			return fn.zext(boolean, ty);
+		}
+
+		// b when cond is b != 0 or b == 1 and b is 0 or 1
+		Node* boolSource(Node* cond) {
+			Opcode op = cond->getOpcode();
+			if(op != Opcode::Eq && op != Opcode::Ne) return nullptr;
+			CompareNode* c = cast<CompareNode>(cond);
+			Node* b = c->getLHS();
+			B32 testsOne = isConstWithValue(c->getRHS(), op == Opcode::Eq ? 1 : 0);
+			return testsOne && highBitsZero(b, 1) ? b : nullptr;
+		}
+
+		// select(c, x | 2^k, x) == x | (b << k) when c tests the 0 or 1 value b
+		Node* foldSelectOfBit(Function& fn, Node* cond, Node* t, Node* f) {
+			BinaryNode* setBit = dyn_cast<BinaryNode>(t);
+			if(!setBit || setBit->getOpcode() != Opcode::Or || setBit->getLHS() != f) return nullptr;
+			if(!f->getType()->isInt()) return nullptr;
+			I32 k = pow2Log(setBit->getRHS(), f->getType()->getIntWidth());
+			if(k < 0) return nullptr;
+			Node* b = boolSource(cond);
+			if(!b || b->getType() != f->getType()) return nullptr;
+			return fn.binary(Opcode::Or, f, mkBin(fn, Opcode::Shl, f->getType(), b, k));
+		}
+
+		// select(c, trunc a, trunc b) == trunc(select(c, a, b))
+		Node* foldSelectOfTruncs(Function& fn, Node* cond, Node* t, Node* f) {
+			Node* a = operandOf(t, Opcode::Trunc);
+			Node* b = operandOf(f, Opcode::Trunc);
+			if(!a || !b || a->getType() != b->getType() || !a->getType()->isInt()) return nullptr;
+			Node* wide = fn.make(Opcode::Select, a->getType(), {cond, a, b});
+			return fn.convert(Opcode::Trunc, wide, t->getType());
+		}
+
+		// phi -> trunc(wide phi) for a zext user, when zero-high truncs are at least the new zexts
+		Node* widenPhi(Function& fn, PhiNode* phi) {
+			if(!phi->getType()->isInt()) return nullptr;
+			U64 triedWidths = 0; // bit w - 1 once an i<w> user was tried
+			for(Node* u : phi->getUsers()) {
+				if(u->getOpcode() != Opcode::ZExt || !u->getType()->isInt()) continue;
+				U64 widthBit = 1ULL << (u->getType()->getIntWidth() - 1);
+				if(triedWidths & widthBit) continue;
+				triedWidths |= widthBit;
+				if(Node* r = widenPhiTo(fn, phi, u->getType())) return r;
+			}
+			return nullptr;
+		}
+
+		Node* widenPhiTo(Function& fn, PhiNode* phi, Type* wide) {
+			U32 narrowWidth = phi->getType()->getIntWidth();
+			U32 wideInputs = 0, newZExts = 0;
+			Function::Nodes values;
+			for(U32 i = 0, e = phi->getValueCount(); i < e; ++i) {
+				Node* v = phi->getValue(i);
+				Node* x = operandOf(v, Opcode::Trunc);
+				// a wide input when the trunc dropped only zeros
+				B32 isWide = x && x->getType() == wide && highBitsZero(x, narrowWidth);
+				if(isWide)
+					++wideInputs;
+				else if(!isa<ConstantNode>(v))
+					++newZExts;
+				values.push_back(isWide ? x : v);
+			}
+			if(wideInputs == 0 || newZExts > wideInputs) return nullptr;
+			for(Node*& v : values)
+				if(v->getType() != wide) v = fn.zext(v, wide); // a constant zext folds next round
+			PhiNode* widePhi = fn.phi(wide, phi->getRegion(), values);
+			return fn.convert(Opcode::Trunc, widePhi, phi->getType());
+		}
+
 		Node* simplify(Function& fn, Node* n) {
 			Opcode op = n->getOpcode();
 			Node* r = nullptr;
-			if(op == Opcode::Select) {
-				SelectNode* s = cast<SelectNode>(n);
-				if(s->getTrue() == s->getFalse()) return s->getTrue();
-				if(ConstantNode* c = dyn_cast<ConstantNode>(s->getCondition()))
-					return c->getValue() != 0 ? s->getTrue() : s->getFalse();
+			if(op == Opcode::Phi) {
+				r = widenPhi(fn, cast<PhiNode>(n));
+			} else if(op == Opcode::Select) {
+				r = foldSelect(fn, cast<SelectNode>(n));
 			} else if(isBinaryOpcode(op)) {
 				BinaryNode* b = cast<BinaryNode>(n);
 				r = foldBinary(fn, op, b->getLHS(), b->getRHS(), b->isNsw());
@@ -495,7 +776,8 @@ namespace rat {
 	} // namespace detail
 
 	inline void FoldPass::push(Node* n) {
-		if(!isArithmeticOpcode(n->getOpcode()) && n->getOpcode() != Opcode::Select) return;
+		Opcode op = n->getOpcode();
+		if(!isArithmeticOpcode(op) && op != Opcode::Select && op != Opcode::Phi) return;
 		U32 id = n->getId();
 		if(id >= queued.size()) queued.resize(id + 1, 0);
 		if(queued[id]) return;
