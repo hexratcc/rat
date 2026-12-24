@@ -32,6 +32,10 @@ namespace rat {
 		NodeSpan(const List<Node*>& list)
 		: ptr(list.data()),
 			count((U32)list.size()) {}
+		template <U32 N>
+		NodeSpan(const SmallList<Node*, N>& list)
+		: ptr(list.begin()),
+			count(list.size()) {}
 
 		Node* const* begin() const { return ptr; }
 		Node* const* end() const { return ptr + count; }

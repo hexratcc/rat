@@ -274,7 +274,7 @@ namespace rat {
 		if(!isa<SelectNode>(node)) return false;
 		const Node* compare = node->getInput(0);
 		Opcode op = compare->getOpcode();
-		B32 orders = isFloatOrderOpcode(op) || (op >= Opcode::Slt && op <= Opcode::Ule); // int orders
+		B32 orders = isFloatOrderOpcode(op) || isIntOrderOpcode(op);
 		return orders && compare->getUsers().size() == 1 &&
 					 armsAreOperands(compare, node->getInput(1), node->getInput(2));
 	}
@@ -350,7 +350,7 @@ namespace rat {
 	Node* SlpPass::vectorize(const Lanes& lanes) {
 		for(U32 i = (U32)vectors.size(); i-- > 0;) { // newest first
 			const Vector& vec = vectors[i];
-			if(!std::equal(lanes.begin(), lanes.end(), vec.lanes.begin(), vec.lanes.end())) continue;
+			if(!(vec.lanes == lanes)) continue;
 			if(i >= packStart) return vec.node;
 			// Borrow an earlier pack's vector once, so its lanes count as dead here too
 			return addVector(lanes, vec.node, 0);
@@ -379,7 +379,7 @@ namespace rat {
 		Type* scalarType = lane0->getType();
 		U32 size = scalarType->byteSize(ptrBytes);
 		Type* type = fn->types().getVec(scalarType, lanes.size());
-		B32 inOrder = std::equal(lanes.begin(), lanes.end(), low.begin(), low.end());
+		B32 inOrder = lanes == low;
 		if(size < 4 && !inOrder) return nullptr; // x86 splats and shuffles only dword and qword lanes
 		if(!high.empty() && size * lanes.size() != kVecBytes)
 			return nullptr; // two windows shuffle by one shufps, only for a full vector
@@ -651,16 +651,15 @@ namespace rat {
 		if(wide->getInput(1) != wide0->getInput(1) || !belowWidth) return false;
 		// A right shift needs the same sext or zext as wide0
 		Opcode ext = wide->getInput(0)->getOpcode();
-		B32 extended = ext == Opcode::SExt || ext == Opcode::ZExt;
-		return op == Opcode::Shl || (extended && ext == wide0->getInput(0)->getOpcode());
+		return op == Opcode::Shl || (isExtendOpcode(ext) && ext == wide0->getInput(0)->getOpcode());
 	}
 
 	// The narrow value that wide extends, or a constant cut to the narrow type
 	Node* SlpPass::narrowOperand(Node* wide, Type* narrowType) {
 		if(const ConstantNode* constant = dyn_cast<ConstantNode>(wide))
 			return fn->constInt(narrowType, signExtend(constant->getValue(), narrowType->getIntWidth()));
-		B32 extended = wide->getOpcode() == Opcode::SExt || wide->getOpcode() == Opcode::ZExt;
-		if(!extended || wide->getInput(0)->getType() != narrowType) return nullptr;
+		if(!isExtendOpcode(wide->getOpcode()) || wide->getInput(0)->getType() != narrowType)
+			return nullptr;
 		return wide->getInput(0);
 	}
 
@@ -776,9 +775,9 @@ namespace rat {
 		if(!bits || (variables && (bits & detail::kNarrow))) return nullptr;
 		Type* type = fn->types().getVec(lane0->getType(), lanes.size());
 		// The same variable in every lane
-		if(variables && (U32)std::count(lanes.begin(), lanes.end(), lane0) == lanes.size())
+		if(variables && lanes.allSame())
 			return addVector(lanes, fn->make(Opcode::Splat, type, {lane0}), 1);
-		Node* pack = fn->make(Opcode::Pack, type, List<Node*>(lanes.begin(), lanes.end()));
+		Node* pack = fn->make(Opcode::Pack, type, lanes);
 		return addVector(lanes, pack, variables + poolLoad);
 	}
 

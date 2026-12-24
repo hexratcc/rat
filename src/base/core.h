@@ -79,6 +79,10 @@ namespace rat {
 		const T& operator[](U32 i) const { return begin()[i]; }
 		T& back() { return begin()[n - 1]; }
 		const T& back() const { return begin()[n - 1]; }
+		B32 operator==(const SmallList& o) const {
+			return std::equal(begin(), end(), o.begin(), o.end());
+		}
+		B32 allSame() const { return std::count(begin(), end(), begin()[0]) == n; }
 		void clear() { n = 0; }
 		void pop_back() { --n; }
 
