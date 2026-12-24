@@ -84,6 +84,12 @@ namespace rat {
 			return amount && (U64)amount->getValue() >= shift->getType()->getIntWidth();
 		}
 
+		// A shift amount stays scalar
+		U32 packedInputCount(Opcode op) {
+			if(isShiftOpcode(op)) return 1;
+			return (U32)getOpcodeInfo(op).minInputs;
+		}
+
 		I32 opCost(const Node* node) {
 			const Type* type = node->getType();
 			Opcode op = node->getOpcode();
@@ -118,6 +124,11 @@ namespace rat {
 			if(!isFloatOrderOpcode(op) && !isIntOrderOpcode(op)) return false;
 			if(compare->getUsers().size() != 1) return false;
 			return armsAreOperands(compare, select->getTrue(), select->getFalse());
+		}
+
+		B32 feedsMinMax(const Node* compare) {
+			NodeSpan users = compare->getUsers();
+			return users.size() == 1 && isMinMax(users[0]);
 		}
 
 		B32 isSameStep(const Node* node, const Node* root) {
@@ -340,6 +351,12 @@ namespace rat {
 		return terms;
 	}
 
+	// A compare lane is a mask as wide as its operands
+	Type* SlpPass::laneType(const Node* lane) const {
+		if(!isCompareOpcode(lane->getOpcode())) return lane->getType();
+		return fn->types().getInt(8 * byteSize(lane->getInput(0)->getType()));
+	}
+
 	// The sources count through the lanes of first, then of second
 	Node* SlpPass::shuffle(Node* first, Node* second, const LaneIndices& sources) {
 		assert(sources.size() <= ShuffleNode::kMaxLanes);
@@ -418,27 +435,49 @@ namespace rat {
 		return dead.insert(lane).second; // counted once
 	}
 
-	// The vector of the lanes, null if they do not pack
 	Node* SlpPass::vectorize(const Lanes& lanes) {
-		for(U32 i = (U32)vectors.size(); i-- > 0;) { // newest first
-			const Vector& vec = vectors[i];
-			if(!(vec.lanes == lanes)) continue;
-			if(i >= packStart) return vec.node;
-			// Borrow an earlier pack's vector once, so its lanes count as dead here too
-			return addVector(lanes, vec.node, 0);
-		}
-		U32 bytes = lanes.size() * laneType(lanes[0])->byteSize(ptrBytes);
-		if(bytes > kVecBytes || bytes < 4)
-			return nullptr; // x86 vectors are 4, 8 or 16 bytes, see opWidth
+		if(Node* known = findVector(lanes)) return known;
+		// Vectors are 4, 8 or 16 bytes, see opWidth
+		U32 bytes = lanes.size() * byteSize(laneType(lanes[0]));
+		if(bytes < 4 || bytes > kVecBytes) return nullptr;
 		for(Node* lane : lanes)
 			if(lane->getType() != lanes[0]->getType()) return nullptr;
 		if(Node* load = wideLoad(lanes)) return load;
-		U32 vectorsBefore = (U32)vectors.size(); // a failed try drops its operand vectors
+		U32 vectorsBefore = (U32)vectors.size();
 		if(Node* narrow = demote(lanes)) return narrow;
-		rollback(vectorsBefore);
+		rollback(vectorsBefore); // a failed try leaves operand vectors
 		if(Node* op = vectorOp(lanes)) return op;
 		rollback(vectorsBefore);
 		return gather(lanes);
+	}
+
+	Node* SlpPass::findVector(const Lanes& lanes) {
+		for(U32 i = (U32)vectors.size(); i-- > 0;) {
+			const Vector& known = vectors[i];
+			if(!(known.lanes == lanes)) continue;
+			if(i >= packStart) return known.node;
+			return addVector(lanes, known.node, 0); // free, but its lanes die for this pack too
+		}
+		return nullptr;
+	}
+
+	Node* SlpPass::addVector(const Lanes& lanes, Node* node, I32 cost) {
+		vectors.push_back({lanes, node, cost});
+		return node;
+	}
+
+	// Nodes with a cost are ours, without inputs they die
+	void SlpPass::rollback(U32 keep) {
+		while(vectors.size() > keep) {
+			if(vectors.back().cost) vectors.back().node->clearInputs();
+			vectors.pop_back();
+		}
+	}
+
+	B32 SlpPass::takeBudget() {
+		if(!budget) return false;
+		--budget;
+		return true;
 	}
 
 	Node* SlpPass::wideLoad(const Lanes& lanes) {
@@ -572,110 +611,90 @@ namespace rat {
 		return true;
 	}
 
-	// One op on the operand vectors, or a blend of two ops for mixed lanes
 	Node* SlpPass::vectorOp(const Lanes& lanes) {
 		Node* lane0 = lanes[0];
 		Opcode op = lane0->getOpcode();
-		Opcode alt = op; // the other op of a blend
-		for(Node* lane : lanes)
-			if(lane->getOpcode() != op) alt = lane->getOpcode();
+		Opcode other = otherOpcode(lanes);
+		B32 mixed = other != op;
 		// A float blend raises the flags of both ops on every lane, addsubps does not
-		if(alt != op && lane0->getType()->isFloat() && !addSubOrder(lanes))
-			return addSubShuffled(lanes);
-		if(!budget || !opFits(lanes, alt)) return nullptr;
-		--budget;
-		B32 shift = isShiftOpcode(op);
-		// The shift amount stays scalar
-		Node* inputs[3] = {nullptr, shift ? lane0->getInput(1) : nullptr};
-		U32 operandCount = shift ? 1 : (U32)getOpcodeInfo(op).minInputs;
-		Type* type = fn->types().getVec(laneType(lane0), lanes.size());
-		for(U32 k = 0; k < operandCount; ++k) {
-			Lanes operands; // input k of each lane
-			for(Node* lane : lanes)
-				operands.push_back(alt == op ? matchedInput(lane, lane0, k) : lane->getInput(k));
-			inputs[k] = vectorize(operands);
-			if(!inputs[k]) return nullptr;
-			if(op == Opcode::Select &&
-				 inputs[0]->getType()->byteSize(ptrBytes) != type->byteSize(ptrBytes))
-				return nullptr; // blendv needs a mask as wide as the lanes
-		}
-		if(op == Opcode::Neg || op == Opcode::Not)
-			return addVector(lanes, negOrNot(op, type, inputs[0]), 2);
-		Node* node = fn->make(op, type, NodeSpan(inputs, getOpcodeInfo(op).minInputs));
-		if(alt != op) return blend(lanes, node, fn->make(alt, type, NodeSpan(inputs, 2)));
+		if(mixed && lane0->getType()->isFloat() && !isAddSub(lanes)) return addSubShuffled(lanes);
+		if(!opFits(lanes, other) || !takeBudget()) return nullptr;
+		Operands inputs = vectorizeOperands(lanes, mixed);
+		if(inputs.empty()) return nullptr;
+		if(mixed) return blend(lanes, other, inputs);
+		if(op == Opcode::Neg || op == Opcode::Not) return negOrNot(lanes, inputs[0]);
+		Node* node = fn->make(op, vectorType(laneType(lane0), lanes.size()), inputs);
 		return addVector(lanes, node, detail::opCost(node));
 	}
 
-	// The lanes fit the SSE op of lane 0, or its blend with alt
-	B32 SlpPass::opFits(const Lanes& lanes, Opcode alt) {
+	Opcode SlpPass::otherOpcode(const Lanes& lanes) {
+		Opcode op = lanes[0]->getOpcode();
+		for(Node* lane : lanes)
+			if(lane->getOpcode() != op) return lane->getOpcode();
+		return op;
+	}
+
+	B32 SlpPass::opFits(const Lanes& lanes, Opcode other) const {
 		Node* lane0 = lanes[0];
 		Opcode op = lane0->getOpcode();
-		B32 shift = isShiftOpcode(op);
-		B32 blendable = isBinaryOpcode(op) && isBinaryOpcode(alt) && !shift && !isShiftOpcode(alt);
-		B32 pastWidth = shift && detail::shiftsPastWidth(lane0);
-		if((alt != op && !blendable) || pastWidth) return false;
-		B32 floatOrder = op >= Opcode::FLt && op <= Opcode::FGe;
-		// cmpltps signals on a quiet NaN, our ucomiss does not. Full width compares pack anyway,
-		// narrower ones only for a min or max user, which lowers to minps
-		B32 signalingOrder =
-				floatOrder && lanes.size() * lane0->getInput(0)->getType()->byteSize(ptrBytes) < kVecBytes;
+		B32 isShift = isShiftOpcode(op);
+		if(other != op) {
+			if(!isBinaryOpcode(op) || !isBinaryOpcode(other)) return false;
+			if(isShift || isShiftOpcode(other)) return false;
+		}
+		if(isShift && detail::shiftsPastWidth(lane0)) return false;
+		B32 onlyAsMinMax = packsOnlyAsMinMax(lanes);
 		for(Node* lane : lanes) {
-			B32 sameOp = lane->getOpcode() == op || lane->getOpcode() == alt;
-			B32 quiet = !signalingOrder ||
-									(lane->getUsers().size() == 1 && detail::isMinMax(lane->getUsers()[0]));
+			Opcode laneOp = lane->getOpcode();
+			if(laneOp != op && laneOp != other) return false;
+			if(!detail::hasRule(lane)) return false;
 			// SSE shifts every lane by one amount
-			if(!sameOp || !detail::hasRule(lane) || !quiet ||
-				 (shift && lane->getInput(1) != lane0->getInput(1)))
-				return false;
+			if(isShift && lane->getInput(1) != lane0->getInput(1)) return false;
+			if(onlyAsMinMax && !detail::feedsMinMax(lane)) return false;
 		}
 		return true;
 	}
 
-	// trunc(op(ext a, ext b)) is op(a, b) on narrow lanes, the low bits of add, sub, mul, logic
-	// and shl only depend on the low bits of their inputs
-	Node* SlpPass::demote(const Lanes& lanes) {
+	// cmpltps signals on a quiet NaN, our ucomiss does not. We accept that only for a full vector
+	B32 SlpPass::packsOnlyAsMinMax(const Lanes& lanes) const {
+		Opcode op = lanes[0]->getOpcode();
+		if(op < Opcode::FLt || op > Opcode::FGe) return false;
+		return lanes.size() * byteSize(lanes[0]->getInput(0)->getType()) < kVecBytes;
+	}
+
+	SlpPass::Operands SlpPass::vectorizeOperands(const Lanes& lanes, B32 mixed) {
 		Node* lane0 = lanes[0];
-		Type* narrowType = lane0->getType();
-		B32 narrow = detail::typeBits(narrowType) & detail::kNarrow;
-		if(lane0->getOpcode() != Opcode::Trunc || !narrow || !budget) return nullptr;
-		Node* wide0 = lane0->getInput(0);
-		for(Node* lane : lanes)
-			if(!detail::isDemotable(lane, wide0)) return nullptr;
-		--budget;
-		B32 shift = isShiftOpcode(wide0->getOpcode());
-		Node* inputs[2] = {nullptr, shift ? wide0->getInput(1) : nullptr};
-		U32 operandCount = shift ? 1 : 2;
-		for(U32 k = 0; k < operandCount; ++k) {
-			Lanes operands; // input k of each wide op, narrowed
-			for(Node* lane : lanes)
-				operands.push_back(narrowOperand(lane->getInput(0)->getInput(k), narrowType));
-			if(std::count(operands.begin(), operands.end(), nullptr)) return nullptr;
-			inputs[k] = vectorize(operands);
-			if(!inputs[k]) return nullptr;
+		Opcode op = lane0->getOpcode();
+		U32 vectorBytes = lanes.size() * byteSize(lane0->getType());
+		Operands inputs;
+		for(U32 k = 0; k < detail::packedInputCount(op); ++k) {
+			Node* input = vectorize(operandLanes(lanes, k, mixed));
+			if(!input) return {};
+			inputs.push_back(input);
+			// blendv needs a mask as wide as the lanes
+			B32 isMask = op == Opcode::Select && k == 0;
+			if(isMask && byteSize(input->getType()) != vectorBytes) return {};
 		}
-		Type* type = fn->types().getVec(narrowType, lanes.size());
-		Node* node = fn->make(detail::narrowOpcode(wide0), type, NodeSpan(inputs, 2));
-		return addVector(lanes, node, detail::opCost(node));
+		if(isShiftOpcode(op)) inputs.push_back(lane0->getInput(1));
+		return inputs;
 	}
 
-	// The narrow value that wide extends, or a constant cut to the narrow type
-	Node* SlpPass::narrowOperand(Node* wide, Type* narrowType) {
-		if(const ConstantNode* constant = dyn_cast<ConstantNode>(wide))
-			return fn->constInt(narrowType, signExtend(constant->getValue(), narrowType->getIntWidth()));
-		if(!isExtendOpcode(wide->getOpcode()) || wide->getInput(0)->getType() != narrowType)
-			return nullptr;
-		return wide->getInput(0);
+	SlpPass::Lanes SlpPass::operandLanes(const Lanes& lanes, U32 k, B32 mixed) {
+		Lanes operands;
+		for(Node* lane : lanes) {
+			U32 side = k;
+			if(!mixed && swapsSides(lane, lanes[0])) side = 1 - k;
+			operands.push_back(lane->getInput(side));
+		}
+		return operands;
 	}
 
-	// Input k of lane, swapped if a commutative lane has lane0's input 0 on the other side
-	Node* SlpPass::matchedInput(Node* lane, Node* lane0, U32 k) {
-		Node* input0 = lane0->getInput(0);
-		B32 swap = lane->isCommutative() && !alike(lane->getInput(0), input0) &&
-							 alike(lane->getInput(1), input0);
-		return lane->getInput(swap ? 1 - k : k);
+	B32 SlpPass::swapsSides(const Node* lane, const Node* lane0) {
+		if(!lane->isCommutative()) return false;
+		Node* left = lane0->getInput(0);
+		return !alike(lane->getInput(0), left) && alike(lane->getInput(1), left);
 	}
 
-	// Same node, or same opcode, and loads also need the same group
 	B32 SlpPass::alike(Node* a, Node* b) {
 		if(a->getOpcode() != b->getOpcode()) return false;
 		if(a == b || !isa<LoadNode>(a)) return true;
@@ -683,93 +702,124 @@ namespace rat {
 		return group == memory.addrOf(cast<LoadNode>(b)->getPointer()).group;
 	}
 
-	// x86 has no packed neg or not, so 0 - x and x ^ -1
-	Node* SlpPass::negOrNot(Opcode op, Type* type, Node* operand) {
-		Node* constant = fn->constInt(type->getVecElement(), op == Opcode::Not ? -1 : 0);
-		Node* pack = fn->make(Opcode::Pack, type, List<Node*>(type->getVecLanes(), constant));
-		if(op == Opcode::Neg) return fn->binary(Opcode::Sub, pack, operand);
-		return fn->binary(Opcode::Xor, operand, pack);
+	Node* SlpPass::negOrNot(const Lanes& lanes, Node* operand) {
+		B32 isNeg = lanes[0]->getOpcode() == Opcode::Neg;
+		I64 value = -1;
+		if(isNeg) value = 0;
+		Type* type = operand->getType();
+		Node* constant = fn->constInt(type->getVecElement(), value);
+		Node* constants = fn->make(Opcode::Pack, type, List<Node*>(lanes.size(), constant));
+		if(isNeg) return addVector(lanes, fn->binary(Opcode::Sub, constants, operand), 2);
+		return addVector(lanes, fn->binary(Opcode::Xor, operand, constants), 2);
 	}
 
-	// Shuffle of node and other, lane i comes from other if it has other's op
-	Node* SlpPass::blend(const Lanes& lanes, Node* node, Node* other) {
-		U16 sel = 0;
-		for(U32 i = 0; i < lanes.size(); ++i) {
-			B32 fromOther = lanes[i]->getOpcode() == other->getOpcode();
-			U32 source = fromOther ? lanes.size() + i : i;
-			sel |= (U16)(source << (ShuffleNode::kSourceBits * i));
-		}
-		Node* shuffle = fn->make(Opcode::Shuffle, node->getType(), {node, other}, sel);
-		// addsubps, else two ops and a blend
-		return addVector(lanes, shuffle, addSubOrder(lanes) ? 1 : 3);
-	}
-
-	// Mixed fadd and fsub lanes go into addsubps order, then shuffle back. Exact, every lane keeps
-	// its own op. Needs as many fadds as fsubs
-	Node* SlpPass::addSubShuffled(const Lanes& lanes) {
-		if(!budget || lanes.size() > ShuffleNode::kMaxLanes)
-			return nullptr; // more lanes than one selector holds
-		Lanes subsEven = lanes;
-		U32 nextAdd = 1;
-		U32 nextSub = 0;
+	Node* SlpPass::blend(const Lanes& lanes, Opcode other, const Operands& inputs) {
+		Node* lane0 = lanes[0];
+		Type* type = vectorType(lane0->getType(), lanes.size());
+		Node* first = fn->make(lane0->getOpcode(), type, inputs);
+		Node* second = fn->make(other, type, inputs);
+		LaneIndices sources;
 		for(Node* lane : lanes) {
-			Opcode laneOp = lane->getOpcode();
-			U32& slot = laneOp == Opcode::FSub ? nextSub : nextAdd;
-			if((laneOp != Opcode::FAdd && laneOp != Opcode::FSub) || slot >= lanes.size()) return nullptr;
-			subsEven[slot] = lane;
-			slot += 2;
+			U32 source = sources.size();
+			if(lane->getOpcode() == other) source += lanes.size();
+			sources.push_back(source);
 		}
-		--budget;
-		// vectorOp, not vectorize, a failed addsubps must not turn into a gather
-		Node* inner = vectorOp(subsEven);
-		if(!inner) return nullptr;
-		U16 sel = 0;
-		for(U32 i = 0; i < lanes.size(); ++i) {
-			U32 source = (U32)(std::find(subsEven.begin(), subsEven.end(), lanes[i]) - subsEven.begin());
-			sel |= (U16)(source << (ShuffleNode::kSourceBits * i));
+		I32 cost = 3;
+		if(isAddSub(lanes)) cost = 1; // lowers to one addsubps
+		return addVector(lanes, shuffle(first, second, sources), cost);
+	}
+
+	Node* SlpPass::addSubShuffled(const Lanes& lanes) {
+		Lanes ordered = toAddSubOrder(lanes);
+		if(ordered.size() < lanes.size()) return nullptr;
+		if(!takeBudget()) return nullptr;
+		// Not vectorize, a failed addsubps must not turn into a gather
+		Node* addSub = vectorOp(ordered);
+		if(!addSub) return nullptr;
+		LaneIndices sources;
+		for(Node* lane : lanes) {
+			Node** place = std::find(ordered.begin(), ordered.end(), lane);
+			sources.push_back((U32)(place - ordered.begin()));
 		}
-		return addVector(lanes, fn->make(Opcode::Shuffle, inner->getType(), {inner, inner}, sel), 1);
+		return addVector(lanes, shuffle(addSub, addSub, sources), 1);
 	}
 
-	// sub, add, sub, add, like addsubps
-	B32 SlpPass::addSubOrder(const Lanes& lanes) {
-		for(U32 i = 0; i < lanes.size(); ++i)
-			if(lanes[i]->getOpcode() != (i % 2 ? Opcode::FAdd : Opcode::FSub)) return false;
-		return true;
+	B32 SlpPass::isAddSub(const Lanes& lanes) { return lanes == toAddSubOrder(lanes); }
+
+	// sub, add, sub, add. Lanes without a partner are left out
+	SlpPass::Lanes SlpPass::toAddSubOrder(const Lanes& lanes) {
+		List<Node*> subs;
+		List<Node*> adds;
+		for(Node* lane : lanes) {
+			if(lane->getOpcode() == Opcode::FSub) subs.push_back(lane);
+			if(lane->getOpcode() == Opcode::FAdd) adds.push_back(lane);
+		}
+		Lanes ordered;
+		for(U32 i = 0; i < std::min(subs.size(), adds.size()); ++i) {
+			ordered.push_back(subs[i]);
+			ordered.push_back(adds[i]);
+		}
+		return ordered;
 	}
 
-	// A compare lane is a mask as wide as its operands
-	Type* SlpPass::laneType(const Node* lane) {
-		if(!isCompareOpcode(lane->getOpcode())) return lane->getType();
-		return fn->types().getInt(8 * lane->getInput(0)->getType()->byteSize(ptrBytes));
+	// trunc(op(ext a, ext b)) is op(a, b) on narrow lanes, see isNarrowable
+	Node* SlpPass::demote(const Lanes& lanes) {
+		Node* lane0 = lanes[0];
+		if(lane0->getOpcode() != Opcode::Trunc) return nullptr;
+		if(!(detail::typeBits(lane0->getType()) & detail::kNarrow)) return nullptr;
+		Node* wide0 = lane0->getInput(0);
+		for(Node* lane : lanes)
+			if(!detail::isDemotable(lane, wide0)) return nullptr;
+		if(!takeBudget()) return nullptr;
+		Operands inputs = vectorizeNarrowed(lanes);
+		if(inputs.empty()) return nullptr;
+		Type* type = vectorType(lane0->getType(), lanes.size());
+		Node* node = fn->make(detail::narrowOpcode(wide0), type, inputs);
+		return addVector(lanes, node, detail::opCost(node));
 	}
 
-	// Splat or pack the lanes. A pack costs an op per variable and maybe a pool load, see emitPack
+	SlpPass::Operands SlpPass::vectorizeNarrowed(const Lanes& lanes) {
+		Node* wide0 = lanes[0]->getInput(0);
+		Opcode op = wide0->getOpcode();
+		Operands inputs;
+		for(U32 k = 0; k < detail::packedInputCount(op); ++k) {
+			Lanes operands;
+			for(Node* lane : lanes) {
+				Node* wide = lane->getInput(0);
+				operands.push_back(narrowOperand(wide->getInput(k), lane->getType()));
+			}
+			if(std::count(operands.begin(), operands.end(), nullptr)) return {};
+			Node* input = vectorize(operands);
+			if(!input) return {};
+			inputs.push_back(input);
+		}
+		if(isShiftOpcode(op)) inputs.push_back(wide0->getInput(1));
+		return inputs;
+	}
+
+	Node* SlpPass::narrowOperand(Node* wide, Type* narrowType) {
+		if(const ConstantNode* constant = dyn_cast<ConstantNode>(wide)) {
+			I64 value = signExtend(constant->getValue(), narrowType->getIntWidth());
+			return fn->constInt(narrowType, value);
+		}
+		if(!isExtendOpcode(wide->getOpcode())) return nullptr;
+		if(wide->getInput(0)->getType() != narrowType) return nullptr;
+		return wide->getInput(0);
+	}
+
 	Node* SlpPass::gather(const Lanes& lanes) {
 		Node* lane0 = lanes[0];
+		detail::TypeSet laneBits = detail::typeBits(lane0->getType());
+		if(!laneBits) return nullptr;
 		I32 variables = 0;
 		for(Node* lane : lanes)
 			if(!isa<ConstantNode>(lane)) ++variables;
-		// Scalars only. x86 inserts only dwords and qwords, so narrow lanes must be constants
-		U8 bits = detail::typeBits(lane0->getType());
-		if(!bits || (variables && (bits & detail::kNarrow))) return nullptr;
-		Type* type = fn->types().getVec(lane0->getType(), lanes.size());
-		// The same variable in every lane
+		// No narrow inserts, see insertLane
+		if(variables && (laneBits & detail::kNarrow)) return nullptr;
+		Type* type = vectorType(lane0->getType(), lanes.size());
 		if(variables && lanes.allSame())
 			return addVector(lanes, fn->make(Opcode::Splat, type, {lane0}), 1);
-		Node* pack = fn->make(Opcode::Pack, type, lanes);
-		return addVector(lanes, pack, variables + detail::needsPoolLoad(lanes));
-	}
-
-	// cost counts against the pack gain
-	Node* SlpPass::addVector(const Lanes& lanes, Node* node, I32 cost) {
-		vectors.push_back({lanes, node, cost});
-		return node;
-	}
-
-	// Drop vectors from keep on. Nodes with a cost are ours, they lose their inputs so they die
-	void SlpPass::rollback(U32 keep) {
-		for(; vectors.size() > keep; vectors.pop_back())
-			if(vectors.back().cost) vectors.back().node->clearInputs();
+		I32 cost = variables + detail::needsPoolLoad(lanes);
+		return addVector(lanes, fn->make(Opcode::Pack, type, lanes), cost);
 	}
 } // namespace rat

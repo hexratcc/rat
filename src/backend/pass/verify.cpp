@@ -280,7 +280,7 @@ namespace rat {
 		const Type* t = n->getType();
 		const Node* cond = s->getCondition();
 		if(t->isVec()) {
-			// a lane mask as wide as the lanes, see vectorOp in slp.cpp
+			// a lane mask as wide as the lanes, see vectorizeOperands in slp.cpp
 			U32 ptrBytes = TargetInfo::kPointerSizeInBits / 8;
 			const Type* mask = cond->getType();
 			B32 sameLanes = mask->isVec() && mask->getVecLanes() == t->getVecLanes();

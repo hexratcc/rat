@@ -24,10 +24,12 @@ namespace rat {
 		B32 accepts(TypeSet types, const Type* type);
 		B32 hasRule(const Node* lane);
 		B32 shiftsPastWidth(const Node* shift);
+		U32 packedInputCount(Opcode op);
 		I32 opCost(const Node* node);
 		B32 needsPoolLoad(NodeSpan lanes);
 
 		B32 isMinMax(const Node* node);
+		B32 feedsMinMax(const Node* compare);
 		B32 isSameStep(const Node* node, const Node* root);
 
 		B32 isNarrowable(Opcode op);
@@ -41,7 +43,7 @@ namespace rat {
 		static constexpr U32 kVecBytes = 16; // SSE
 		static constexpr U32 kMaxLanes = 16;
 		static constexpr U32 kMaxStretch = 64;		 // stores per stretch, compared pairwise
-		static constexpr U32 kMaxOps = 64;				 // op tuples tried per seed
+		static constexpr U32 kMaxOps = 64;				 // op tuples tried per root tuple
 		static constexpr U32 kMaxUsers = 64;			 // users markDead looks at
 		static constexpr U32 kMaxTerms = 64;			 // terms per reduction
 		static constexpr I32 kMinProfit = 2;			 // scalar ops a pack must save
@@ -102,6 +104,7 @@ namespace rat {
 		B32 loadsBeforeCall();
 
 		U32 byteSize(const Type* type) const { return memory.byteSize(type); }
+		Type* laneType(const Node* lane) const;
 		Type* vectorType(Type* lane, U32 count) const { return fn->types().getVec(lane, count); }
 		Node* shuffle(Node* first, Node* second, const LaneIndices& sources);
 
@@ -109,6 +112,10 @@ namespace rat {
 		List<Node*> tryPack(const List<Lanes>& tuples, Set<const Node*> dead, I32& gain, I32 minProfit);
 		static B32 markDead(Node* lane, Set<const Node*>& dead);
 		Node* vectorize(const Lanes& lanes);
+		Node* findVector(const Lanes& lanes);
+		Node* addVector(const Lanes& lanes, Node* node, I32 cost);
+		void rollback(U32 keep);
+		B32 takeBudget();
 
 		// loads
 		Node* wideLoad(const Lanes& lanes);
@@ -121,19 +128,22 @@ namespace rat {
 
 		// ops
 		Node* vectorOp(const Lanes& lanes);
-		B32 opFits(const Lanes& lanes, Opcode alt);
-		Node* demote(const Lanes& lanes);
-		Node* narrowOperand(Node* wide, Type* narrowType);
-		Node* matchedInput(Node* lane, Node* lane0, U32 k);
+		static Opcode otherOpcode(const Lanes& lanes);
+		B32 opFits(const Lanes& lanes, Opcode other) const;
+		B32 packsOnlyAsMinMax(const Lanes& lanes) const;
+		Operands vectorizeOperands(const Lanes& lanes, B32 mixed);
+		Lanes operandLanes(const Lanes& lanes, U32 k, B32 mixed);
+		B32 swapsSides(const Node* lane, const Node* lane0);
 		B32 alike(Node* a, Node* b);
-		Node* negOrNot(Opcode op, Type* type, Node* operand);
-		Node* blend(const Lanes& lanes, Node* node, Node* other);
+		Node* negOrNot(const Lanes& lanes, Node* operand);
+		Node* blend(const Lanes& lanes, Opcode other, const Operands& inputs);
 		Node* addSubShuffled(const Lanes& lanes);
-		static B32 addSubOrder(const Lanes& lanes);
-		Type* laneType(const Node* lane);
+		static B32 isAddSub(const Lanes& lanes);
+		static Lanes toAddSubOrder(const Lanes& lanes);
+		Node* demote(const Lanes& lanes);
+		Operands vectorizeNarrowed(const Lanes& lanes);
+		Node* narrowOperand(Node* wide, Type* narrowType);
 		Node* gather(const Lanes& lanes);
-		Node* addVector(const Lanes& lanes, Node* node, I32 cost);
-		void rollback(U32 keep);
 	private:
 		Function* fn = nullptr;
 		U32 ptrBytes = 8;
