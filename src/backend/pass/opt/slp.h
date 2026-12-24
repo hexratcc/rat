@@ -31,6 +31,7 @@ namespace rat {
 		B32 isMinMax(const Node* node);
 		B32 feedsMinMax(const Node* compare);
 		B32 isSameStep(const Node* node, const Node* root);
+		B32 isReductionRoot(const Node* root);
 
 		B32 isNarrowable(Opcode op);
 		B32 isDemotable(const Node* lane, const Node* wide0);
@@ -52,8 +53,22 @@ namespace rat {
 		using Lanes = SmallList<Node*, kMaxLanes>;
 		using LaneIndices = SmallList<U32, kMaxLanes>;
 		using Operands = SmallList<Node*, 3>;
-		using Terms = SmallList<Node*, 16>;
+		using DeadSet = Set<const Node*>;
 		using StoreAccess = SlpMemory::StoreAccess;
+		using Terms = SmallList<Node*, 16>;
+
+		struct Pack {
+			List<Node*> tupleVectors;
+			B32 complete = true; // every tuple has a vector
+			I32 gain = 0;				 // scalar ops that die minus the cost of the vectors
+		};
+
+		struct Reduction {
+			Node* root = nullptr;
+			Terms steps; // with their compares
+			Terms terms; // in lane order
+			U32 laneCount = 0;
+		};
 
 		struct Vector {
 			Lanes lanes;
@@ -98,19 +113,27 @@ namespace rat {
 
 		// reductions
 		void packReduction(Node* root);
-		static Terms flatten(Node* root, Terms& steps);
-		Node* foldLanes(Node* root, const List<Node*>& termVectors, const Terms& terms);
-		Node* combine(Node* root, Node* a, Node* b);
-		B32 loadsBeforeCall();
+		B32 pays(const Pack& pack, const Reduction& reduction);
+		Reduction reductionAt(Node* root) const;
+		static Reduction floatReduction(Node* root);
+		static void flatten(Reduction& reduction);
+		static void addStep(Node* step, Terms& steps, Terms& todo);
+		static List<Lanes> termTuples(const Reduction& reduction);
 
+		// packs
+		Pack tryPack(const List<Lanes>& tuples, DeadSet dead);
+		void dropPack() { rollback(packStart); }
+		B32 loadsBeforeCall();
+		Node* foldLanes(Node* root, const List<Node*>& termVectors, NodeSpan leftovers);
 		U32 byteSize(const Type* type) const { return memory.byteSize(type); }
 		Type* laneType(const Node* lane) const;
 		Type* vectorType(Type* lane, U32 count) const { return fn->types().getVec(lane, count); }
 		Node* shuffle(Node* first, Node* second, const LaneIndices& sources);
+		Node* combine(Node* root, Node* a, Node* b);
 
 		// vectors
-		List<Node*> tryPack(const List<Lanes>& tuples, Set<const Node*> dead, I32& gain, I32 minProfit);
-		static B32 markDead(Node* lane, Set<const Node*>& dead);
+		I32 gainOfPack(DeadSet& dead) const;
+		static B32 markDead(Node* lane, DeadSet& dead);
 		Node* vectorize(const Lanes& lanes);
 		Node* findVector(const Lanes& lanes);
 		Node* addVector(const Lanes& lanes, Node* node, I32 cost);
@@ -146,7 +169,6 @@ namespace rat {
 		Node* gather(const Lanes& lanes);
 	private:
 		Function* fn = nullptr;
-		U32 ptrBytes = 8;
 		SlpMemory memory;
 		List<Vector> vectors;	 // of the current stretch or reduction
 		U32 packStart = 0;		 // first vector of the current pack

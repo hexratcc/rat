@@ -140,6 +140,18 @@ namespace rat {
 			return picksCompareLhs(node) == picksCompareLhs(root);
 		}
 
+		B32 isReductionRoot(const Node* root) {
+			if(!(typeBits(root->getType()) & (kInt32Int64 | kFloat))) return false;
+			if(!root->hasUsers()) return false;
+			B32 packsAsMinMax = isMinMax(root) && hasRule(root->getInput(0));
+			// No fsub or fdiv, their fold raises extra flags
+			if(!root->isCommutative() && !packsAsMinMax) return false;
+			if(!hasRule(root)) return false;
+			for(Node* user : root->getUsers())
+				if(isSameStep(user, root)) return false;
+			return true;
+		}
+
 		// The low bits depend only on the low bits of the inputs. Right shifts are special, see
 		// isDemotable
 		B32 isNarrowable(Opcode op) {
@@ -181,9 +193,8 @@ namespace rat {
 	// Store windows chain by chain, then reductions. Returns the number of packs
 	U32 SlpPass::runOnFunction(Function& function, const TargetInfo& target) {
 		fn = &function;
-		ptrBytes = target.getPointerSizeInBytes();
 		LoadCanonPass::Handoff handoff = LoadCanonPass::takeHandoff(function);
-		memory = SlpMemory(std::move(handoff.addrs), ptrBytes);
+		memory = SlpMemory(std::move(handoff.addrs), target.getPointerSizeInBytes());
 		for(const List<StoreNode*>& chain : handoff.chains)
 			for(StoreNode* store : chain) memory.noteChainStore(store);
 		U32 packsBefore = packedWindows + packedReductions;
@@ -248,18 +259,20 @@ namespace rat {
 		return std::pair(a.addr.group, a.addr.offset) < std::pair(b.addr.group, b.addr.offset);
 	}
 
-	// Merge the window into one vector store
 	B32 SlpPass::packWindow(const StoreAccess* window, U32 count) {
 		Lanes values;
-		Set<const Node*> stores;
+		DeadSet stores;
 		for(U32 i = 0; i < count; ++i) {
 			values.push_back(window[i].store->getValue());
 			stores.insert(window[i].store);
 		}
-		I32 gain = (I32)count - 1; // stores saved
-		List<Node*> roots = tryPack({values}, std::move(stores), gain, kMinProfit);
-		if(roots.empty()) return false;
-		window[0].store->setInput(detail::kValueInput, roots[0]);
+		Pack pack = tryPack({values}, std::move(stores));
+		I32 storesSaved = (I32)count - 1;
+		if(!pack.complete || storesSaved + pack.gain < kMinProfit) {
+			dropPack();
+			return false;
+		}
+		window[0].store->setInput(detail::kValueInput, pack.tupleVectors[0]);
 		for(U32 i = 1; i < count; ++i) {
 			StoreNode* store = window[i].store;
 			store->replaceAllUsesWith(store->getMemory());
@@ -279,76 +292,148 @@ namespace rat {
 		}
 	}
 
-	// Pack the chain that ends at root, then fold the lanes
 	void SlpPass::packReduction(Node* root) {
-		// min and max reassociate too
-		B32 minMax = detail::isMinMax(root) && detail::hasRule(root->getInput(0));
-		B32 reassociates = root->isCommutative() || minMax;
-		// Roots are i32, i64, f32 or f64, so i1 compares drop out. fsub and fdiv do not commute,
-		// folding them would raise flags the scalar code does not, fsub under directed rounding
-		U8 bits = detail::typeBits(root->getType()) & (detail::kInt32Int64 | detail::kFloat);
-		B32 floatRoot = bits & detail::kFloat;
-		// Only a live last step is a root
-		if(!reassociates || !bits || !detail::hasRule(root) || !root->hasUsers()) return;
-		for(Node* user : root->getUsers())
-			if(detail::isSameStep(user, root)) return;
-		Terms steps = {root};													 // die with the pack
-		if(minMax) steps.push_back(root->getInput(0)); // the compare dies with its select
-		// A float root packs just its two operands, lane 0 op lane 1 is the scalar op exactly.
-		// A 2-lane f32 repeats in the upper lanes, so no extra flags, see repeatsLanes
-		U32 firstInput = minMax ? 1 : 0; // input 0 of a select is its condition
-		Terms terms = {root->getInput(firstInput), root->getInput(firstInput + 1)};
-		if(!floatRoot)
-			terms = flatten(root, steps); // an int root packs its whole chain
-		else if(terms[0]->getOpcode() != terms[1]->getOpcode() || !detail::hasRule(terms[0]))
-			return; // both terms must be the same packable op
-		U32 laneCount = floatRoot ? 2 : kVecBytes / root->getType()->byteSize(ptrBytes);
-		U32 vectorCount = terms.size() / laneCount;
-		// Most roots stop here, before we allocate
-		if(!vectorCount) return;
-		List<Lanes> tuples(vectorCount);
-		for(U32 i = 0; i < vectorCount * laneCount; ++i) tuples[i / laneCount].push_back(terms[i]);
-		// Scalar steps saved minus vector ops, a shuffle and op per fold round, and the extract
-		I32 gain = (I32)(vectorCount * (laneCount - 1)) - 2 * (I32)(laneCount / 2) - 1;
+		if(!detail::isReductionRoot(root)) return;
+		Reduction reduction = reductionAt(root);
+		List<Lanes> tuples = termTuples(reduction);
+		if(tuples.empty()) return;
 		vectors.clear();
-		Set<const Node*> dead(steps.begin(), steps.end());
-		List<Node*> termVectors = tryPack(tuples, std::move(dead), gain, kMinReduceProfit);
-		if(termVectors.empty()) return;
-		// Vectors spill around a call, then only an int reduction saving kMinProfit pays
-		B32 paysAcrossCall = !floatRoot && gain >= kMinProfit;
-		if(!paysAcrossCall && loadsBeforeCall()) {
-			rollback(packStart);
+		DeadSet steps(reduction.steps.begin(), reduction.steps.end());
+		Pack pack = tryPack(tuples, std::move(steps));
+		if(!pays(pack, reduction)) {
+			dropPack();
 			return;
 		}
-		root->replaceAllUsesWith(foldLanes(root, termVectors, terms));
+		U32 packedTerms = (U32)tuples.size() * reduction.laneCount;
+		NodeSpan leftovers(reduction.terms.begin() + packedTerms, reduction.terms.size() - packedTerms);
+		root->replaceAllUsesWith(foldLanes(root, pack.tupleVectors, leftovers));
 		++packedReductions;
 	}
 
-	// Terms of the chain in source order. Inner steps and their compares go to steps
-	SlpPass::Terms SlpPass::flatten(Node* root, Terms& steps) {
-		B32 minMax = isa<SelectNode>(root);
-		// An inner step feeds only the next step, a min or max step also the next compare.
-		// Counting users is enough, a compare takes the arms of its select, see isMinMax
-		U32 stepUsers = minMax ? 2 : 1;
-		// min and max chains run through the false arm, it counts as the left operand
-		U32 leftInput = minMax ? 2 : 0;
-		Terms terms;
-		Terms todo = {root->getInput(leftInput), root->getInput(1)};
+	B32 SlpPass::pays(const Pack& pack, const Reduction& reduction) {
+		if(!pack.complete) return false;
+		I32 laneCount = (I32)reduction.laneCount;
+		I32 stepsSaved = (I32)pack.tupleVectors.size() * (laneCount - 1);
+		// A shuffle and an op per round, then an extract
+		I32 rounds = laneCount / 2;
+		I32 foldCost = 2 * rounds + 1;
+		I32 gain = pack.gain + stepsSaved - foldCost;
+		if(!reduction.root->getType()->isFloat() && gain >= kMinProfit) return true;
+		return gain >= kMinReduceProfit && !loadsBeforeCall();
+	}
+
+	SlpPass::Reduction SlpPass::reductionAt(Node* root) const {
+		if(root->getType()->isFloat()) return floatReduction(root);
+		Reduction reduction;
+		reduction.root = root;
+		reduction.laneCount = kVecBytes / memory.byteSize(root->getType());
+		flatten(reduction);
+		return reduction;
+	}
+
+	// Floats do not reassociate, so we pack only the two operands. A 2-lane f32 repeats in the
+	// upper lanes, so the fold raises no extra flags, see repeatsLanes
+	SlpPass::Reduction SlpPass::floatReduction(Node* root) {
+		Reduction reduction;
+		reduction.root = root;
+		reduction.laneCount = 2;
+		reduction.steps = {root};
+		Node* lhs = root->getInput(0);
+		Node* rhs = root->getInput(1);
+		if(SelectNode* select = dyn_cast<SelectNode>(root)) {
+			reduction.steps.push_back(select->getCondition());
+			lhs = select->getTrue();
+			rhs = select->getFalse();
+		}
+		if(lhs->getOpcode() == rhs->getOpcode() && detail::hasRule(lhs)) reduction.terms = {lhs, rhs};
+		return reduction;
+	}
+
+	void SlpPass::flatten(Reduction& reduction) {
+		Node* root = reduction.root;
+		// An inner step feeds only the next step, a min or max step also the next compare
+		U32 stepUsers = 1;
+		if(isa<SelectNode>(root)) stepUsers = 2;
+		Terms& terms = reduction.terms;
+		Terms todo;
+		addStep(root, reduction.steps, todo);
 		while(!todo.empty()) {
 			Node* node = todo.back();
 			todo.pop_back();
 			B32 isStep = detail::isSameStep(node, root) && node->getUsers().size() == stepUsers;
-			B32 room = terms.size() + todo.size() + 2 <= kMaxTerms; // a step adds two terms
-			if(isStep && room) {
-				steps.push_back(node);
-				if(minMax) steps.push_back(node->getInput(0)); // its compare dies with it
-				todo.push_back(node->getInput(leftInput));
-				todo.push_back(node->getInput(1));
-			} else
+			B32 hasRoom = terms.size() + todo.size() + 2 <= kMaxTerms; // a step adds two terms
+			if(isStep && hasRoom)
+				addStep(node, reduction.steps, todo);
+			else
 				terms.push_back(node);
 		}
 		std::reverse(terms.begin(), terms.end());
-		return terms;
+	}
+
+	void SlpPass::addStep(Node* step, Terms& steps, Terms& todo) {
+		steps.push_back(step);
+		Node* left = step->getInput(0);
+		Node* right = step->getInput(1);
+		// Min and max chains run through the false arm
+		if(SelectNode* select = dyn_cast<SelectNode>(step)) {
+			steps.push_back(select->getCondition());
+			left = select->getFalse();
+			right = select->getTrue();
+		}
+		todo.push_back(left);
+		todo.push_back(right);
+	}
+
+	List<SlpPass::Lanes> SlpPass::termTuples(const Reduction& reduction) {
+		U32 laneCount = reduction.laneCount;
+		List<Lanes> tuples(reduction.terms.size() / laneCount);
+		for(U32 i = 0; i < tuples.size() * laneCount; ++i)
+			tuples[i / laneCount].push_back(reduction.terms[i]);
+		return tuples;
+	}
+
+	SlpPass::Pack SlpPass::tryPack(const List<Lanes>& tuples, DeadSet dead) {
+		packStart = (U32)vectors.size();
+		budget = kMaxOps * (U32)tuples.size();
+		Pack pack;
+		for(const Lanes& tuple : tuples) {
+			Node* node = vectorize(tuple);
+			if(!node) pack.complete = false;
+			pack.tupleVectors.push_back(node);
+		}
+		pack.gain = gainOfPack(dead);
+		return pack;
+	}
+
+	I32 SlpPass::gainOfPack(DeadSet& dead) const {
+		I32 gain = 0;
+		// Newest first, so users die before their operands
+		for(U32 i = (U32)vectors.size(); i-- > packStart;) {
+			for(Node* lane : vectors[i].lanes)
+				if(markDead(lane, dead)) ++gain;
+			gain -= vectors[i].cost;
+		}
+		return gain;
+	}
+
+	// We assume that other stores of a loaded value pack the same way
+	B32 SlpPass::markDead(Node* lane, DeadSet& dead) {
+		NodeSpan users = lane->getUsers();
+		if(users.size() > kMaxUsers) return false;
+		for(U32 i = 0; i < users.size(); ++i) {
+			if(dead.count(users[i])) continue;
+			B32 isStored = isa<StoreNode>(users[i]) && lane->getUserSlot(i) == detail::kValueInput;
+			if(!isa<LoadNode>(lane) || !isStored) return false;
+		}
+		return dead.insert(lane).second;
+	}
+
+	// SysV saves no xmm register, so the vectors spill around a call
+	B32 SlpPass::loadsBeforeCall() {
+		List<Node*> states;
+		for(const Vector& vec : vectors)
+			if(LoadNode* load = dyn_cast<LoadNode>(vec.node)) detail::addOnce(states, load->getMemory());
+		return memory.callFollows(std::move(states));
 	}
 
 	// A compare lane is a mask as wide as its operands
@@ -366,73 +451,39 @@ namespace rat {
 		return fn->make(Opcode::Shuffle, first->getType(), {first, second}, selector);
 	}
 
-	// Combine the vectors, fold them into lane 0, then combine in the leftover scalar terms
-	Node* SlpPass::foldLanes(Node* root, const List<Node*>& termVectors, const Terms& terms) {
+	// Fold the lanes into lane 0:
+	//   folded    a        b    c    d
+	//             c        d    a    b      shuffle, half 2
+	//   folded    a+c      b+d  .    .
+	//             b+d      a+c  .    .      shuffle, half 1
+	//   folded    a+c+b+d  .    .    .
+	Node* SlpPass::foldLanes(Node* root, const List<Node*>& termVectors, NodeSpan leftovers) {
 		Node* folded = termVectors[0];
 		for(U32 i = 1; i < termVectors.size(); ++i) folded = combine(root, folded, termVectors[i]);
 		U32 laneCount = folded->getType()->getVecLanes();
-		// Each round combines lane i with lane i ^ half, lane 0 ends up with all of them
 		for(U32 half = laneCount / 2; half; half /= 2) {
-			U16 sel = 0; // nibble i is the source of lane i
-			for(U32 i = 0; i < laneCount; ++i) sel |= (U16)((i ^ half) << (ShuffleNode::kSourceBits * i));
-			Node* shuffle = fn->make(Opcode::Shuffle, folded->getType(), {folded, folded}, sel);
-			folded = combine(root, folded, shuffle);
+			LaneIndices sources;
+			for(U32 i = 0; i < laneCount; ++i) sources.push_back(i ^ half);
+			Node* shuffled = shuffle(folded, folded, sources);
+			folded = combine(root, folded, shuffled);
 		}
 		Node* result = fn->make(Opcode::Extract, root->getType(), {folded}, 0);
-		for(U32 i = (U32)termVectors.size() * laneCount; i < terms.size(); ++i)
-			result = combine(root, result, terms[i]);
+		for(Node* term : leftovers) result = combine(root, result, term);
 		return result;
 	}
 
-	// a op b like root, a compare and select for min and max
 	Node* SlpPass::combine(Node* root, Node* a, Node* b) {
-		if(!isa<SelectNode>(root)) return fn->binary(root->getOpcode(), a, b);
-		Node* compare = root->getInput(0);
+		SelectNode* select = dyn_cast<SelectNode>(root);
+		if(!select) return fn->binary(root->getOpcode(), a, b);
+		Node* compare = select->getCondition();
 		Type* type = a->getType();
 		Type* maskType = compare->getType();
-		if(type->isVec()) maskType = fn->types().getVec(laneType(compare), type->getVecLanes());
-		Node* inputs[2] = {a, b};
-		if(!picksCompareLhs(root)) std::swap(inputs[0], inputs[1]);
-		Node* mask = fn->make(compare->getOpcode(), maskType, NodeSpan(inputs, 2));
+		if(type->isVec()) maskType = vectorType(laneType(compare), type->getVecLanes());
+		Node* lhs = a;
+		Node* rhs = b;
+		if(!picksCompareLhs(root)) std::swap(lhs, rhs);
+		Node* mask = fn->make(compare->getOpcode(), maskType, {lhs, rhs});
 		return fn->make(Opcode::Select, type, {mask, a, b});
-	}
-
-	// A call follows a wide load of the pack. The fold may land after it, and SysV saves no xmm
-	// register, so the vectors spill
-	B32 SlpPass::loadsBeforeCall() {
-		List<Node*> states;
-		for(const Vector& vec : vectors)
-			if(LoadNode* load = dyn_cast<LoadNode>(vec.node)) detail::addOnce(states, load->getMemory());
-		return memory.callFollows(std::move(states));
-	}
-
-	// One vector per tuple, empty if a tuple fails or gain stays below minProfit. gain comes in
-	// as the ops saved outside the vectors and leaves as the pack total
-	List<Node*>
-	SlpPass::tryPack(const List<Lanes>& tuples, Set<const Node*> dead, I32& gain, I32 minProfit) {
-		packStart = (U32)vectors.size();
-		budget = kMaxOps * (U32)tuples.size();
-		List<Node*> roots;
-		for(const Lanes& tuple : tuples) roots.push_back(vectorize(tuple));
-		// Newest first, so users die before their operands
-		for(U32 i = (U32)vectors.size(); i-- > packStart;) {
-			for(Node* lane : vectors[i].lanes) gain += markDead(lane, dead);
-			gain -= vectors[i].cost;
-		}
-		if(gain >= minProfit && !std::count(roots.begin(), roots.end(), nullptr)) return roots;
-		rollback(packStart);
-		return {};
-	}
-
-	// lane dies when every user dies, or it is a load and the user stores it
-	B32 SlpPass::markDead(Node* lane, Set<const Node*>& dead) {
-		if(lane->getUsers().size() > kMaxUsers) return false;
-		for(U32 i = 0; i < lane->getUsers().size(); ++i) {
-			Node* user = lane->getUsers()[i];
-			B32 storesIt = isa<StoreNode>(user) && lane->getUserSlot(i) == detail::kValueInput;
-			if(!dead.count(user) && !(isa<LoadNode>(lane) && storesIt)) return false;
-		}
-		return dead.insert(lane).second; // counted once
 	}
 
 	Node* SlpPass::vectorize(const Lanes& lanes) {
