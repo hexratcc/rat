@@ -64,6 +64,7 @@ namespace rat {
 		static B32 isMinMax(const Node* node);
 		static B32 sameStep(const Node* node, const Node* root);
 		B32 loadsBeforeCall();
+		const List<Node*>& effectsOn(const Node* state);
 
 		// vectors
 		List<Node*> tryPack(const List<Lanes>& tuples, Set<const Node*> dead, I32& gain, I32 minProfit);
@@ -109,5 +110,6 @@ namespace rat {
 		List<B32> keepsHoists; // per chain, see runOnFunction
 		// loads of a state by loadKey, filled at the first hole of the state
 		Map<const Node*, Map<U64, List<LoadNode*>>> loadsOn;
+		Map<const Node*, List<Node*>> effectsOnState; // see effectsOn
 	};
 } // namespace rat

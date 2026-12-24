@@ -69,6 +69,7 @@ namespace rat {
 		addrs = std::move(handoff.addrs);
 		storedObjects.clear();
 		loadsOn.clear();
+		effectsOnState.clear();
 		for(const List<StoreNode*>& chain : handoff.chains)
 			for(StoreNode* store : chain) storedObjects.insert(addrs.get(store->getPointer()).object);
 		U32 packsBefore = packedWindows + packedReductions;
@@ -296,13 +297,24 @@ namespace rat {
 			if(load && !std::count(states.begin(), states.end(), load->getMemory()))
 				states.push_back(load->getMemory());
 		}
-		for(U32 i = 0; i < states.size() && i < kMaxHops; ++i)
-			for(Node* user : states[i]->getUsers()) {
+		for(U32 i = 0; i < states.size() && states.size() <= kMaxHops; ++i)
+			for(Node* user : effectsOn(states[i])) {
 				if(isa<CallNode>(user) || isa<AsmNode>(user)) return true; // treat asm as a call
-				B32 walks = isa<StoreNode>(user) || isa<PhiNode>(user);
-				if(walks && !std::count(states.begin(), states.end(), user)) states.push_back(user);
+				if(!std::count(states.begin(), states.end(), user)) states.push_back(user);
+				if(states.size() > kMaxHops) break;
 			}
 		return states.size() > kMaxHops; // too far, assume a call
+	}
+
+	// Calls, asm, stores and phis on state. Many reductions may read one state and none changes
+	// these users, so we scan each state once
+	const List<Node*>& SlpPass::effectsOn(const Node* state) {
+		auto [entry, isNew] = effectsOnState.try_emplace(state);
+		if(isNew)
+			for(Node* user : state->getUsers())
+				if(isa<CallNode>(user) || isa<AsmNode>(user) || isa<StoreNode>(user) || isa<PhiNode>(user))
+					entry->second.push_back(user);
+		return entry->second;
 	}
 
 	// One vector per tuple, empty if a tuple fails or gain stays below minProfit. gain comes in
