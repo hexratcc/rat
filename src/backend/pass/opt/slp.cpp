@@ -190,7 +190,7 @@ namespace rat {
 		U32 packsBefore = packedWindows + packedReductions;
 		handoff = LoadCanonPass::takeHandoff(function);
 		memory = SlpMemory(std::move(handoff.addrs), target.getPointerSizeInBytes());
-		fn = &function;
+		packer = SlpPacker(&function, &memory);
 		packStores();
 		function.eliminateDeadNodes();
 		// Walk a copy, packing adds nodes
@@ -233,7 +233,7 @@ namespace rat {
 	}
 
 	void SlpPass::packStretch(Stretch& stretch) {
-		vectors.clear(); // packs of one stretch share vectors
+		packer.clearVectors(); // packs of one stretch share vectors
 		std::sort(stretch.begin(), stretch.end(), byAddress);
 		for(U32 start = 0; start < stretch.size();) {
 			U32 count = countAdjacent(stretch, start);
@@ -255,7 +255,7 @@ namespace rat {
 	U32 SlpPass::countAdjacent(const Stretch& stretch, U32 start) {
 		const StoreAccess& first = stretch[start];
 		if(!detail::typeBits(first.store->getValue()->getType())) return 1;
-		U32 maxCount = std::min(kVecBytes / first.size, (U32)stretch.size() - start);
+		U32 maxCount = std::min(SlpPacker::kVecBytes / first.size, (U32)stretch.size() - start);
 		U32 count = 1;
 		for(; count < maxCount; ++count) {
 			const Addr& addr = stretch[start + count].addr;
@@ -272,10 +272,10 @@ namespace rat {
 			values.push_back(window[i].store->getValue());
 			stores.insert(window[i].store);
 		}
-		Pack pack = tryPack({values}, std::move(stores));
+		Pack pack = packer.tryPack({values}, std::move(stores));
 		I32 storesSaved = (I32)count - 1;
 		if(!pack.complete || storesSaved + pack.gain < kMinProfit) {
-			dropPack();
+			packer.dropPack();
 			return false;
 		}
 		window[0].store->setInput(detail::kValueInput, pack.tupleVectors[0]);
@@ -291,7 +291,7 @@ namespace rat {
 
 	void SlpPass::keepLaneHoists() {
 		const List<U32>& movedChains = handoff.movedChains;
-		for(Node* lane : loadedLanes()) {
+		for(Node* lane : packer.loadedLanes()) {
 			if(lane->getId() >= movedChains.size()) continue;
 			U32 chain = movedChains[lane->getId()]; // 1 + chain, 0 if unmoved
 			if(chain) keepsHoists[chain - 1] = true;
@@ -303,20 +303,20 @@ namespace rat {
 		Reduction reduction = reductionAt(root);
 		List<Lanes> tuples = termTuples(reduction);
 		if(tuples.empty()) return;
-		vectors.clear();
+		packer.clearVectors();
 		DeadSet steps(reduction.steps.begin(), reduction.steps.end());
-		Pack pack = tryPack(tuples, std::move(steps));
+		Pack pack = packer.tryPack(tuples, std::move(steps));
 		if(!pays(pack, reduction)) {
-			dropPack();
+			packer.dropPack();
 			return;
 		}
 		U32 packedTerms = (U32)tuples.size() * reduction.laneCount;
 		NodeSpan leftovers(reduction.terms.begin() + packedTerms, reduction.terms.size() - packedTerms);
-		root->replaceAllUsesWith(foldLanes(root, pack.tupleVectors, leftovers));
+		root->replaceAllUsesWith(packer.foldLanes(root, pack.tupleVectors, leftovers));
 		++packedReductions;
 	}
 
-	B32 SlpPass::pays(const Pack& pack, const Reduction& reduction) {
+	B32 SlpPass::pays(const Pack& pack, const Reduction& reduction) const {
 		if(!pack.complete) return false;
 		I32 laneCount = (I32)reduction.laneCount;
 		I32 stepsSaved = (I32)pack.tupleVectors.size() * (laneCount - 1);
@@ -325,14 +325,14 @@ namespace rat {
 		I32 foldCost = 2 * rounds + 1;
 		I32 gain = pack.gain + stepsSaved - foldCost;
 		if(!reduction.root->getType()->isFloat() && gain >= kMinProfit) return true;
-		return gain >= kMinReduceProfit && !loadsBeforeCall();
+		return gain >= kMinReduceProfit && !packer.loadsBeforeCall();
 	}
 
 	SlpPass::Reduction SlpPass::reductionAt(Node* root) const {
 		if(root->getType()->isFloat()) return floatReduction(root);
 		Reduction reduction;
 		reduction.root = root;
-		reduction.laneCount = kVecBytes / memory.byteSize(root->getType());
+		reduction.laneCount = SlpPacker::kVecBytes / memory.byteSize(root->getType());
 		flatten(reduction);
 		return reduction;
 	}
@@ -398,7 +398,11 @@ namespace rat {
 		return tuples;
 	}
 
-	SlpPass::Pack SlpPass::tryPack(const List<Lanes>& tuples, DeadSet dead) {
+	SlpPacker::SlpPacker(Function* fn, SlpMemory* memory)
+	: fn(fn),
+		memory(memory) {}
+
+	SlpPacker::Pack SlpPacker::tryPack(const List<Lanes>& tuples, DeadSet dead) {
 		packStart = (U32)vectors.size();
 		budget = kMaxOps * (U32)tuples.size();
 		Pack pack;
@@ -411,7 +415,7 @@ namespace rat {
 		return pack;
 	}
 
-	I32 SlpPass::gainOfPack(DeadSet& dead) const {
+	I32 SlpPacker::gainOfPack(DeadSet& dead) const {
 		I32 gain = 0;
 		// Newest first, so users die before their operands
 		for(U32 i = (U32)vectors.size(); i-- > packStart;) {
@@ -423,7 +427,7 @@ namespace rat {
 	}
 
 	// We assume that other stores of a loaded value pack the same way
-	B32 SlpPass::markDead(Node* lane, DeadSet& dead) {
+	B32 SlpPacker::markDead(Node* lane, DeadSet& dead) {
 		NodeSpan users = lane->getUsers();
 		if(users.size() > kMaxUsers) return false;
 		for(U32 i = 0; i < users.size(); ++i) {
@@ -434,7 +438,7 @@ namespace rat {
 		return dead.insert(lane).second;
 	}
 
-	List<Node*> SlpPass::loadedLanes() const {
+	List<Node*> SlpPacker::loadedLanes() const {
 		List<Node*> loaded;
 		for(U32 i = packStart; i < vectors.size(); ++i) {
 			const Vector& vec = vectors[i];
@@ -445,21 +449,21 @@ namespace rat {
 	}
 
 	// SysV saves no xmm register, so the vectors spill around a call
-	B32 SlpPass::loadsBeforeCall() {
+	B32 SlpPacker::loadsBeforeCall() const {
 		List<Node*> states;
 		for(const Vector& vec : vectors)
 			if(LoadNode* load = dyn_cast<LoadNode>(vec.node)) detail::addOnce(states, load->getMemory());
-		return memory.callFollows(std::move(states));
+		return memory->callFollows(std::move(states));
 	}
 
 	// A compare lane is a mask as wide as its operands
-	Type* SlpPass::laneType(const Node* lane) const {
+	Type* SlpPacker::laneType(const Node* lane) const {
 		if(!isCompareOpcode(lane->getOpcode())) return lane->getType();
 		return fn->types().getInt(8 * byteSize(lane->getInput(0)->getType()));
 	}
 
 	// The sources count through the lanes of first, then of second
-	Node* SlpPass::shuffle(Node* first, Node* second, const LaneIndices& sources) {
+	Node* SlpPacker::shuffle(Node* first, Node* second, const LaneIndices& sources) {
 		assert(sources.size() <= ShuffleNode::kMaxLanes);
 		U16 selector = 0;
 		for(U32 i = 0; i < sources.size(); ++i)
@@ -473,7 +477,7 @@ namespace rat {
 	//   folded    a+c      b+d  .    .
 	//             b+d      a+c  .    .      shuffle, half 1
 	//   folded    a+c+b+d  .    .    .
-	Node* SlpPass::foldLanes(Node* root, const List<Node*>& termVectors, NodeSpan leftovers) {
+	Node* SlpPacker::foldLanes(Node* root, const List<Node*>& termVectors, NodeSpan leftovers) {
 		Node* folded = termVectors[0];
 		for(U32 i = 1; i < termVectors.size(); ++i) folded = combine(root, folded, termVectors[i]);
 		U32 laneCount = folded->getType()->getVecLanes();
@@ -488,7 +492,7 @@ namespace rat {
 		return result;
 	}
 
-	Node* SlpPass::combine(Node* root, Node* a, Node* b) {
+	Node* SlpPacker::combine(Node* root, Node* a, Node* b) {
 		SelectNode* select = dyn_cast<SelectNode>(root);
 		if(!select) return fn->binary(root->getOpcode(), a, b);
 		Node* compare = select->getCondition();
@@ -502,7 +506,7 @@ namespace rat {
 		return fn->make(Opcode::Select, type, {mask, a, b});
 	}
 
-	Node* SlpPass::vectorize(const Lanes& lanes) {
+	Node* SlpPacker::vectorize(const Lanes& lanes) {
 		if(Node* known = findVector(lanes)) return known;
 		// Vectors are 4, 8 or 16 bytes, see opWidth
 		U32 bytes = lanes.size() * byteSize(laneType(lanes[0]));
@@ -518,7 +522,7 @@ namespace rat {
 		return gather(lanes);
 	}
 
-	Node* SlpPass::findVector(const Lanes& lanes) {
+	Node* SlpPacker::findVector(const Lanes& lanes) {
 		for(U32 i = (U32)vectors.size(); i-- > 0;) {
 			const Vector& known = vectors[i];
 			if(!(known.lanes == lanes)) continue;
@@ -528,26 +532,26 @@ namespace rat {
 		return nullptr;
 	}
 
-	Node* SlpPass::addVector(const Lanes& lanes, Node* node, I32 cost) {
+	Node* SlpPacker::addVector(const Lanes& lanes, Node* node, I32 cost) {
 		vectors.push_back({lanes, node, cost});
 		return node;
 	}
 
 	// Nodes with a cost are ours, without inputs they die
-	void SlpPass::rollback(U32 keep) {
+	void SlpPacker::rollback(U32 keep) {
 		while(vectors.size() > keep) {
 			if(vectors.back().cost) vectors.back().node->clearInputs();
 			vectors.pop_back();
 		}
 	}
 
-	B32 SlpPass::takeBudget() {
+	B32 SlpPacker::takeBudget() {
 		if(!budget) return false;
 		--budget;
 		return true;
 	}
 
-	Node* SlpPass::wideLoad(const Lanes& lanes) {
+	Node* SlpPacker::wideLoad(const Lanes& lanes) {
 		if(!isa<LoadNode>(lanes[0])) return nullptr;
 		LoadFrame frame;
 		if(!placeLanes(lanes, frame)) return nullptr;
@@ -555,7 +559,7 @@ namespace rat {
 		if(!findWindows(frame)) return nullptr;
 		B32 inOrder = lanes == frame.window(0);
 		if(!inOrder && !frame.canShuffle()) return nullptr;
-		if(memory.forwardStalls(frame.first(), frame.byteSize())) return nullptr;
+		if(memory->forwardStalls(frame.first(), frame.byteSize())) return nullptr;
 		Node* low = windowLoad(frame.window(0));
 		if(inOrder) return low;
 		Node* high = low;
@@ -565,18 +569,18 @@ namespace rat {
 		return addVector(lanes, shuffle(low, high, sources), 1);
 	}
 
-	Node* SlpPass::splatLoad(const Lanes& lanes) {
+	Node* SlpPacker::splatLoad(const Lanes& lanes) {
 		LoadNode* lane0 = cast<LoadNode>(lanes[0]);
 		Type* type = lane0->getType();
 		if(byteSize(type) < 4) return nullptr; // no narrow splats, see emitVSplat
 		// A new load, so the scheduler can put it next to its use
 		LoadNode* load = loadLike(lane0, type);
-		memory.indexLoad(load); // it may fill a hole when the lanes are dead
+		memory->indexLoad(load); // it may fill a hole when the lanes are dead
 		Node* splat = fn->make(Opcode::Splat, vectorType(type, lanes.size()), {load});
 		return addVector(lanes, splat, 1);
 	}
 
-	Node* SlpPass::windowLoad(const Lanes& window) {
+	Node* SlpPacker::windowLoad(const Lanes& window) {
 		LoadNode* first = cast<LoadNode>(window[0]);
 		Type* type = vectorType(first->getType(), window.size());
 		for(const Vector& vec : vectors) {
@@ -588,21 +592,21 @@ namespace rat {
 		return addVector(window, loadLike(first, type), 1);
 	}
 
-	LoadNode* SlpPass::loadLike(LoadNode* load, Type* type) {
+	LoadNode* SlpPacker::loadLike(LoadNode* load, Type* type) {
 		Operands inputs = {load->getControl(), load->getMemory(), load->getPointer()};
 		return cast<LoadNode>(fn->make(Opcode::Load, type, inputs));
 	}
 
-	B32 SlpPass::placeLanes(const Lanes& lanes, LoadFrame& frame) {
+	B32 SlpPacker::placeLanes(const Lanes& lanes, LoadFrame& frame) {
 		frame.lane0 = cast<LoadNode>(lanes[0]);
-		frame.addr0 = memory.addrOf(frame.lane0->getPointer());
+		frame.addr0 = memory->addrOf(frame.lane0->getPointer());
 		frame.laneBytes = byteSize(frame.lane0->getType());
 		frame.laneCount = lanes.size();
 		for(Node* lane : lanes) {
 			LoadNode* load = dyn_cast<LoadNode>(lane);
 			if(!load) return false;
 			// Look up even a load we reject, a later reduction may replace part of its address
-			Addr addr = memory.addrOf(load->getPointer());
+			Addr addr = memory->addrOf(load->getPointer());
 			if(!frame.place(load, addr)) return false;
 		}
 		return true;
@@ -618,7 +622,7 @@ namespace rat {
 	//   filled       a[0]                           from another load
 	//   first try          [--------------------]   nothing loads a[4]
 	//   slide        [--------------------]         load a[0] to a[3], then shuffle 1 3 2 2
-	B32 SlpPass::findWindows(LoadFrame& frame) {
+	B32 SlpPacker::findWindows(LoadFrame& frame) {
 		U32 lowest = *std::min_element(frame.slots.begin(), frame.slots.end());
 		U32 highest = *std::max_element(frame.slots.begin(), frame.slots.end());
 		frame.start = lowest;
@@ -632,16 +636,16 @@ namespace rat {
 		return highest < frame.start + frame.width; // the slide may lose the highest lane
 	}
 
-	void SlpPass::fillHoles(LoadFrame& frame) {
+	void SlpPacker::fillHoles(LoadFrame& frame) {
 		Addr addr = frame.addr0;
 		addr.offset -= frame.middle() * frame.laneBytes;
 		for(U32 slot = 0; slot < frame.slotCount(); ++slot) {
-			if(!frame.loads[slot]) frame.loads[slot] = memory.findLoad(frame.lane0, addr);
+			if(!frame.loads[slot]) frame.loads[slot] = memory->findLoad(frame.lane0, addr);
 			addr.offset += frame.laneBytes;
 		}
 	}
 
-	B32 SlpPass::LoadFrame::place(LoadNode* load, const Addr& addr) {
+	B32 SlpPacker::LoadFrame::place(LoadNode* load, const Addr& addr) {
 		if(load->isVolatile() || load->getType() != lane0->getType()) return false;
 		if(!detail::readSameState(load, lane0) || addr.group != addr0.group) return false;
 		I64 distance = addr.offset - addr0.offset;
@@ -653,19 +657,19 @@ namespace rat {
 		return true;
 	}
 
-	B32 SlpPass::LoadFrame::hasHole() const {
+	B32 SlpPacker::LoadFrame::hasHole() const {
 		Node* const* first = loads + start;
 		return std::count(first, first + width, nullptr) != 0;
 	}
 
-	SlpPass::Lanes SlpPass::LoadFrame::window(U32 index) const {
+	SlpPacker::Lanes SlpPacker::LoadFrame::window(U32 index) const {
 		Lanes window;
 		Node* const* first = loads + start + index * laneCount;
 		window.assign(first, first + laneCount);
 		return window;
 	}
 
-	B32 SlpPass::LoadFrame::canShuffle() const {
+	B32 SlpPacker::LoadFrame::canShuffle() const {
 		if(laneBytes < 4) return false; // no narrow shuffles, see shuffleDwords
 		if(!hasTwoWindows()) return true;
 		// One shufps takes the low half from the first window, the high half from the second
@@ -678,7 +682,7 @@ namespace rat {
 		return true;
 	}
 
-	Node* SlpPass::vectorOp(const Lanes& lanes) {
+	Node* SlpPacker::vectorOp(const Lanes& lanes) {
 		Node* lane0 = lanes[0];
 		Opcode op = lane0->getOpcode();
 		Opcode other = otherOpcode(lanes);
@@ -694,14 +698,14 @@ namespace rat {
 		return addVector(lanes, node, detail::opCost(node));
 	}
 
-	Opcode SlpPass::otherOpcode(const Lanes& lanes) {
+	Opcode SlpPacker::otherOpcode(const Lanes& lanes) {
 		Opcode op = lanes[0]->getOpcode();
 		for(Node* lane : lanes)
 			if(lane->getOpcode() != op) return lane->getOpcode();
 		return op;
 	}
 
-	B32 SlpPass::opFits(const Lanes& lanes, Opcode other) const {
+	B32 SlpPacker::opFits(const Lanes& lanes, Opcode other) const {
 		Node* lane0 = lanes[0];
 		Opcode op = lane0->getOpcode();
 		B32 isShift = isShiftOpcode(op);
@@ -723,13 +727,13 @@ namespace rat {
 	}
 
 	// cmpltps signals on a quiet NaN, our ucomiss does not. We accept that only for a full vector
-	B32 SlpPass::packsOnlyAsMinMax(const Lanes& lanes) const {
+	B32 SlpPacker::packsOnlyAsMinMax(const Lanes& lanes) const {
 		Opcode op = lanes[0]->getOpcode();
 		if(op < Opcode::FLt || op > Opcode::FGe) return false;
 		return lanes.size() * byteSize(lanes[0]->getInput(0)->getType()) < kVecBytes;
 	}
 
-	SlpPass::Operands SlpPass::vectorizeOperands(const Lanes& lanes, B32 mixed) {
+	SlpPacker::Operands SlpPacker::vectorizeOperands(const Lanes& lanes, B32 mixed) {
 		Node* lane0 = lanes[0];
 		Opcode op = lane0->getOpcode();
 		U32 vectorBytes = lanes.size() * byteSize(lane0->getType());
@@ -746,7 +750,7 @@ namespace rat {
 		return inputs;
 	}
 
-	SlpPass::Lanes SlpPass::operandLanes(const Lanes& lanes, U32 k, B32 mixed) {
+	SlpPacker::Lanes SlpPacker::operandLanes(const Lanes& lanes, U32 k, B32 mixed) {
 		Lanes operands;
 		for(Node* lane : lanes) {
 			U32 side = k;
@@ -756,20 +760,20 @@ namespace rat {
 		return operands;
 	}
 
-	B32 SlpPass::swapsSides(const Node* lane, const Node* lane0) {
+	B32 SlpPacker::swapsSides(const Node* lane, const Node* lane0) {
 		if(!lane->isCommutative()) return false;
 		Node* left = lane0->getInput(0);
 		return !alike(lane->getInput(0), left) && alike(lane->getInput(1), left);
 	}
 
-	B32 SlpPass::alike(Node* a, Node* b) {
+	B32 SlpPacker::alike(Node* a, Node* b) {
 		if(a->getOpcode() != b->getOpcode()) return false;
 		if(a == b || !isa<LoadNode>(a)) return true;
-		U32 group = memory.addrOf(cast<LoadNode>(a)->getPointer()).group;
-		return group == memory.addrOf(cast<LoadNode>(b)->getPointer()).group;
+		U32 group = memory->addrOf(cast<LoadNode>(a)->getPointer()).group;
+		return group == memory->addrOf(cast<LoadNode>(b)->getPointer()).group;
 	}
 
-	Node* SlpPass::negOrNot(const Lanes& lanes, Node* operand) {
+	Node* SlpPacker::negOrNot(const Lanes& lanes, Node* operand) {
 		B32 isNeg = lanes[0]->getOpcode() == Opcode::Neg;
 		I64 value = -1;
 		if(isNeg) value = 0;
@@ -780,7 +784,7 @@ namespace rat {
 		return addVector(lanes, fn->binary(Opcode::Xor, operand, constants), 2);
 	}
 
-	Node* SlpPass::blend(const Lanes& lanes, Opcode other, const Operands& inputs) {
+	Node* SlpPacker::blend(const Lanes& lanes, Opcode other, const Operands& inputs) {
 		Node* lane0 = lanes[0];
 		Type* type = vectorType(lane0->getType(), lanes.size());
 		Node* first = fn->make(lane0->getOpcode(), type, inputs);
@@ -796,7 +800,7 @@ namespace rat {
 		return addVector(lanes, shuffle(first, second, sources), cost);
 	}
 
-	Node* SlpPass::addSubShuffled(const Lanes& lanes) {
+	Node* SlpPacker::addSubShuffled(const Lanes& lanes) {
 		Lanes ordered = toAddSubOrder(lanes);
 		if(ordered.size() < lanes.size()) return nullptr;
 		if(!takeBudget()) return nullptr;
@@ -811,10 +815,10 @@ namespace rat {
 		return addVector(lanes, shuffle(addSub, addSub, sources), 1);
 	}
 
-	B32 SlpPass::isAddSub(const Lanes& lanes) { return lanes == toAddSubOrder(lanes); }
+	B32 SlpPacker::isAddSub(const Lanes& lanes) { return lanes == toAddSubOrder(lanes); }
 
 	// sub, add, sub, add. Lanes without a partner are left out
-	SlpPass::Lanes SlpPass::toAddSubOrder(const Lanes& lanes) {
+	SlpPacker::Lanes SlpPacker::toAddSubOrder(const Lanes& lanes) {
 		List<Node*> subs;
 		List<Node*> adds;
 		for(Node* lane : lanes) {
@@ -830,7 +834,7 @@ namespace rat {
 	}
 
 	// trunc(op(ext a, ext b)) is op(a, b) on narrow lanes, see isNarrowable
-	Node* SlpPass::demote(const Lanes& lanes) {
+	Node* SlpPacker::demote(const Lanes& lanes) {
 		Node* lane0 = lanes[0];
 		if(lane0->getOpcode() != Opcode::Trunc) return nullptr;
 		if(!(detail::typeBits(lane0->getType()) & detail::kNarrow)) return nullptr;
@@ -845,7 +849,7 @@ namespace rat {
 		return addVector(lanes, node, detail::opCost(node));
 	}
 
-	SlpPass::Operands SlpPass::vectorizeNarrowed(const Lanes& lanes) {
+	SlpPacker::Operands SlpPacker::vectorizeNarrowed(const Lanes& lanes) {
 		Node* wide0 = lanes[0]->getInput(0);
 		Opcode op = wide0->getOpcode();
 		Operands inputs;
@@ -864,7 +868,7 @@ namespace rat {
 		return inputs;
 	}
 
-	Node* SlpPass::narrowOperand(Node* wide, Type* narrowType) {
+	Node* SlpPacker::narrowOperand(Node* wide, Type* narrowType) {
 		if(const ConstantNode* constant = dyn_cast<ConstantNode>(wide)) {
 			I64 value = signExtend(constant->getValue(), narrowType->getIntWidth());
 			return fn->constInt(narrowType, value);
@@ -874,7 +878,7 @@ namespace rat {
 		return wide->getInput(0);
 	}
 
-	Node* SlpPass::gather(const Lanes& lanes) {
+	Node* SlpPacker::gather(const Lanes& lanes) {
 		Node* lane0 = lanes[0];
 		detail::TypeSet laneBits = detail::typeBits(lane0->getType());
 		if(!laneBits) return nullptr;
