@@ -1,9 +1,5 @@
 #include "pass/opt/slp.h"
 
-#include "ir/function.h"
-#include "ir/node.h"
-#include "ir/type.h"
-#include "pass/opt/load_canon.h"
 #include "target/target.h"
 
 #include <ostream>
@@ -190,66 +186,63 @@ namespace rat {
 		os << "slp: windows " << packedWindows << " reductions " << packedReductions << "\n";
 	}
 
-	// Store windows chain by chain, then reductions. Returns the number of packs
 	U32 SlpPass::runOnFunction(Function& function, const TargetInfo& target) {
-		fn = &function;
-		LoadCanonPass::Handoff handoff = LoadCanonPass::takeHandoff(function);
-		memory = SlpMemory(std::move(handoff.addrs), target.getPointerSizeInBytes());
-		for(const List<StoreNode*>& chain : handoff.chains)
-			for(StoreNode* store : chain) memory.noteChainStore(store);
 		U32 packsBefore = packedWindows + packedReductions;
-		movedChains.clear();
-		if(!handoff.hoists.empty()) movedChains = std::move(handoff.movedChains);
-		keepsHoists.assign(handoff.chains.size(), false);
-		for(U32 c = 0; c < handoff.chains.size(); ++c)
-			if(packChain(handoff.chains[c])) keepsHoists[c] = true;
-		// Other chains get their loads back, hoisted loads would sit far from their use
-		LoadCanonPass::unhoistLoads(handoff.hoists, keepsHoists);
-		memory.forgetLoads(); // unhoisted loads changed their state
+		handoff = LoadCanonPass::takeHandoff(function);
+		memory = SlpMemory(std::move(handoff.addrs), target.getPointerSizeInBytes());
+		fn = &function;
+		packStores();
 		function.eliminateDeadNodes();
 		// Walk a copy, packing adds nodes
-		for(Node* node : List<Node*>(function.begin(), function.end())) packReduction(node);
-		// Drop replaced scalars and rejected vectors
+		List<Node*> nodes(function.begin(), function.end());
+		for(Node* node : nodes) packReduction(node);
 		function.eliminateDeadNodes();
 		return packedWindows + packedReductions - packsBefore;
 	}
 
-	// A stretch is a run of disjoint stores nothing reads in between, so they can reorder.
-	// True if any window packed
-	B32 SlpPass::packChain(const List<StoreNode*>& chain) {
+	void SlpPass::packStores() {
+		for(const LoadCanonPass::Chain& chain : handoff.chains)
+			for(StoreNode* store : chain) memory.noteChainStore(store);
+		keepsHoists.assign(handoff.chains.size(), false);
+		for(U32 c = 0; c < handoff.chains.size(); ++c)
+			if(packChain(handoff.chains[c])) keepsHoists[c] = true; // keepLaneHoists sets more
+		LoadCanonPass::unhoistLoads(handoff.hoists, keepsHoists);
+		memory.forgetLoads(); // unhoisted loads changed their state
+	}
+
+	// A stretch is a run of disjoint stores nothing reads in between, so they can reorder
+	B32 SlpPass::packChain(const LoadCanonPass::Chain& chain) {
 		U32 windowsBefore = packedWindows;
-		List<StoreAccess> stretch;
+		Stretch stretch;
 		for(StoreNode* store : chain) {
 			StoreAccess next = memory.accessOf(store);
-			B32 prevUnread = stretch.empty() || stretch.back().store->getUsers().size() == 1;
-			B32 joins = prevUnread && stretch.size() < kMaxStretch;
-			for(const StoreAccess& member : stretch)
-				joins = joins && disjoint(next.addr, next.size, member.addr, member.size);
-			if(!joins) packStretch(stretch);
+			if(!joins(next, stretch)) packStretch(stretch);
 			stretch.push_back(next);
 		}
 		packStretch(stretch);
 		return packedWindows != windowsBefore;
 	}
 
-	// Packs windows in address order and empties the stretch
-	void SlpPass::packStretch(List<StoreAccess>& stretch) {
+	B32 SlpPass::joins(const StoreAccess& next, const Stretch& stretch) {
+		if(stretch.empty()) return true;
+		if(stretch.size() >= kMaxStretch) return false;
+		if(stretch.back().store->getUsers().size() != 1) return false;
+		for(const StoreAccess& member : stretch)
+			if(!disjoint(next.addr, next.size, member.addr, member.size)) return false;
+		return true;
+	}
+
+	void SlpPass::packStretch(Stretch& stretch) {
 		vectors.clear(); // packs of one stretch share vectors
 		std::sort(stretch.begin(), stretch.end(), byAddress);
 		for(U32 start = 0; start < stretch.size();) {
-			const StoreAccess& first = stretch[start];
-			B32 scalar = detail::typeBits(first.store->getValue()->getType()) != 0;
-			U32 maxCount = scalar ? kVecBytes / first.size : 1;
-			U32 count = 1;
-			for(; count < maxCount && start + count < stretch.size(); ++count) {
-				const Addr& addr = stretch[start + count].addr;
-				if(addr.group != first.addr.group || addr.offset != first.addr.offset + count * first.size)
-					break;
-			}
-			// Round down, lane counts are powers of two
+			U32 count = countAdjacent(stretch, start);
+			// Lane counts are powers of two
 			count = 1u << (63 - countLeadingZeros64(count));
-			while(count > 1 && !packWindow(stretch.data() + start, count))
-				count /= 2; // retry with the first half
+			while(count > 1) {
+				if(packWindow(&stretch[start], count)) break;
+				count /= 2;
+			}
 			start += count;
 		}
 		stretch.clear();
@@ -257,6 +250,19 @@ namespace rat {
 
 	B32 SlpPass::byAddress(const StoreAccess& a, const StoreAccess& b) {
 		return std::pair(a.addr.group, a.addr.offset) < std::pair(b.addr.group, b.addr.offset);
+	}
+
+	U32 SlpPass::countAdjacent(const Stretch& stretch, U32 start) {
+		const StoreAccess& first = stretch[start];
+		if(!detail::typeBits(first.store->getValue()->getType())) return 1;
+		U32 maxCount = std::min(kVecBytes / first.size, (U32)stretch.size() - start);
+		U32 count = 1;
+		for(; count < maxCount; ++count) {
+			const Addr& addr = stretch[start + count].addr;
+			if(addr.group != first.addr.group) break;
+			if(addr.offset != first.addr.offset + count * first.size) break;
+		}
+		return count;
 	}
 
 	B32 SlpPass::packWindow(const StoreAccess* window, U32 count) {
@@ -278,17 +284,17 @@ namespace rat {
 			store->replaceAllUsesWith(store->getMemory());
 			store->clearInputs(); // a store with no control is dead
 		}
-		if(!movedChains.empty()) keepLaneHoists();
+		if(!handoff.hoists.empty()) keepLaneHoists();
 		++packedWindows;
 		return true;
 	}
 
 	void SlpPass::keepLaneHoists() {
-		for(U32 i = packStart; i < vectors.size(); ++i) {
-			if(!isa<LoadNode>(vectors[i].node) && !isa<SplatNode>(vectors[i].node)) continue;
-			for(Node* lane : vectors[i].lanes)
-				if(lane->getId() < movedChains.size() && movedChains[lane->getId()])
-					keepsHoists[movedChains[lane->getId()] - 1] = true;
+		const List<U32>& movedChains = handoff.movedChains;
+		for(Node* lane : loadedLanes()) {
+			if(lane->getId() >= movedChains.size()) continue;
+			U32 chain = movedChains[lane->getId()]; // 1 + chain, 0 if unmoved
+			if(chain) keepsHoists[chain - 1] = true;
 		}
 	}
 
@@ -426,6 +432,16 @@ namespace rat {
 			if(!isa<LoadNode>(lane) || !isStored) return false;
 		}
 		return dead.insert(lane).second;
+	}
+
+	List<Node*> SlpPass::loadedLanes() const {
+		List<Node*> loaded;
+		for(U32 i = packStart; i < vectors.size(); ++i) {
+			const Vector& vec = vectors[i];
+			if(isa<LoadNode>(vec.node) || isa<SplatNode>(vec.node))
+				loaded.insert(loaded.end(), vec.lanes.begin(), vec.lanes.end());
+		}
+		return loaded;
 	}
 
 	// SysV saves no xmm register, so the vectors spill around a call

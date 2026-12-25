@@ -13,6 +13,7 @@
 #include "ir/function.h"
 #include "ir/node.h"
 #include "ir/type.h"
+#include "pass/opt/load_canon.h"
 #include "pass/opt/slp_memory.h"
 #include "pass/pass.h"
 
@@ -43,9 +44,9 @@ namespace rat {
 	struct SlpPass : FunctionPass {
 		static constexpr U32 kVecBytes = 16; // SSE
 		static constexpr U32 kMaxLanes = 16;
-		static constexpr U32 kMaxStretch = 64;		 // stores per stretch, compared pairwise
 		static constexpr U32 kMaxOps = 64;				 // op tuples tried per root tuple
 		static constexpr U32 kMaxUsers = 64;			 // users markDead looks at
+		static constexpr U32 kMaxStretch = 64;		 // stores per stretch
 		static constexpr U32 kMaxTerms = 64;			 // terms per reduction
 		static constexpr I32 kMinProfit = 2;			 // scalar ops a pack must save
 		static constexpr I32 kMinReduceProfit = 1; // of a reduction with no call after its loads
@@ -55,6 +56,7 @@ namespace rat {
 		using Operands = SmallList<Node*, 3>;
 		using DeadSet = Set<const Node*>;
 		using StoreAccess = SlpMemory::StoreAccess;
+		using Stretch = List<StoreAccess>;
 		using Terms = SmallList<Node*, 16>;
 
 		struct Pack {
@@ -105,9 +107,12 @@ namespace rat {
 		U32 runOnFunction(Function& function, const TargetInfo& target) override;
 	private:
 		// stores
-		B32 packChain(const List<StoreNode*>& chain);
-		void packStretch(List<StoreAccess>& stretch);
+		void packStores();
+		B32 packChain(const LoadCanonPass::Chain& chain);
+		static B32 joins(const StoreAccess& next, const Stretch& stretch);
+		void packStretch(Stretch& stretch);
 		static B32 byAddress(const StoreAccess& a, const StoreAccess& b);
+		static U32 countAdjacent(const Stretch& stretch, U32 start);
 		B32 packWindow(const StoreAccess* window, U32 count);
 		void keepLaneHoists();
 
@@ -123,6 +128,7 @@ namespace rat {
 		// packs
 		Pack tryPack(const List<Lanes>& tuples, DeadSet dead);
 		void dropPack() { rollback(packStart); }
+		List<Node*> loadedLanes() const;
 		B32 loadsBeforeCall();
 		Node* foldLanes(Node* root, const List<Node*>& termVectors, NodeSpan leftovers);
 		U32 byteSize(const Type* type) const { return memory.byteSize(type); }
@@ -170,12 +176,12 @@ namespace rat {
 	private:
 		Function* fn = nullptr;
 		SlpMemory memory;
+		LoadCanonPass::Handoff handoff;
+		List<B32> keepsHoists; // per chain
 		List<Vector> vectors;	 // of the current stretch or reduction
 		U32 packStart = 0;		 // first vector of the current pack
 		U32 budget = 0;				 // op tuples left to try
-		U32 packedWindows = 0; // stats, see printStats
+		U32 packedWindows = 0;
 		U32 packedReductions = 0;
-		List<U32> movedChains; // node id -> 1 + chain of a moved load, from loadcanon
-		List<B32> keepsHoists; // per chain, see runOnFunction
 	};
 } // namespace rat
