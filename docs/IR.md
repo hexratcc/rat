@@ -1,22 +1,10 @@
 ## IR
 
-rat keeps each function as one [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_nodes) graph, with no basic blocks and no instruction list. A node is one operation. Its inputs are edges to the nodes whose results it uses. Each node also lists its users, the nodes that use it as an input. Only the input edges give the order of the code.
-
-The figures come from the [graph-emitter](PASSES.md#tool-passes) pass. Each box is a node. The top row names the input slots. The middle row shows the id, opcode and part of the payload. The bottom row shows the type. A [tuple](#tuples-and-projections) type gets one cell per element, named by its `proj` label if there is one. An arrow goes from a node to each user. [`img/gen.sh`](img/gen.sh) renders each figure from its `.rat` file in [`img/`](img/). The [text format](#text-format) section explains the syntax of these files.
-
-### Edges
-
-An edge has the type of the value it carries. There are three kinds. Each item gives the type in parentheses and the edge color in the figures.
-
-- **data** (`i32`, `f64`, `ptr`, ...), black: a value.
-- **control** (`ctrl`), red: the path of execution, from `start` through `if` and `region` to `return`.
-- **memory** (`mem`), blue: the state of all memory. The blue edges order the memory operations.
-
-Most nodes, like `add`, are pure. They only compute a value and have no control input. They can run anywhere their inputs are ready. The [scheduler](BACKENDS.md#schedule) picks the place. Nodes such as `load`, `store`, `call` and `return` take a control input. The scheduler builds blocks from the control nodes. Stores, calls and returns stay in the block of their control input. A load can move to an earlier block.
+Most compilers keep a function as blocks with a list of instructions in each. rat keeps it as one graph, which the C frontend builds and the [passes](PASSES.md) change. The nodes are the operations and the edges say what each of them needs, but there's no fixed order until the [backend](BACKENDS.md) turns the graph into machine code. That's called a [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_nodes).
 
 ### A first function
 
-`add` returns the sum of its two arguments.
+Here's what `return a + b;` looks like in the [text format](#text-format):
 
 ```rs
 func add(i32, i32) -> i32 {
@@ -33,23 +21,25 @@ func add(i32, i32) -> i32 {
 
 <div align="center"><img src="img/add.svg" width="337"></div>
 
-- `start` is the entry. It gives one tuple of control, the memory at entry and the arguments. Each `proj` takes one element, see [tuples](#tuples-and-projections).
-- `return` takes control, memory and the return value.
-- `stop` collects all `return` nodes.
+Each line is a node. `v6` is an `add` of type `i32`, and its inputs `v4` and `v5` are the two arguments. They come out of `start`, together with control and the memory at entry, and each `proj` picks one of these four. The `return` takes the sum, but it also needs `v2` and `v3`. `v2` says when it runs, and `v3` is the memory that the caller sees. A function can have several `return` nodes, and `stop` collects them.
+
+The arrows in the figure go from a node to its users. Every node keeps a list of them, which is how a pass that replaces `v6` finds the `return` it has to change.
+
+### Edges
+
+The black arrows in the figure are data. The red ones are control (`ctrl`), the path of execution from `start` through the branches and loops to a `return`. The blue ones (`mem`) stand for everything that's in memory at one point in the program. Every `store` or `call` takes one of these states and makes a new one. That keeps them in order, even if they write to different variables.
+
+The `add` has no control input. It only computes a value, so the [scheduler](BACKENDS.md#schedule) can put it anywhere between its inputs and its users. That's how a `mul` gets out of a loop if its operands come from outside. There's no separate pass for it. Nodes that only compute a value are called pure.
+
+A `store`, a `call` or a `return` stays in the block of its control input. A `load` can move up from there, for example out of a loop, and an integer division has no control input at all. But if the `*p` behind an `if(p)` moved above the `if`, the program would crash on a null pointer, and a division crashes when the divisor is 0. So the scheduler only moves these two above a branch if it knows that it's [safe](BACKENDS.md#schedule).
 
 ### Tuples and projections
 
-A node with more than one result has a tuple type. A `proj` takes element `#N` of it. The label in quotes is only for the reader. These are the tuple elements of each node.
-
-- `start`: `ctrl`, `mem`, then one element per argument.
-- `if`: `ctrl` "then" (#0), `ctrl` "else" (#1).
-- `switch`: one `ctrl` per case.
-- `call`: `ctrl`, `mem`, then the return value if there is one.
-- `asm`: `ctrl`, `mem`.
+`start` returns everything at once, as the tuple `(ctrl, mem, i32, i32)`, and a `proj` takes one part out by its number. Control and memory come first, so the arguments start at `#2`.
 
 ### Memory
 
-`swap` exchanges the values at two pointers.
+`swap` is `int t = *a; *a = *b; *b = t;` in C:
 
 ```rs
 func swap(ptr, ptr) -> void {
@@ -69,15 +59,15 @@ func swap(ptr, ptr) -> void {
 
 <div align="center"><img src="img/swap.svg" width="507"></div>
 
-- A `load` takes control, a memory state and an address. It makes no new state. Both loads read `v3`, so they can run in any order.
-- A `store` takes control, a memory state, an address and a value. It gives the next state. The second store reads `v8`, so it runs after the first.
-- `return` takes the last state `v9`. This keeps the stores alive.
+Both loads read from `v3`, which is memory as the caller left it. Loads don't make a new state, so these two can run in either order. The stores have to stay in order, because `v9` starts from the state that `v8` made.
 
-Addresses are plain `ptr` values. `alloc` gives a pointer to a stack slot. `global` gives the address of a global or a function. For now, `verify` reports a function name in `global` as an unknown symbol. Pointer math is `add` or `sub` with the `ptr` first and an integer byte offset second.
+If `v6` ran after `v8`, it would read the new value, and both integers would end up the same. No edge keeps `v6` in front of `v8`, so the scheduler has to put a load before the next store or call in its block that may write to the same address.
+
+You get an address from an `alloc` (a stack slot) or a `global` (a global variable or a function). Pointer math is an `add` or `sub` with the `ptr` first and an offset in bytes second, so `p + 1` on an `int*` adds 4. Make the offset an `i64`. The [`verify`](#rules) pass accepts an `i32` too, but the x86-64 backend uses the whole register. The upper half of an `i32` [can be anything](BACKENDS.md#values-and-registers), and then the address is wrong.
 
 ### Branches
 
-`max` returns the larger of its two arguments.
+`max` is `a < b ? b : a` in C:
 
 ```rs
 func max(i32, i32) -> i32 {
@@ -99,18 +89,17 @@ func max(i32, i32) -> i32 {
 
 <div align="center"><img src="img/max.svg" width="330"></div>
 
-- `if` takes control and an `i1` condition. Control goes to "then" when the condition is 1, else to "else".
-- `region` merges control. It has one input per incoming control edge.
-- `phi` merges values. Input 0 is the `region`, then one value per region input, in the same order. Here `v5` comes from "then" (`v8`) and `v4` from "else" (`v9`).
-- A `phi` of type `mem` merges memory.
+The `if` splits control into "then" (`v8`) and "else" (`v9`), and `v6`, a signed less than, decides which one it takes. The two paths meet again at the `region`, which has one input for each.
 
-`switch` works like `if` with more cases. It takes control and an integer. Control goes to the projection with that number. The integer must be in range.
+`max` has to return `v5` if control came from `v8`, and `v4` if it came from `v9`. That's what the `phi` is for. Its first input is the `region`, and after that it has one value for each path, in the same order. If the paths leave memory in different states, a `phi` of type `mem` merges them the same way.
 
-[simplifycfg](PASSES.md#ir-passes) turns this if-else diamond into one [`select`](#opcodes).
+Nothing happens on either path here, so [`simplifycfg`](PASSES.md#ir-passes) turns everything from the `if` to the `phi` into `select : i32 v6, v5, v4`, which is `v6 ? v5 : v4` without a branch. On x86-64 that's a `cmovl`.
+
+A `switch` takes an `i64` instead of a condition, and control goes to the `proj` with that number, counted from 0. If there are six of them and the number is 6, the program jumps to a random address. Nothing checks that, not even `verify`, so the C frontend puts an `if` with a range check in front. You need [one too](API.md#blocks) if you build a `switch` yourself.
 
 ### Loops
 
-`sum` adds the numbers `0` to `n - 1`.
+`sum` adds up the numbers from `0` to `n - 1`:
 
 ```rs
 func sum(i32) -> i32 {
@@ -136,11 +125,13 @@ func sum(i32) -> i32 {
 
 <div align="center"><img src="img/sum.svg" width="354"></div>
 
-A loop starts at a `region` with the `loop` flag. Input 0 comes from before the loop. The other inputs are back edges, one per place that jumps back, like a `continue`. The phis of this region are the loop variables. Here `v8` is the counter and `v9` is the sum. The red edge from `v12` to `v7` closes the loop.
+A loop is a `region` that control comes back to, here `v7` with the `loop` flag. Control gets there from `v2` the first time, and after that from `v12`. That's the back edge, the red arrow that goes up in the figure. A `continue` in a `while` loop adds another one.
+
+The counter `v8` and the sum `v9` change in the loop, so both are phis of that `region`. The counter starts as `v5`, which is 0, and after each iteration it's `v14`, the old value plus 1. The two additions have no control input. They still run in the loop, because they use the phis, which have a new value in every iteration.
 
 ### Calls
 
-`next` calls `f` and adds 1 to the result.
+`next` calls `f` and adds 1 to the result:
 
 ```rs
 func next(i32) -> i32 {
@@ -161,38 +152,38 @@ func next(i32) -> i32 {
 
 <div align="center"><img src="img/call.svg" width="385"></div>
 
-A `call` takes control, memory and the arguments. The function pointer of an indirect call comes after memory. The payload `"f" fixed` names the callee and marks the call as not variadic, see [text format](#nodes).
+`f` may write to memory, so the `return` has to take the new state, `v7`, and not `v3`. The arguments of the `call` come last, here only `v4`. If you call a function pointer, it goes right in front of them.
 
-`asm` takes and gives control and memory like a call, but makes no code. Passes cannot move memory operations across it.
+The call is `fixed` because `f` isn't variadic. If you don't know that about a function, leave `fixed` out. Then the backend also sets [`al`](BACKENDS.md#calling-convention), which a variadic function like `printf` needs.
+
+The C statement `asm("" ::: "memory")` becomes an `asm` node. It generates no code, but like the `call` it takes control and memory and makes new ones, so loads and stores can't move across it.
 
 ### Types
 
-The module keeps one copy of each type (see [`ir/type.h`](../src/backend/ir/type.h)), so equal types are the same `Type*`. The text form of each type is in parentheses.
+`int` and `unsigned` are both `i32`. The integers from `i1` to `i64` don't say if they're signed. Where that matters there are two opcodes, like `sdiv` and `udiv`. A `ptr` doesn't say what it points to either, so only the `load` or `store` knows the type of the value.
 
-- **integer** (`i1`, `i8`, `i16`, `i32`, `i64`): no sign, the opcode says signed or unsigned. A bool is `i1`.
-- **float** (`f32`, `f64`, `f128`): `f128` holds a C `long double`. [x86-64](BACKENDS.md#values-and-registers) shows how it is compiled.
-- **pointer** (`ptr`): one pointer type, 64 bits.
-- **vector** (`<4 x i32>`): made by [slp](PASSES.md#ir-passes).
-- **array** (`[4 x i32]`): only as the type of a stack slot (`alloc`) or a global.
-- **tuple** (`(ctrl, mem, i32)`): see [tuples](#tuples-and-projections).
-- **control** (`ctrl`).
-- **memory** (`mem`).
+Structs have no type at all. The stack slot of a struct with four `int`s is just `[16 x i8]`, while an `int[4]` is still a `[4 x i32]`.
+
+An `f128` is the `long double` from C, and on [x86-64](BACKENDS.md#values-and-registers) that's an 80-bit x87 number in 16 bytes.
 
 ### Rules
 
-The [verify](PASSES.md#tool-passes) pass checks the graph. These are the main rules. [`pass/verify.cpp`](../src/backend/pass/verify.cpp) has all of them.
+If you add an `i32` to an `i64`, the [`verify`](PASSES.md#tool-passes) pass prints `f: v6: binary operands have different types`. The compiler goes on with the broken graph though. The rules are in [`pass/verify.cpp`](../src/backend/pass/verify.cpp).
 
-- Each input of a node lists the node as a user, and each user lists the node as an input.
-- No input is null or a node of another function.
-- Each opcode has the right number of inputs, with control, memory and data in the right places.
-- Types match: a binary node and its first operand, the return value and the return type of the function, a `proj` and its tuple element.
-- A `phi` has one value per input of its `region`.
-- There is exactly one `start` and one `stop`. `stop` collects exactly the `return` nodes of the function, and there is at least one `return`.
-- A float `select` must be an `f32` or `f64` min or max. Its condition is an `flt` or `fgt` of its two values.
+If you build a `select` between two floats, its condition has to be an `flt` or `fgt` of the same two `f32` or `f64` values, because the x86-64 backend only knows their minimum and maximum. With any other condition, even an `fle`, you can get a garbage value without an error, but `verify` warns you about it.
+
+Some messages are false alarms, and the generated code is fine. If you subtract two pointers in C, `verify` prints `conversion requires integer source and destination`. An `extern` variable `e` gives you `Global references unknown symbol 'e'`, and at `-O1` a `return` behind an `if(0)` gives you `expects 2..3 inputs but has 0`. If you don't know whether a message comes from your own pass, run `verify` in front of it too.
 
 ### Text format
 
-The text format is the readable form of a module. The [text-emitter](PASSES.md#tool-passes) pass prints it, and `parseText` in [`ir/text_parser.h`](../src/backend/ir/text_parser.h) reads it back.
+To see the IR of a C file, run the C compiler, `bin/cc`, with the [`text-emitter`](PASSES.md#tool-passes) pass, which prints it to stderr:
+
+```bash
+bin/cc -c -ftext-emitter file.c -o /dev/null
+bin/cc -c -O1 -ftext-emitter file.c -o /dev/null   # after the passes
+```
+
+The [`rat`](RAT_TOOL.md) tool reads that text back, so you can try a pass on a function you wrote by hand. Here's a module with a global:
 
 ```rs
 var counter : i32 = "\05"
@@ -212,66 +203,49 @@ func bump(i32) -> i32 {
 
 #### Module
 
-A module is a list of globals and functions. A line that starts with `;` is a comment. Do not put a comment at the end of a line. The parser reads each `vN` in such a comment as an input.
+If you print a C program and read it back, it may not work anymore, because the text doesn't hold everything that's in a module. `int* p = &x;` is printed as `var p : ptr = ""` and comes back as a null pointer. A call through a function pointer is printed with an empty name (`""`) and comes back as a direct call. Aliases, alignment, debug info and the call ABI get lost too, and nothing is `static` anymore.
 
-The text format does not keep:
+The parser remembers the ids of earlier functions. If a line uses a `v9` that the new function doesn't have yet, it can get the old one. That happens with some text printed at `-O1`, where new nodes end up below the lines that use them. `verify` finds the mix-up. When you write a module by hand, give every function its own ids.
 
-- linkage (all symbols become external)
-- relocations and aliases in globals
-- alignment
-- the variadic flag of a function
-- the call ABI
-- debug info
-
-An indirect call prints with an empty callee `""`, and the parser reads it back as a direct call.
+A comment starts with `;` and needs its own line. On the same line as a `call`, a `v4` in the comment becomes another argument.
 
 #### Globals
 
-```rs
-var NAME : TYPE = "BYTES"
-const NAME : TYPE = "BYTES"
-```
+`counter` is 5 because its string is `"\05"`. Those are the bytes in memory, lowest first, and whatever you leave out is zero. `"`, `\` and everything that isn't printable ASCII are written in hex, like the `\05` here.
 
-`var` is writable data and `const` is read-only. The string holds the first bytes of the global. Printable ASCII other than `"` and `\` appears as is. Every other byte is `\HH` in hex. The rest of the global is zero. Trailing zero bytes are not printed. So `var counter : i32 = "\05"` is the 32-bit value 5, and `var buf : [64 x i8] = ""` is 64 zero bytes.
+A C variable is always a `var`, even if you declare it `const`. A `const` in the IR is read-only, like a string literal.
 
 #### Functions
 
+`copy` is `noinline`, and its first parameter is `restrict`:
+
 ```rs
-func NAME(PARAM, ...) -> RET {
-  NODE
-  ...
-}
+func copy(ptr restrict, ptr) -> void noinline {
 ```
 
-- `RET` is a type or `void`. `noinline` after it stops [inline](PASSES.md#ir-passes) from copying this function into a caller.
-- A parameter type can end in `restrict`, like `ptr restrict`. It works like C `restrict`. [loadcanon](PASSES.md#ir-passes), [slp](PASSES.md#ir-passes) and the scheduler use it.
+`noinline` stops the [`inline`](PASSES.md#ir-passes) pass from copying the function into its callers. `restrict` means the same as in C.
 
 #### Nodes
 
+All opcodes are in [`ir/opcodes.inc`](../src/backend/ir/opcodes.inc). Some nodes carry something extra, like the name of the function in a `call`, and here are a few others. `v6` is a vector of four `i32`, which only the [`slp`](PASSES.md#ir-passes) pass makes:
+
 ```rs
-vN = OPCODE : TYPE PAYLOAD INPUTS
+  v7 = alloc : ptr  [2 x i32]
+  v8 = load : i32  volatile v2, v3, v7
+  v9 = add : i32  nsw v8, v5
+  ; the bits of 1.5
+  v10 = const : f64  4609434218613702656
+  v11 = extract : i32  #1 v6
+  ; reverses the four lanes of v6
+  v12 = shuffle : <4 x i32>  #291 v6, v6
 ```
 
-- `vN` is the node id. Ids must be unique in the function, but the parser does not check this. Ids can be in any order. A node can use a node that comes later in the text.
-- `TYPE` is written as in [types](#types).
-- `PAYLOAD` is only on some opcodes, see below.
-- `INPUTS` is a comma-separated list of ids, in input order.
-- A cycle must go through a `region` or a `phi`.
-- The parser gives the nodes new ids, so ids can change after a parse and print.
-- The parser always makes the `start` node and its `ctrl` and `mem` projections. To use them as inputs, write the `start`, `proj #0` and `proj #1` lines to give them ids.
-- The `stop` line lists the `return` nodes. Without it, the returns are not connected to `stop`.
+`nsw` stands for no signed wrap. The C frontend sets it on a signed `add`, `sub` or `mul`, because signed overflow is undefined in C. The functions further up leave it out. With `nsw`, `slp` can tell that `a[i + 1]` comes right after `a[i]` when `i` is an `int`.
 
-The payloads are:
+You can't really read a float constant. It's printed as its IEEE bits in decimal, so an `f32` 1.0 is 1065353216. An `f128` gets the bits of an `f64`.
 
-- `const`: the value, as a signed 64-bit decimal. A float is its IEEE bits (`f32` bits for `f32`, `f64` bits for `f64` and `f128`), so `-1.5` is `-4613937818241073152`. For example, `const : f64  4609434218613702656` is `1.5`.
-- `proj`: `#index`, a label in quotes (optional, no spaces), `of` and the producer. For example, `proj : ctrl  #0 "then" of v7`.
-- `region`: `loop` for the start of a loop. For example, `region : ctrl  loop v2, v12`.
-- `load`, `store`: `volatile`. For example, `load : i32  volatile v2, v3, v4`.
-- `add`, `sub`, `mul`, `shl`: `nsw`, no signed wrap. For example, `add : i32  nsw v5, v6`.
-- `call`: the callee in quotes, then `fixed` if the call is not variadic. For example, `call : (ctrl, mem, i32)  "f" fixed v2, v3, v4`.
-- `global`: the symbol in quotes. For example, `global : ptr  "counter"`.
-- `alloc`: the type of the stack slot. For example, `alloc : ptr  [2 x i32]`.
-- `asm`: the template in quotes, escaped like the bytes of a [global](#globals). For example, `asm : (ctrl, mem)  "" v2, v3, v6`.
-- `extract`, `shuffle`: `#lane` for `extract`, `#selector` for `shuffle`. For example, `extract : i32  #1 v9`.
+The 291 in the `shuffle` is 0x0123, one hex digit per lane of the result, with lane 0 on the right. Lane 0 gets lane 3 of `v6`, lane 1 gets lane 2, and so on. The digits 4 to 7 would pick from the second input.
 
-For an input that does not exist or a cycle that does not go through a `region` or a `phi`, the line is the closing `}` of the function. The parser does not check the [graph rules](#rules). Use `rat -verify` for that.
+The parser doesn't notice if two nodes have the same id, and it skips a misspelled flag, so a `load` with `volatle` isn't volatile. If you leave out the `stop` line, it makes one that no `return` is connected to. `verify` finds the missing `stop`, but it won't tell you about the ids or the flag.
+
+The nodes get new ids when they're read, so if `rat -verify` complains about `v6`, that's the `v6` in the output and not the one in your file.
