@@ -84,7 +84,7 @@ namespace rat::cc {
 		CType elem = arrayElem(d.type);
 		Type* elemTy = irType(elem);
 		U32 elemSize = byteSize(elem);
-		U32 cw = d.init->str.isWide ? d.init->str.charSize : 1u;
+		U32 cw = d.init->str.charSize;
 		if(!checkStringElem(elem, cw)) return false;
 		const String& bytes = *d.init->str.bytes;
 		I64 nchars = (I64)bytes.size() / (I64)cw;

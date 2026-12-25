@@ -96,6 +96,7 @@ REJECTED = (
     ("int128", "__int128 is not supported"),
     ("mode_ti", "unsupported mode 'TI'"),
     ("complex_int", "_Complex of an integer type is not supported"),
+    ("thread_local", "_Thread_local is not supported"),
     ("typedef_param", "storage class specified for a parameter"),
     ("static_member", "storage class specified for a member"),
     ("typedef_sizeof", "storage class specified for a type name"),

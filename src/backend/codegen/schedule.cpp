@@ -118,6 +118,7 @@ namespace rat {
 				if(isa<CallNode>(u) || isa<AsmNode>(u)) nextCall = u;
 			}
 			if(!nextCall) return end;
+			blocks[b].mayExit |= mayNotReturn(nextCall);
 			cur = requireProj(nextCall, CallNode::controlProjIndex());
 		}
 	}
@@ -336,6 +337,7 @@ namespace rat {
 			I32 next = blocks[cur].idom;
 			if(next == cur) break;
 			if(trapping && blocks[next].succs.size() != 1) break;
+			if(guarded[n->getId()] && blocks[cur].mayExit) break;
 			cur = next;
 		}
 		return pick;

@@ -116,6 +116,11 @@ namespace rat::cc {
 			cp = v;
 			return nullptr;
 		}
+
+		U32 unsignedUnitBytes(const String& literal) {
+			if(literal[0] == 'U') return 4;
+			return literal[0] == 'u' && literal[1] != '8' ? 2 : 0;
+		}
 	} // namespace detail
 
 	const C8* tokKindName(TokKind kind) { return detail::kTokNames[(U32)kind]; }

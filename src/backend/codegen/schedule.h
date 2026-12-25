@@ -35,6 +35,7 @@ namespace rat {
 			Node* termNode = nullptr; // the return, if or switch node (null for a goto)
 			SmallList<I32, 2> succs;	// see TermKind
 			I32 gotoPredIdx = -1;			// which predecessor slot of the goto successor this edge is
+			B32 mayExit = false;			// a call or asm in it may not return
 
 			I32 idom = -1;				 // immediate dominator (entry dominates itself)
 			I32 domDepth = 0;			 // depth in the dominator tree

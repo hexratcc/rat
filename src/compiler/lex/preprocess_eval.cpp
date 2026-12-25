@@ -18,7 +18,7 @@ namespace rat::cc {
 			}
 			if(c.kind == Pk::Char) {
 				++i;
-				return Val{(U64)parseCharConst(*c.text), false};
+				return Val{(U64)parseCharConst(*c.text), unsignedUnitBytes(*c.text) != 0};
 			}
 			if(isOp("(")) {
 				++i;

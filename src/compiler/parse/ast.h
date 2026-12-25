@@ -353,7 +353,7 @@ namespace rat::cc {
 			} floatLit;
 			struct {
 				const String* bytes;
-				B32 isWide;
+				U8 mods;
 				U32 charSize;
 			} str;
 			struct {

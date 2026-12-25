@@ -7,7 +7,7 @@ namespace rat::cc {
 	CType Parser::strType(const Expr* e) {
 		CType elem;
 		elem.bits = e->str.charSize * 8;
-		elem.set(CType::PlainChar, !e->str.isWide);
+		elem.mods = e->str.mods;
 		U64 units = stringElemCount(e);
 		CType t;
 		t.array = arena.make<ArrayType>(ArrayType{elem, units});

@@ -28,7 +28,7 @@ namespace rat::cc {
 				"__attribute__(x)", "__attribute(x)", "__asm__ asm", "__asm asm", "__restrict",
 				"__restrict__ restrict", "__volatile__ volatile",
 				"__volatile volatile", "__extension__", "__alignof__ _Alignof", "__alignof _Alignof",
-				"__signed__ signed", "__signed signed", "__const const", "__thread",
+				"__signed__ signed", "__signed signed", "__const const", "__thread _Thread_local",
 				// GCC extended floating types
 				"_Float32 float", "_Float32x double", "_Float64 double", "_Float64x double",
 				"_Float128 double", "_Float128x double",

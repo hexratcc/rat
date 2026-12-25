@@ -29,6 +29,8 @@ namespace rat::cc {
 		// decode one escape after its backslash, returns the error or nullptr
 		const C8* decodeEscape(const String& s, U32& i, U32 end, U32 maxVal, U32& out);
 		const C8* decodeUcn(const String& s, U32& i, U32 end, U32& cp);
+		// bytes per char16_t or char32_t unit of a literal, 0 when it has neither
+		U32 unsignedUnitBytes(const String& literal);
 	} // namespace detail
 
 	const C8* tokKindName(TokKind kind);

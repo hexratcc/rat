@@ -90,21 +90,23 @@ namespace rat::cc {
 		List<Token> parts;
 		while(check(TokKind::StringLiteral)) parts.push_back(advance());
 		U32 unitBytes = 1;
+		U8 mods = CType::PlainChar;
 		for(const Token& t : parts) {
 			const String& h = lex.text(t);
-			if(h[0] == 'L')
+			if(h[0] == 'L') {
 				unitBytes = lay.wcharBytes;
-			else if(h[0] == 'U')
-				unitBytes = 4;
-			else if(h[0] == 'u' && !(h.size() > 1 && h[1] == '8'))
-				unitBytes = 2;
+				mods = 0;
+			} else if(U32 prefixBytes = detail::unsignedUnitBytes(h)) {
+				unitBytes = prefixBytes;
+				mods = CType::Unsigned;
+			}
 		}
 		String bytes;
 		for(const Token& t : parts) {
 			if(!parseStringLiteral(t, unitBytes, bytes)) return nullptr;
 		}
 		Expr* e = makeExpr(ExprKind::StrLit, parts[0].offset);
-		e->str = {arena.make<String>(std::move(bytes)), unitBytes != 1, unitBytes};
+		e->str = {arena.make<String>(std::move(bytes)), mods, unitBytes};
 		return typed(e);
 	}
 
@@ -150,7 +152,7 @@ namespace rat::cc {
 		const String& name = lex.text(tok);
 		if(name == "__func__") {
 			Expr* e = makeExpr(ExprKind::StrLit, tok.offset);
-			e->str = {arena.make<String>(curFuncName), false, 1};
+			e->str = {arena.make<String>(curFuncName), CType::PlainChar, 1};
 			return typed(e);
 		}
 		if(name == "__builtin_offsetof") return parseBuiltinOffsetof(tok);
@@ -189,6 +191,9 @@ namespace rat::cc {
 			Token lit = advance();
 			I64 value;
 			if(!parseCharLiteral(lit, value)) return nullptr;
+			const String& text = lex.text(lit);
+			if(U32 unitBytes = detail::unsignedUnitBytes(text))
+				return makeInt(lit, value & detail::escapeMaxVal(text[0]), unitBytes * 8, CType::Unsigned);
 			return makeInt(lit, value, 32);
 		}
 		case TokKind::IntConstant: {
