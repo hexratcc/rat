@@ -56,6 +56,7 @@ namespace rat::cc {
 				Type* imgTy = byteArrayType(total);
 				Global* g = mod.createGlobal(name, imgTy, false, std::move(img), std::move(data.relocs));
 				g->setLinkage(Global::Linkage::Internal);
+				g->setAlign(alignOf(ty));
 			}
 		}
 
@@ -69,7 +70,7 @@ namespace rat::cc {
 	void Emitter::defineGlobal(const Declarator& d, const String& sym, Type* ty, List<U8>&& img) {
 		Global* g = mod.createGlobal(sym, ty, false, std::move(img), std::move(data.relocs));
 		if(d.isStatic) g->setLinkage(Global::Linkage::Internal);
-		g->setAlign(d.align);
+		g->setAlign(declAlign(d));
 	}
 
 	B32 Emitter::registerGlobalArray(const Declarator& d, const String& sym) {

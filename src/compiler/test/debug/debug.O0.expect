@@ -34,3 +34,4 @@ type = struct {
     const char *s;
 = Green
 = Blue
+{v = 7}

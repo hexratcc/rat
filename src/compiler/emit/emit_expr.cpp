@@ -250,7 +250,7 @@ namespace rat::cc {
 			U32 total = (U32)count * elemSize;
 			Node* slot;
 			if(isAggregate(elem) || isArrayType(elem))
-				slot = allocBytes(fn, total);
+				slot = allocBytes(fn, total, alignOf(ty));
 			else
 				slot = fn.alloc(mod.getArray(irType(elem), (U32)count));
 			emitMemCopy(fn, slot, nullptr, total);
@@ -259,7 +259,7 @@ namespace rat::cc {
 			return {slot, pointerTo(elem)};
 		}
 		if(isStruct(ty)) {
-			Node* slot = allocBytes(fn, ty.strukt->size);
+			Node* slot = allocBytes(fn, ty.strukt->size, alignOf(ty));
 			emitMemCopy(fn, slot, nullptr, ty.strukt->size);
 			StoreSink sink(*this, fn, slot);
 			if(!initStructInit(sink, 0, ty.strukt, init)) return {};

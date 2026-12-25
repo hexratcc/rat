@@ -37,6 +37,8 @@ int main(void) {
 	char ch = 'a';
 	int r = deep(3, 1);
 	double d = scale(&p, arr[1]);
+	struct { _Alignas(32) int v; } wide = {7};
+	r += wide.v;
 	r += span(p, 2);
 	return (r + (int)d + ch + counter) & 1;
 }

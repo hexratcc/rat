@@ -200,6 +200,7 @@ namespace rat::cc {
 		CType funcPtrType(const FunctionSignature& sig);
 		U64 byteSize(CType t) const { return typeSize(t, lay.ptrBytes); }
 		U32 alignOf(CType t) const { return typeAlign(t, lay.ptrBytes); }
+		U32 declAlign(const Declarator& d) const { return std::max(d.align, alignOf(d.type)); }
 		Symbol lookupSymbol(const String& name);
 		void memberField(const Expr* e, CType& structType, const Field*& field);
 		B32 sizeofOperand(const Expr* operand, U64& out);
@@ -208,6 +209,8 @@ namespace rat::cc {
 		Node* constSize(Function& fn, U64 value) { return fn.constInt(irType(sizeType(lay)), value); }
 		Node* allocBytes(Function& fn, U32 size, U32 align = 0);
 		Node* declSlot(Function& fn, const Declarator& d, Type* ty, U32 size);
+		Node* allocAligned(Function& fn, Type* ty, U32 size, U32 align);
+		Node* alignPtr(Function& fn, Node* ptr, U32 align);
 		Node* emitArrayByteSize(Function& fn, CType t);
 		Node* vlaDimCount(Function& fn, CType arr);
 		B32 bindVlaDims(Function* fn, CType t);
@@ -273,7 +276,7 @@ namespace rat::cc {
 		void keepAllocas(Function& fn);
 
 		// AST scans
-		void collectAddrTaken(const Stmt* s);
+		void collectAddrTaken(Function& fn, const Stmt* s);
 		void collectLabels(Function& fn, const Stmt* s);
 		B32 checkVmJumps(const Stmt* s);
 		B32 entersVmScope(const List<const Declarator*>& from, const List<const Declarator*>& to);

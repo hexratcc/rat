@@ -17,13 +17,22 @@ namespace rat::cc {
 
 	// whole eightbytes, so register halves of an aggregate can be stored and loaded
 	Node* Emitter::allocBytes(Function& fn, U32 size, U32 align) {
-		return fn.alloc(byteArrayType((U32)alignUp(size, 8)), align);
+		size = (U32)alignUp(size, 8);
+		return allocAligned(fn, byteArrayType(size), size, align);
 	}
 
 	Node* Emitter::declSlot(Function& fn, const Declarator& d, Type* ty, U32 size) {
-		if(d.align <= 16) return fn.alloc(ty, d.align);
-		Node* raw = fn.alloc(byteArrayType(size + d.align - 16), 16);
-		return fn.and_(fn.add(raw, constSize(fn, d.align - 1)), constSize(fn, -(I64)d.align));
+		return allocAligned(fn, ty, size, declAlign(d));
+	}
+
+	// the frame is aligned to 16, above that we round up inside a larger slot
+	Node* Emitter::allocAligned(Function& fn, Type* ty, U32 size, U32 align) {
+		if(align <= 16) return fn.alloc(ty, align);
+		return alignPtr(fn, fn.alloc(byteArrayType(size + align - 16), 16), align);
+	}
+
+	Node* Emitter::alignPtr(Function& fn, Node* ptr, U32 align) {
+		return fn.and_(fn.add(ptr, constSize(fn, align - 1)), constSize(fn, -(I64)align));
 	}
 
 	Node* Emitter::emitArrayByteSize(Function& fn, CType t) {
@@ -436,7 +445,7 @@ namespace rat::cc {
 			if(!p.name) continue;
 			if(isAggregate(p.type)) {
 				func.scopes.set(*p.name, Local::mem(arg, p.type));
-			} else if(func.addrTaken.count(*p.name) || isTopVolatile(p.type) || localsInMemory) {
+			} else if(func.addrTaken.count(*p.name) || isTopVolatile(p.type) || func.localsInMemory) {
 				Node* slot = fn.alloc(irType(p.type));
 				fn.store(slot, arg, isTopVolatile(p.type));
 				func.scopes.set(*p.name, Local::mem(slot, p.type));
@@ -491,7 +500,7 @@ namespace rat::cc {
 		func.returnType = def->type->ret;
 		if(sretReturn) func.sretSlot = fn->param(0);
 		U32 paramBase = sretReturn ? 1 : 0;
-		collectAddrTaken(def->body);
+		collectAddrTaken(*fn, def->body);
 		collectLabels(*fn, def->body);
 		if(!checkVmJumps(def->body)) return false;
 		func.scopes.push();

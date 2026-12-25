@@ -29,6 +29,7 @@ namespace rat {
 		U32 align = 0; // 0 = target default
 		B32 variadic = false;
 		B32 noInline = false;
+		B32 callsSetjmp = false; // longjmp can run code after the call again
 		U64 restrictParams = 0;
 		CallAbi abi; // aggregate params and return
 

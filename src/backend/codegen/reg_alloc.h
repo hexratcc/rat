@@ -64,6 +64,7 @@ namespace rat {
 		U64 busyAt(U32 i) const { return busy[2 * (U64)i] | busy[2 * (U64)i + 1]; }
 	private:
 		B32 local = false;
+		B32 callsSetjmp = false; // longjmp can bring back any value, so none share a slot
 		MachineFunc* fn = nullptr;
 		const RegisterInfo* ri = nullptr;
 		RegAllocHooks hooks;

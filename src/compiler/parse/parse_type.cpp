@@ -57,6 +57,8 @@ namespace rat::cc {
 			if(!e || !evalIntConst(e, v)) return false;
 			if(v < 0 || (v & (v - 1)) != 0)
 				return fail(kw, "_Alignas requires a power-of-two alignment or 0");
+			constexpr I64 kMaxAlign = 1 << 28; // same as gcc
+			if(v > kMaxAlign) return fail(kw, "alignment exceeds the maximum of 268435456");
 			n = (U32)v;
 		}
 		if(!expect(TokKind::RParen)) return false;

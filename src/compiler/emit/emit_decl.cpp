@@ -13,8 +13,12 @@ namespace rat::cc {
 	B32 Emitter::emitVlaDecl(Function& fn, const Declarator& d) {
 		Node* bytes = emitArrayByteSize(fn, d.type);
 		if(!bytes) return false;
+		U32 align = declAlign(d);
+		if(align > 16) bytes = fn.add(bytes, constSize(fn, align - 16));
 		func.vlaSaves.push_back({&d, fn.stackSave()}); // closeScope restores it
-		func.scopes.set(*d.name, Local::mem(fn.stackAlloc(bytes), d.type));
+		Node* slot = fn.stackAlloc(bytes);
+		if(align > 16) slot = alignPtr(fn, slot, align);
+		func.scopes.set(*d.name, Local::mem(slot, d.type));
 		return true;
 	}
 
@@ -179,7 +183,7 @@ namespace rat::cc {
 			init = fn.constInt(irType(d.type), 0);
 		}
 		// a volatile local lives in memory, so every access stays
-		if(func.addrTaken.count(*d.name) || isTopVolatile(d.type) || localsInMemory) {
+		if(func.addrTaken.count(*d.name) || isTopVolatile(d.type) || func.localsInMemory) {
 			Node* slot = declSlot(fn, d, irType(d.type), byteSize(d.type));
 			fn.store(slot, init, isTopVolatile(d.type));
 			func.scopes.set(*d.name, Local::mem(slot, d.type));

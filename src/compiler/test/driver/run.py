@@ -93,6 +93,7 @@ REJECTED = (
     ("header_error", "header_error.h:2:10:"),
     ("vla_goto", "jump into scope"),
     ("vla_switch", "switch jumps into scope"),
+    ("alignas_max", "alignment exceeds the maximum"),
     ("int128", "__int128 is not supported"),
     ("mode_ti", "unsupported mode 'TI'"),
     ("complex_int", "_Complex of an integer type is not supported"),

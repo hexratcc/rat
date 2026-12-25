@@ -58,6 +58,7 @@ namespace rat::cc {
 		CType returnType;
 		Node* sretSlot = nullptr;
 		Set<String> addrTaken;
+		B32 localsInMemory = false;
 		List<Pair<Function::Var, U32>> restrictVars;
 		Map<String, Label> labels;
 		List<LoopFrame> loops;

@@ -26,3 +26,4 @@ whatis tagged
 ptype tagged
 p tagged.c
 p (enum Color)-2
+p wide

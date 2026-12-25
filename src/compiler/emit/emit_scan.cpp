@@ -87,12 +87,19 @@ namespace rat::cc {
 			}
 			B32 onExpr(const Expr* e) override;
 			Set<String>& memVars;
+			B32 callsSetjmp = false;
 		};
 
 		B32 AddrTakenWalk::onExpr(const Expr* e) {
 			if(e->kind == ExprKind::Unary && e->unary.op == ExprOp::Addr &&
 				 e->unary.operand->kind == ExprKind::Ident)
 				memVars.insert(*e->unary.operand->ident.name);
+			if(e->kind == ExprKind::Call && e->call.callee) {
+				const String& name = *e->call.callee;
+				// TODO: hacky
+				callsSetjmp |= name == "setjmp" || name == "_setjmp" || name == "__sigsetjmp" ||
+											 name == "__builtin_setjmp";
+			}
 			return true;
 		}
 
@@ -213,9 +220,12 @@ namespace rat::cc {
 		}
 	} // namespace detail
 
-	void Emitter::collectAddrTaken(const Stmt* s) {
+	void Emitter::collectAddrTaken(Function& fn, const Stmt* s) {
 		detail::AddrTakenWalk w(func.addrTaken);
 		detail::walkStmt(w, s);
+		func.localsInMemory = localsInMemory || w.callsSetjmp;
+		fn.getAttrs().callsSetjmp = w.callsSetjmp;
+		fn.getAttrs().noInline |= w.callsSetjmp; // the values of a caller are not ready for longjmp
 	}
 
 	void Emitter::collectLabels(Function& fn, const Stmt* s) {

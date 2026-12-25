@@ -725,12 +725,15 @@ namespace rat {
 		mov(vr(d), vr(s));
 		if(uop == Opcode::Bswap) {
 			put(X86Op::Alu, {vr(d)}, {vr(d)}, detail::mnDesc(Mn::Bswap, w == 8));
+			// the bytes of a narrow int are now at the top of the dword
+			U32 bytes = opWidth(n->getType());
+			if(bytes < 4) alu(Mn::Shr, d, im(32 - 8 * bytes));
 		} else if(uop == Opcode::Neg) {
 			put(X86Op::Alu, {vr(d, w)}, {vr(d, w)}, detail::mnDesc(Mn::Neg, w == 8));
-			if(bits == 1) maskBits(d, 1);
 		} else {
 			put(X86Op::Alu, {vr(d)}, {vr(d)}, detail::mnDesc(Mn::Not, true));
 		}
+		if(bits == 1) maskBits(d, 1);
 	}
 
 	// a constant holds its int sign-extended, see gpValue, and zero-extended too when not negative

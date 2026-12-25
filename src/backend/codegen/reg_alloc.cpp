@@ -1,5 +1,7 @@
 #include "codegen/reg_alloc.h"
 
+#include "ir/function.h"
+
 #include <cmath>
 
 namespace rat {
@@ -22,16 +24,18 @@ namespace rat {
 		}
 	} // namespace detail
 
-	B32 RegAllocPass::run(Module&, const Function&, MachineFunc& mf, const TargetInfo& target) {
+	B32 RegAllocPass::run(Module&, const Function& f, MachineFunc& mf, const TargetInfo& target) {
 		if(ri != target.registers()) setup(target);
 		fn = &mf;
 		nv = mf.nextVReg;
+		callsSetjmp = f.getAttrs().callsSetjmp;
 		usedCallee = 0;
 		number();
 		liveness();
 		List<Copy> copies;
 		buildIntervals(copies);
 		if(mf.dbg.size() > 1) checkDebugLive();
+		if(callsSetjmp) copies.clear();
 		coalesce(copies);
 		assignRegs();
 		rewriteDebug();
@@ -59,6 +63,7 @@ namespace rat {
 		for(const MachineOperand& o : in.uses)
 			if(o.isPhys()) uses |= (U64)1 << o.phys;
 		assert((in.isCall || !(in.clobbers & live)) && "clobber inside a fixed-register window");
+		usedCallee |= in.clobbers & calleeMask; // __builtin_setjmp clobbers them
 		busy[u + 1] |= live | defs | in.clobbers;
 		live &= ~(defs | in.clobbers);
 		busy[u] |= live | uses | in.clobbers;
@@ -86,6 +91,8 @@ namespace rat {
 		cross.assign(nv, 0);
 		if(local) {
 			for(const auto& [v, b] : ues) cross[v] = 1;
+			for(const DbgRec& r : fn->dbg) // gdb can read a var after its last use
+				if(r.loc.isVReg()) cross[r.loc.vreg] = 1;
 			outFirst.assign(nb + 1, 0);
 			return;
 		}
@@ -358,7 +365,7 @@ namespace rat {
 			U32 cls = fn->vregClass[v];
 			List<Pair<I32, I32>>& slots = pool[cls];
 			U32 k = 0;
-			while(k < slots.size() && slots[k].second >= start) ++k;
+			while(k < slots.size() && (callsSetjmp || slots[k].second >= start)) ++k;
 			if(k == slots.size())
 				slots.emplace_back(hooks.allocSlot(*fn, cls, ri->classes[cls].spillBytes), 0);
 			iv[v].slot = slots[k].first;
