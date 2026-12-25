@@ -116,11 +116,18 @@ namespace rat::cc {
 	Emitter::Value Emitter::emitStmtExpr(Function& fn, const Expr* e) {
 		const List<Stmt*>& stmts = e->stmtExpr.body->body;
 		func.scopes.push();
+		U64 outerVlas = func.vlaSaves.size();
 		for(U32 i = 0; i + 1 < stmts.size(); ++i)
 			if(!emitBlockItem(fn, stmts[i])) return {};
 		Value result{};
 		if(!stmts.empty() && !emitStmtExprLast(fn, stmts.back(), result)) return {};
-		func.scopes.pop();
+		if(func.vlaSaves.size() > outerVlas && isAggregate(result.type)) {
+			U32 size = (U32)byteSize(result.type);
+			Node* copy = allocBytes(fn, size, alignOf(result.type));
+			emitMemCopy(fn, copy, result.node, size); // the value can live in a VLA
+			result.node = copy;
+		}
+		closeScope(fn, outerVlas);
 		// a return or goto inside leaves the caller no open block
 		if(fn.blockFinished()) fn.enterBlock(fn.createBlock("dead"));
 		if(!result.node) return voidValue(fn);

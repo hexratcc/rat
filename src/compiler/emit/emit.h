@@ -267,13 +267,10 @@ namespace rat::cc {
 		B32 enterLabel(Function& fn, const Stmt* stmt);
 		B32 emitGoto(Function& fn, const Stmt* stmt);
 		B32 emitCondBranch(Function& fn, const Expr* cond, Block* trueB, Block* falseB);
-		B32 declMayBeVla(const Declarator& d);
 		B32 isVariablyModified(CType t);
-		B32 stmtHasVla(const Stmt* s);
-		B32 blockDeclaresVla(const Stmt* s);
-		Node* restoreStack(Function& fn, Node* sp);
-		Node* labelAheadSp(const String& label);
-		void finishGotoRestores(Function& fn);
+		void restoreStack(Function& fn, U64 openVlas);
+		void closeScope(Function& fn, U64 openVlas);
+		void keepAllocas(Function& fn);
 
 		// AST scans
 		void collectAddrTaken(const Stmt* s);
@@ -281,8 +278,6 @@ namespace rat::cc {
 		B32 checkVmJumps(const Stmt* s);
 		B32 entersVmScope(const List<const Declarator*>& from, const List<const Declarator*>& to);
 		static B32 containsLabel(const Stmt* s);
-		const Set<String>& labelsIn(const Stmt* block);
-		static B32 gotoMayRestoreTo(const Stmt* block);
 		static B32 containsSwitchCase(const Stmt* s);
 		void collectSwitchCases(const Stmt* s, List<const Stmt*>& cases, const Stmt*& def);
 		B32 exprRefersTo(const Expr* expr, const String& name) const;

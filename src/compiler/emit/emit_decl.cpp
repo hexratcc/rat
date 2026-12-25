@@ -13,8 +13,8 @@ namespace rat::cc {
 	B32 Emitter::emitVlaDecl(Function& fn, const Declarator& d) {
 		Node* bytes = emitArrayByteSize(fn, d.type);
 		if(!bytes) return false;
-		func.sp = fn.stackAlloc(bytes); // the block's exit restore hands this storage back
-		func.scopes.set(*d.name, Local::mem(func.sp, d.type));
+		func.vlaSaves.push_back({&d, fn.stackSave()}); // closeScope restores it
+		func.scopes.set(*d.name, Local::mem(fn.stackAlloc(bytes), d.type));
 		return true;
 	}
 

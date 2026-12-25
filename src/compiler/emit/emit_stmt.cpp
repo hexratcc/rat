@@ -61,7 +61,7 @@ namespace rat::cc {
 		if(!emitCondBranch(fn, s->expr, bodyB, exitB)) return false;
 
 		fn.enterBlock(bodyB);
-		LoopFrame frame{exitB, header, true, false, func.sp};
+		LoopFrame frame{exitB, header, true, false, func.vlaSaves.size()};
 		if(!emitLoopBody(fn, s->thenBody, frame, header)) return false;
 
 		fn.seal(header);
@@ -90,7 +90,7 @@ namespace rat::cc {
 
 		fn.jmp(bodyB);
 		fn.setInsertBlock(bodyB);
-		LoopFrame frame{exitB, condB, true, false, func.sp};
+		LoopFrame frame{exitB, condB, true, false, func.vlaSaves.size()};
 		if(!emitLoopBody(fn, s->thenBody, frame, condB)) return false;
 
 		fn.enterBlock(condB);
@@ -104,10 +104,11 @@ namespace rat::cc {
 
 	B32 Emitter::emitFor(Function& fn, const Stmt* s) {
 		func.scopes.push();
+		U64 outerVlas = func.vlaSaves.size();
 		U32 outerScope = debugEnterScope(fn, s);
 		B32 ok = emitForScoped(fn, s);
+		closeScope(fn, outerVlas);
 		dbg.scope = outerScope;
-		func.scopes.pop();
 		return ok;
 	}
 
@@ -130,7 +131,7 @@ namespace rat::cc {
 		}
 
 		fn.enterBlock(bodyB);
-		LoopFrame frame{exitB, postB, exitReachable, false, func.sp};
+		LoopFrame frame{exitB, postB, exitReachable, false, func.vlaSaves.size()};
 		if(!emitLoopBody(fn, s->thenBody, frame, postB)) return false;
 
 		fn.enterBlock(postB);
@@ -192,7 +193,7 @@ namespace rat::cc {
 		if(inLoop || !emitCaseTable(fn, cs)) emitCaseTree(fn, cs, 0, (U32)cs.values.size());
 		func.switches.push_back(std::move(blocks));
 		// without a default the dispatch jumps to exit
-		LoopFrame frame{exitB, nullptr, !defaultStmt, true, func.sp};
+		LoopFrame frame{exitB, nullptr, !defaultStmt, true, func.vlaSaves.size()};
 		B32 ok = emitLoopBody(fn, body, frame, exitB);
 		func.switches.pop_back();
 		if(!ok) return false;
@@ -250,14 +251,6 @@ namespace rat::cc {
 		emitCaseTree(fn, cs, lo, mid);
 	}
 
-	B32 Emitter::declMayBeVla(const Declarator& d) {
-		if(!isArrayType(d.type)) return false;
-		if(hasVlaDim(arrayElem(d.type))) return true;
-		DryRunDiag dryRun(diag);
-		I64 count;
-		return !arrayBound(d.type, count);
-	}
-
 	// an array bound in t is not a constant, also behind pointers
 	B32 Emitter::isVariablyModified(CType t) {
 		DryRunDiag dryRun(diag);
@@ -267,47 +260,35 @@ namespace rat::cc {
 		return false;
 	}
 
-	B32 Emitter::stmtHasVla(const Stmt* s) {
-		if(!s) return false;
-		if(s->kind == StmtKind::Decl) {
-			for(const Declarator& d : s->decls)
-				if(!d.isStatic && declMayBeVla(d)) return true;
-			return false;
-		}
-		for(const Stmt* c : s->body)
-			if(stmtHasVla(c)) return true;
-		return stmtHasVla(s->thenBody) || stmtHasVla(s->elseBody) || stmtHasVla(s->forInit);
+	// frees all VLAs but the first openVlas, one by one as keepAllocas can drop a restore
+	void Emitter::restoreStack(Function& fn, U64 openVlas) {
+		if(fn.blockFinished()) return;
+		for(U64 i = func.vlaSaves.size(); i > openVlas; --i)
+			fn.stackRestore(func.vlaSaves[i - 1].second);
 	}
 
-	B32 Emitter::blockDeclaresVla(const Stmt* s) {
-		for(const Stmt* c : s->body)
-			if(c->kind == StmtKind::Decl && stmtHasVla(c)) return true;
-		return false;
+	void Emitter::closeScope(Function& fn, U64 openVlas) {
+		restoreStack(fn, openVlas);
+		func.vlaSaves.resize(openVlas);
+		func.scopes.pop();
 	}
 
-	Node* Emitter::restoreStack(Function& fn, Node* sp) {
-		if(sp && sp != func.sp && !func.sawAlloca && !fn.blockFinished()) return fn.stackRestore(sp);
-		return nullptr;
+	// an alloca lives until the return, so the VLAs in scope at it are not freed either
+	void Emitter::keepAllocas(Function& fn) {
+		for(Node* save : func.keptSaves)
+			for(StackRestoreNode* restore : usersOfType<StackRestoreNode>(save)) {
+				restore->replaceAllUsesWith(restore->getMemory());
+				fn.removeNode(restore);
+			}
 	}
 
 	B32 Emitter::emitCompound(Function& fn, const Stmt* s) {
 		func.scopes.push();
+		U64 outerVlas = func.vlaSaves.size();
 		U32 outerScope = debugEnterScope(fn, s);
-		Node* mark = nullptr;
-		Node* outerSp = func.sp;
-		if(blockDeclaresVla(s)) {
-			mark = fn.stackSave();
-			func.sp = mark;
-		}
-		Node* gotoMark = nullptr;
-		if(mark && gotoMayRestoreTo(s)) gotoMark = mark;
-		func.blocks.push_back({s, gotoMark});
 		for(const Stmt* child : s->body)
 			if(!emitBlockItem(fn, child)) return false;
-		func.blocks.pop_back();
-		restoreStack(fn, mark);
-		func.sp = mark ? mark : outerSp;
-		func.scopes.pop();
+		closeScope(fn, outerVlas);
 		dbg.scope = outerScope;
 		return true;
 	}
@@ -316,8 +297,10 @@ namespace rat::cc {
 		B32 unreachable = fn.blockFinished() && !detail::isLabeledStmt(item);
 		B32 inSwitch = !func.switches.empty();
 		if(unreachable && !containsLabel(item) && !(inSwitch && containsSwitchCase(item))) {
-			if(item->kind == StmtKind::Decl) return emitDecls(fn, item, false);
-			return true;
+			if(item->kind != StmtKind::Decl) return true;
+			// a loop header has control, the bound of a VLA can hold a call or a loop
+			fn.enterBlock(fn.createLoopHeader("dead"));
+			return emitDecls(fn, item, false);
 		}
 		if(unreachable) fn.enterBlock(fn.createBlock("dead"));
 		return emitStmt(fn, item);
@@ -351,13 +334,13 @@ namespace rat::cc {
 		case StmtKind::Break:
 			if(func.loops.empty()) return diag.fail("'break' statement not in a loop or switch");
 			func.loops.back().exitReachable = true;
-			restoreStack(fn, func.loops.back().sp);
+			restoreStack(fn, func.loops.back().openVlas);
 			fn.jmp(func.loops.back().breakBlock);
 			return true;
 		case StmtKind::Continue:
 			for(auto it = func.loops.rbegin(); it != func.loops.rend(); ++it) {
 				if(it->isSwitch) continue;
-				restoreStack(fn, it->sp);
+				restoreStack(fn, it->openVlas);
 				fn.jmp(it->continueBlock);
 				return true;
 			}
@@ -411,40 +394,18 @@ namespace rat::cc {
 		Block* lbl = it->second.block;
 		if(!fn.blockFinished()) fn.jmp(lbl);
 		fn.setInsertBlock(lbl);
-		it->second.sp = func.sp;
 		return true;
 	}
 
 	B32 Emitter::emitGoto(Function& fn, const Stmt* s) {
 		auto it = func.labels.find(*s->label);
 		if(it == func.labels.end()) return diag.fail("use of undeclared label '" + *s->label + "'");
-		const Label& label = it->second;
-		if(label.sp || !func.sp)
-			restoreStack(fn, label.sp);
-		else if(Node* restore = restoreStack(fn, labelAheadSp(*s->label)))
-			func.gotoRestores.push_back(restore); // an alloca may still come later
-		fn.jmp(label.block);
+		U64 openVlas = 0; // at the label
+		for(const Declarator* d : it->second.vmScope)
+			if(openVlas < func.vlaSaves.size() && func.vlaSaves[openVlas].first == d) ++openVlas;
+		restoreStack(fn, openVlas);
+		fn.jmp(it->second.block);
 		return true;
-	}
-
-	// an alloca may run after a mark, so in a function with alloca a forward goto restores nothing
-	void Emitter::finishGotoRestores(Function& fn) {
-		if(!func.sawAlloca) return;
-		for(Node* restore : func.gotoRestores) {
-			restore->replaceAllUsesWith(cast<StackRestoreNode>(restore)->getMemory());
-			fn.removeNode(restore);
-		}
-	}
-
-	// a goto to a label not entered yet restores the mark of the outermost block it leaves
-	Node* Emitter::labelAheadSp(const String& label) {
-		Node* sp = nullptr;
-		for(auto it = func.blocks.rbegin(); it != func.blocks.rend(); ++it) {
-			const auto& [block, mark] = *it;
-			if(labelsIn(block).count(label)) return sp;
-			if(mark) sp = mark;
-		}
-		return sp;
 	}
 
 	namespace detail {

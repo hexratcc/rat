@@ -46,26 +46,23 @@ namespace rat::cc {
 		Block* continueBlock = nullptr;
 		B32 exitReachable = false;
 		B32 isSwitch = false;
-		Node* sp = nullptr;
+		U64 openVlas = 0;
 	};
 
 	struct Label {
 		Block* block = nullptr;
-		Node* sp = nullptr;
+		List<const Declarator*> vmScope; // declarations with an open array bound in scope
 	};
 
 	struct FunctionState {
 		CType returnType;
 		Node* sretSlot = nullptr;
-		Node* sp = nullptr;
-		B32 sawAlloca = false;
 		Set<String> addrTaken;
 		List<Pair<Function::Var, U32>> restrictVars;
 		Map<String, Label> labels;
 		List<LoopFrame> loops;
-		List<Pair<const Stmt*, Node*>> blocks;		 // open compounds, with the mark a goto out restores
-		Map<const Stmt*, Set<String>> blockLabels; // labels inside a block, see labelsIn
-		List<Node*> gotoRestores;									 // by forward gotos, see finishGotoRestores
+		List<Pair<const Declarator*, Node*>> vlaSaves; // the stack before each VLA in scope
+		List<Node*> keptSaves; // of VLAs that stay with an alloca, see keepAllocas
 		List<Map<const Stmt*, Block*>> switches;
 		Scopes scopes;
 		// bound of a VLA dim, taken once at its declaration

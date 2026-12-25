@@ -495,7 +495,6 @@ namespace rat::cc {
 		collectLabels(*fn, def->body);
 		if(!checkVmJumps(def->body)) return false;
 		func.scopes.push();
-		if(stmtHasVla(def->body)) func.sp = fn->stackSave();
 		bindFunctionParams(*fn, def, paramBase, regs);
 		debugFunction(*fn, def);
 		for(const Param& p : def->type->params) {
@@ -513,7 +512,7 @@ namespace rat::cc {
 			fn->seal(label.block);
 		}
 		if(!fn->blockFinished()) emitReturn(*fn, nullptr);
-		finishGotoRestores(*fn);
+		keepAllocas(*fn);
 		fn->setLoc(0); // nodes later passes create carry no line
 		// statements emitted into unreachable blocks leave anchored nodes with a
 		// null control input behind. Drop them so every backend sees a graph

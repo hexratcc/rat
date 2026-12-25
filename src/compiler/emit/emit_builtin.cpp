@@ -98,7 +98,7 @@ namespace rat::cc {
 	B32 Emitter::emitAllocaBuiltin(Function& fn, const Expr* e, Value& out) {
 		Value n = emitOneArg(fn, e);
 		if(!n.node) return true;
-		func.sawAlloca = true;
+		for(const auto& [decl, save] : func.vlaSaves) func.keptSaves.push_back(save);
 		out = {fn.stackAlloc(convert(fn, n.node, n.type, sizeType(lay))), ctVoidPtr()};
 		return true;
 	}
