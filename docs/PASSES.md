@@ -1,9 +1,6 @@
 ## Passes
 
-This page lists every pass by its name in [`pass/pass_registry.cpp`](../src/backend/pass/pass_registry.cpp). [Writing a pass](#writing-a-pass) shows how to add one.
-
-- **IR passes** change or read the [graph](IR.md). Use their names with `rat -passes`, `ratcc -fpasses=`, `@passes` in [IR tests](TESTING.md) and `createPass`.
-- **Machine passes** turn the graph into machine code. They always run after all IR passes. Use their names with `ratcc -fmachine-passes=` and `createMachinePass`.
+The C frontend builds a [graph](IR.md) for each function, and the IR passes change that graph until the machine passes turn it into x86-64 code.
 
 ### IR passes
 
@@ -36,57 +33,55 @@ These passes do not change the code. `x86-cfg-emitter` is a machine pass, the ot
 
 ### Pipeline
 
-`ratcc -O1` runs these IR passes in this order. `-O0` runs none.
+By default `ratcc` (`bin/cc`) doesn't optimize. At `-O0` only `x86-lower`, `regalloc` in [local mode](BACKENDS.md#local-mode) and `x86-encode` run, just enough for an object file. You can write `-O2`, `-O3` or `-Os`, but you get `-O1`, which starts with these IR passes:
 
 ```text
 fold simplifycfg gvn memoryopt inline fold gvn simplifycfg memoryopt strengthreduce fold gvn loadcanon slp fold gvn dfe
 ```
 
-All passes except `dfe` form one [group](#how-passes-run). A group runs on one function at a time, callees first. So `inline` copies a fully optimized callee.
+Here's what they do to a small file:
 
-Then the [machine passes](#machine-passes) run:
+```c
+static int square(int x) { return x * x; }
 
-- `-O0`: `x86-lower`, `regalloc` in [local mode](BACKENDS.md#local-mode), `x86-encode`.
-- `-O1`: `x86-lower`, `regalloc`, `x86-peephole`, `x86-layout`, `x86-encode`.
+int f(int x) { return square(x) + square(x) + square(3); }
+```
 
-`-O2`, `-O3` and `-Os` are the same as `-O1`. Other `ratcc` options:
+The first four passes find nothing to do here. Then `inline` replaces the calls with three multiplications. Now `fold` can turn `3 * 3` into 9, and `gvn` sees that the other two are the same and keeps one. That's why both run again after `inline`. Nothing calls `square` anymore, and since it's `static`, `dfe` removes it. After that, all five [machine passes](#machine-passes) run in the order listed above.
 
-- `-fpasses=a,b`: run these IR passes instead.
-- `-f<pass>`: add one IR pass at the end.
-- `-fmachine-passes=a,b`: run these machine passes instead.
-- `-fpass-stats`: print pass statistics.
-- `-ftime-passes`: print the time of each pass.
+You can pick the passes yourself or time them:
+
+```bash
+bin/cc -c -O1 -fpasses=fold,gvn file.c    # only these two IR passes
+bin/cc -c -O1 -fverify file.c             # one more IR pass at the end
+bin/cc -c -O1 -ftime-passes file.c        # print how long each pass took
+```
+
+The machine passes still come from the `-O` level. You can pick those with `-fmachine-passes=`, but without `x86-encode` you don't get an object file.
+
+To see what a single IR pass does, run [`rat -passes`](RAT_TOOL.md) on an IR file.
 
 ### Writing a pass
 
 #### Kinds of passes
 
-[`pass/pass.h`](../src/backend/pass/pass.h) has three base types.
+Like most optimizations, `fold` only has to see one function at a time, so it's a `FunctionPass` with a `runOnFunction`. `dfe` has to see the whole module to find out what's unused, so it's a plain `Pass`.
 
-- `FunctionPass`: runs on one function at a time. Override `runOnFunction(fn, target)`. Return the number of changes, 0 for none.
-- `Pass`: runs on the whole module, once. Override `run(module, target)`. Return true if something changed.
-- `MachinePass`: runs on the machine code of one function, after all IR passes. Override `run(module, fn, mf, target)`, and optionally `finish(module, target)` after the last function.
-
-Most optimizations are a `FunctionPass`. Use `Pass` when the pass changes more than one function, like `dfe`.
+For the [machine IR](BACKENDS.md#machine-ir) there's the [`MachinePass`](../src/backend/pass/pass.h). It also gets one function at a time, in `run`. But `x86-encode` can't write the object file before it has seen all of them, so there's also a `finish` that runs once at the end.
 
 #### How passes run
 
-`PassManager` runs the passes in the order you add them.
+In the file above, `square` goes first, because `f` calls it. It gets through all IR passes except `dfe` before `f` starts. If every pass went over both functions before the next one started, `inline` would copy a `square` that `strengthreduce` and `slp` haven't seen yet. A plain `Pass` like `dfe` waits until both are done.
 
-- **Consecutive function passes form a group.** For each function, all passes of the group run before the next function starts. Functions come in [call graph](#analyses) order, callees first. The pass manager makes the call graph once, at the start of the group. Override `beginModule(module, graph)` to read it before the first function.
-- **A module pass** runs once. It splits the function passes before and after it into two groups.
-- **Machine passes** run after all IR passes, function by function in module order. Then `finish` runs once for each machine pass.
+`fold` is in the list four times, but it only runs once on `square`, because none of the passes change it. Each function has a version number that goes up when a node is added or removed or an input changes. `runOnFunction` returns the number of changes it made. When that's 0, the pass manager skips the pass for that function until the version goes up.
 
-**Skipping clean functions.** Each function has a version. Every new node and every input change increments it. When `runOnFunction` returns 0, the pass manager marks the function clean for that [pass name](#passes). The next run of a pass with the same name skips the function if its version did not change.
+`inline` can't be skipped like that, because a callee can change while the version of its caller stays the same. If your pass also reads other functions, return `false` from `onlyReadsFunction()`, and it always runs.
 
-- If your pass reads other functions, not only the one it changes, override `onlyReadsFunction()` to return `false`. The pass manager then never skips it. `inline` does this.
-- `setFlag`, `setLabel` and the other setters do not change the version. If a setter is the only change, call `fn.touch()`.
+Setters like `setFlag` and `setLabel` don't raise the version. If that's all your pass changes, call `fn.touch()`, otherwise a later pass can skip the function.
 
 #### Example
 
-This pass replaces `x + 0` with `x`.
-
-`src/backend/pass/opt/add_zero.h`:
+Here's a small pass that replaces `x + 0` with `x`. You don't need it, because `fold` already does that, but it has all the parts of a real one. The header goes into `src/backend/pass/opt/add_zero.h`:
 
 ```cpp
 // removes x + 0
@@ -107,7 +102,7 @@ namespace rat {
 } // namespace rat
 ```
 
-`src/backend/pass/opt/add_zero.cpp`:
+The implementation goes into `src/backend/pass/opt/add_zero.cpp`:
 
 ```cpp
 #include "pass/opt/add_zero.h"
@@ -138,7 +133,7 @@ namespace rat {
 } // namespace rat
 ```
 
-[Working with nodes](#working-with-nodes) explains the node calls.
+The second input might not be a constant, and then `dyn_cast` returns null. There's also a `cast` that doesn't check anything, so only use it when you know the opcode. After `replaceAllUsesWith` nothing uses the `add` anymore, but it stays in the graph until `eliminateDeadNodes` removes it. The loop skips an `add` without users, because that one was already dead and isn't a change.
 
 Then add the pass to the table in [`pass/pass_registry.cpp`](../src/backend/pass/pass_registry.cpp):
 
@@ -148,31 +143,42 @@ Then add the pass to the table in [`pass/pass_registry.cpp`](../src/backend/pass
 {"addzero", "remove x + 0", &mk<Pass, AddZeroPass>},
 ```
 
-The Makefile finds the new `.cpp` file by itself. `bin/rat -passes addzero` runs the pass. Add `-stats` to print its statistics. To run it in `ratcc -O1`, add its name to `kDefaultOpt` in `pass_registry.cpp`.
+Run `make`, which finds the new file by itself, and try the pass on some [IR](IR.md#text-format). `verify` tells you if it broke the graph, and `-stats` shows how many `add`s it removed:
 
-Always make passes with [`createPass`](API.md#running-passes) or `createMachinePass`. They set the pass name. A pass made with `std::make_unique` has no name. It runs, but then `PassManager::run` crashes.
+```bash
+bin/rat -passes addzero,verify -stats file.rat
+```
 
-If the pass has a constructor that takes `std::ostream&`, `createPass` gives it the caller's stream. `rat` gives its output stream to the passes of `-passes`. `ratcc` gives stderr to all IR passes.
+Every new optimization needs an [IR test](TESTING.md). To run yours in `ratcc -O1` too, add its name to `kDefaultOpt` below the table.
 
-Add an [IR test](TESTING.md) for each new rewrite.
+In your own C++ program, create passes with [`createPass`](API.md#running-passes) or `createMachinePass`. With `std::make_unique` the pass has no name and `PassManager::run` crashes.
+
+If your pass prints while it runs, let its constructor take a `std::ostream&`. That's stderr in `ratcc` and the normal output in `rat`. In a machine pass it's the object file though, and after a single line of text rat's linker says `not an ELF file`. Print to `std::cerr` there.
 
 #### Working with nodes
 
-[`ir/node.h`](../src/backend/ir/node.h) has the node API.
+`addzero` only calls `eliminateDeadNodes` after its loop. `for(Node* n : fn)` walks over the vector that holds the nodes, and creating or removing one inside the loop can crash or skip nodes. If you have to create nodes, first collect the ones you want to change, like `strengthreduce`, and change them after the loop.
 
-- `getOpcode()`, `getType()`, `getInput(i)`, `getInputCount()` and `getUsers()` read a node.
-- `isCFG()`, `hasSideEffects()` and `isCommutative()` come from [`ir/opcodes.inc`](../src/backend/ir/opcodes.inc). `getControlInput()` gives the [control input](IR.md#edges), and `projection(i)` finds a [projection](IR.md#tuples-and-projections).
-- `setInput(i, n)`, `addInput(n)` and `removeInput(i)` change inputs. The user lists stay correct.
-- `replaceAllUsesWith(n)` makes every user of the node use `n` instead. The old node usually becomes dead.
-- `fn.eliminateDeadNodes()` removes unused nodes without side effects. Pass `true` to also remove unused control nodes. `fn.pruneUnreachable()` removes loads, stores, calls and phis that have no control input, and all nodes that use them.
-- `fn.make(op, type, inputs)` makes a new node. The [value helpers](API.md#building-code) like `fn.add` and `fn.constInt` work in a pass too, but the block, variable and memory helpers do not.
-- `isa<T>(n)`, `dyn_cast<T>(n)` and `cast<T>(n)` give typed views like `LoadNode` or `PhiNode`, with named getters for the inputs.
+`fn.add` and the other [helpers](API.md#building-code) that only compute a value work in a pass, but `fn.load` doesn't. It adds the load to the block where the frontend stopped, which can be the wrong arm of an `if`. Stores, calls and everything else that belongs to a block have the same problem, so create those with [`fn.make(op, type, inputs)`](../src/backend/ir/function.h).
 
-**Debug info.** A new node has no source location. When a node replaces another one, copy the location with `n->setLoc(old->getLoc())`. `replaceAllUsesWith` moves the debug variables of the old node to the new one. `setInput` does not. See [`ir/debug_info.h`](../src/backend/ir/debug_info.h).
+A new node has no source line, and the debugger shows its code under whatever line came before. When it replaces another node, copy the line with `n->setLoc(old->getLoc())`. The variables you see in the debugger move along with [`replaceAllUsesWith`](../src/backend/ir/node.h), but `setInput` can lose them.
+
+This folds an `if` whose condition is always true:
+
+```cpp
+Node* thenArm = iff->projection(IfNode::thenProjIndex());
+thenArm->replaceAllUsesWith(iff->getControlInput());
+iff->setInput(0, nullptr);
+```
+
+`thenArm` is the [projection](IR.md#tuples-and-projections) of the arm that stays. The last line cuts off the `if`, but it doesn't delete anything. The `if` and its other arm stay in the graph until you call `fn.pruneUnreachable()`, so do that after your loop.
+
+`getControlInput()` returns null for a `region`, because that can have more than one [control input](IR.md#edges).
 
 #### Analyses
 
-- [`analysis/call_graph.h`](../src/backend/analysis/call_graph.h): direct calls, callees-first order, `isCyclic`.
-- [`analysis/alias_analysis.h`](../src/backend/analysis/alias_analysis.h): `NoAlias`, `MayAlias` or `MustAlias` for two memory accesses.
-- [`analysis/address.h`](../src/backend/analysis/address.h): an address as a base, scaled terms and a constant offset.
-- [`codegen/schedule.h`](../src/backend/codegen/schedule.h): blocks, dominators and loop depth.
+Before you move a load past a store, ask [`AliasAnalysis`](../src/backend/analysis/alias_analysis.h) if they can overlap. It knows that `a[i]` and `a[i + 1]` don't if `i` is an `int`. With an `unsigned` it only says `MayAlias`, because `i + 1` could wrap around. When the answer is `MustAlias`, both start at the same address, but their sizes can still differ.
+
+The graph doesn't say which block an `add` goes into. To find out, build a [`Schedule`](../src/backend/codegen/schedule.h). If you only need the blocks themselves, the dominators or the loop depth, `Schedule sched(fn, false)` skips placing the nodes.
+
+`inline` doesn't inline recursive functions. It finds them in the [call graph](../src/backend/analysis/call_graph.h), which your pass gets if you override `beginModule(module, graph)`. Calls through pointers aren't in there, so a function that calls itself through one doesn't look recursive.
