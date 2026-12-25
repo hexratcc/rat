@@ -8,7 +8,6 @@
 #include <map>
 
 namespace rat {
-	struct ConstantNode;
 	struct Node;
 
 	struct Addr {
@@ -34,8 +33,6 @@ namespace rat {
 		// sum and product modulo 2^64, as pointer arithmetic wraps
 		inline I64 wrapAdd(I64 a, I64 b) { return (I64)((U64)a + (U64)b); }
 		inline I64 wrapMul(I64 a, I64 b) { return (I64)((U64)a * (U64)b); }
-		// an i32 -1 may stay 4294967295, so constants are read sign extended
-		I64 constValue(const ConstantNode* c);
 		void refineTerm(const Node* n, I64 scale, B32 narrow, I64& constant, Terms& terms, U32 depth);
 		void mergeTerms(Terms& terms);
 	} // namespace detail

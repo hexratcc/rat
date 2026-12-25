@@ -40,6 +40,7 @@ namespace rat {
 	}
 
 	Node* Function::make(Opcode op, Type* type, NodeSpan inputs, I64 imm) {
+		if(op == Opcode::Constant && type->isInt()) imm = normalizeConst(imm, type->getIntWidth());
 		Node* node = arena.make<Node>(*this, op, type, inputs, imm);
 		nodes.push_back(node);
 		return node;

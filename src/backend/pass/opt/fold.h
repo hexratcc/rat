@@ -27,8 +27,7 @@ namespace rat {
 	B32 evalConst(Opcode op, const Type* from, const Type* to, I64 a, I64 b, I64& out);
 
 	namespace detail {
-		U64 maskW(I64 v, U32 w);					// zero-extend low w bits
-		I64 normalizeConst(I64 v, U32 w); // canonical w-bit representative
+		U64 maskW(I64 v, U32 w); // zero-extend low w bits
 
 		B32 isConstWithValue(Node* n, I64 want);
 		inline B32 isZeroConst(Node* n) { return isConstWithValue(n, 0); }

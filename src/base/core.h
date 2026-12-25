@@ -141,6 +141,9 @@ namespace rat {
 		return (I64)((U64)v << shift) >> shift;
 	}
 
+	// the one form of a w-bit constant, sign extended, but an i1 is 0 or 1
+	inline I64 normalizeConst(I64 v, U32 w) { return w == 1 ? v & 1 : signExtend(v, w); }
+
 	// a is a power of two
 	constexpr U64 alignUp(U64 v, U64 a) { return (v + a - 1) & ~(a - 1); }
 

@@ -120,10 +120,13 @@ namespace rat::cc {
 		if(isComplexType(to)) return toComplex(fn, {n, from}, to).node;
 		if(isComplexType(from)) return convert(fn, complexReal(fn, {n, from}), complexElem(from), to);
 		if(isPointer(to) && !isPointer(from) && !isFloating(from)) {
-			if(n->getOpcode() == Opcode::Constant)
-				return fn.constInt(mod.getPtr(), cast<ConstantNode>(n)->getValue());
 			U32 fromBits = from.bits == 0 ? 32 : from.bits;
 			B32 zeroExtend = fromBits < lay.ptrBytes * 8 && from.isUnsigned();
+			if(ConstantNode* c = dyn_cast<ConstantNode>(n)) {
+				I64 value = c->getValue();
+				if(zeroExtend) value &= ((I64)1 << fromBits) - 1;
+				return fn.constInt(mod.getPtr(), value);
+			}
 			Opcode ext = zeroExtend ? Opcode::ZExt : Opcode::SExt;
 			return fn.convert(ext, n, mod.getPtr());
 		}

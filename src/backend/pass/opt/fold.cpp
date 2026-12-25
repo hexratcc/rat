@@ -13,11 +13,6 @@ namespace rat {
 			return (U64)v & (((U64)1 << w) - 1);
 		}
 
-		I64 normalizeConst(I64 v, U32 w) {
-			if(w == 1) return v & 1;
-			return signExtend(v, w);
-		}
-
 		B32 isConstWithValue(Node* n, I64 want) {
 			ConstantNode* c = dyn_cast<ConstantNode>(n);
 			return c && c->getValue() == want;
@@ -127,9 +122,7 @@ namespace rat {
 		}
 	} // namespace detail
 
-	Node* constant(Function& fn, Type* type, I64 value) {
-		return fn.constInt(type, detail::normalizeConst(value, type->getIntWidth()));
-	}
+	Node* constant(Function& fn, Type* type, I64 value) { return fn.constInt(type, value); }
 
 	B32 evalConst(Opcode op, const Type* from, const Type* to, I64 a, I64 b, I64& out) {
 		U32 w = from->getIntWidth();
@@ -202,7 +195,7 @@ namespace rat {
 		case Opcode::ZExt: r = (I64)ua; break;
 		default: return false;
 		}
-		out = detail::normalizeConst(r, to->getIntWidth());
+		out = normalizeConst(r, to->getIntWidth());
 		return true;
 	}
 

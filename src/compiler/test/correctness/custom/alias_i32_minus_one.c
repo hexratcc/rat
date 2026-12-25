@@ -1,5 +1,5 @@
 // expect: 2
-// an i32 -1 may stay 4294967295. a[argc - 1] and a[argc + -1] are one element
+// the i32 0xFFFFFFFF is -1, so a[argc - 1] and a[argc + -1] are one element
 int a[4];
 
 int main(int argc, char** argv) {
