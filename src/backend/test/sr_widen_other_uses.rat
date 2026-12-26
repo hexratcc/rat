@@ -1,0 +1,47 @@
+@name strengthreduce: uses of a widened i32 IV other than its test and sexts read trunc(q)
+@passes strengthreduce verify
+
+@input
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v21
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = const : i32  -5
+	v6 = region : ctrl  loop v2, v10
+	v7 = phi : i32 v6, v5, v20
+	v8 = slt : i1 v7, v4
+	v9 = if : (ctrl, ctrl) v6, v8
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v13 = sext : i64 v7
+	v22 = zext : i64 v7
+	v23 = add : i64 v13, v22
+	v19 = const : i32  1
+	v20 = add : i32  nsw v7, v19
+	v21 = return : ctrl v11, v3, v23
+}
+
+@expect
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v18
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = region : ctrl  loop v2, v14
+	v6 = const : i64  -5
+	v7 = phi : i64 v5, v6, v9
+	v8 = const : i64  1
+	v9 = add : i64 v7, v8
+	v10 = sext : i64 v4
+	v11 = slt : i1 v7, v10
+	v12 = trunc : i32 v7
+	v13 = if : (ctrl, ctrl) v5, v11
+	v14 = proj : ctrl  #0 "then" of v13
+	v15 = proj : ctrl  #1 "else" of v13
+	v16 = zext : i64 v12
+	v17 = add : i64 v7, v16
+	v18 = return : ctrl v15, v3, v17
+}

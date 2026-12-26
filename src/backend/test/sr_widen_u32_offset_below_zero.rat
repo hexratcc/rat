@@ -1,0 +1,50 @@
+@name strengthreduce: zext(i - 1) of a u32 IV from 0 wraps at i == 0, so it stays on trunc(q)
+@passes strengthreduce verify
+
+@input
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v33
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v7 = const : i32  0
+	v8 = region : ctrl  loop v2, v16
+	v9 = phi : i32 v8, v7, v32
+	v11 = ult : i1 v9, v4
+	v15 = if : (ctrl, ctrl) v8, v11
+	v16 = proj : ctrl  #0 "then" of v15
+	v17 = proj : ctrl  #1 "else" of v15
+	v19 = zext : i64 v9
+	v25 = const : i32  1
+	v26 = sub : i32 v9, v25
+	v27 = zext : i64 v26
+	v28 = add : i64 v19, v27
+	v32 = add : i32 v9, v25
+	v33 = return : ctrl v17, v3, v28
+}
+
+@expect
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v18
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v6 = region : ctrl  loop v2, v10
+	v9 = if : (ctrl, ctrl) v6, v24
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v13 = const : i32  1
+	v14 = sub : i32 v25, v13
+	v15 = zext : i64 v14
+	v16 = add : i64 v20, v15
+	v18 = return : ctrl v11, v3, v16
+	v19 = const : i64  0
+	v20 = phi : i64 v6, v19, v22
+	v21 = const : i64  1
+	v22 = add : i64 v20, v21
+	v23 = zext : i64 v4
+	v24 = ult : i1 v20, v23
+	v25 = trunc : i32 v20
+}

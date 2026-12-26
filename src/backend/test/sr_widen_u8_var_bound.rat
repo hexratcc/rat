@@ -1,0 +1,45 @@
+@name strengthreduce: a u8 IV below a zero extended u8 parameter stays below 255, so it is widened
+@passes strengthreduce verify
+
+@input
+func f(i8) -> i64 {
+	v0 = start : (ctrl, mem, i8)
+	v1 = stop : ctrl v49
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v5 = proj : i8  #2 "arg0" of v0
+	v11 = region : ctrl  loop v2, v21
+	v12 = phi : i8 v11, v51, v45
+	v14 = zext : i32 v5
+	v15 = zext : i32 v12
+	v16 = slt : i1 v15, v14
+	v20 = if : (ctrl, ctrl) v11, v16
+	v21 = proj : ctrl  #0 "then" of v20
+	v22 = proj : ctrl  #1 "else" of v20
+	v24 = zext : i64 v12
+	v44 = const : i8  1
+	v45 = add : i8 v12, v44
+	v49 = return : ctrl v22, v3, v24
+	v51 = const : i8  0
+}
+
+@expect
+func f(i8) -> i64 {
+	v0 = start : (ctrl, mem, i8)
+	v1 = stop : ctrl v16
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = region : ctrl  loop v2, v11
+	v7 = zext : i32 v4
+	v10 = if : (ctrl, ctrl) v5, v23
+	v11 = proj : ctrl  #0 "then" of v10
+	v12 = proj : ctrl  #1 "else" of v10
+	v16 = return : ctrl v12, v3, v19
+	v18 = const : i64  0
+	v19 = phi : i64 v5, v18, v21
+	v20 = const : i64  1
+	v21 = add : i64 v19, v20
+	v22 = sext : i64 v7
+	v23 = slt : i1 v19, v22
+}

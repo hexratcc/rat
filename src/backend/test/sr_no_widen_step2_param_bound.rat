@@ -1,4 +1,4 @@
-@name strengthreduce: an i32 IV with a parameter bound is not widened (its step may wrap)
+@name strengthreduce: an i32 IV that steps by 2 below a parameter may wrap, so it is not widened
 @passes strengthreduce
 
 @input

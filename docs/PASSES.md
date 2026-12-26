@@ -12,7 +12,7 @@ This page lists every pass by its name in [`pass/pass_registry.cpp`](../src/back
 - [**gvn**](../src/backend/pass/opt/gvn.h): global value numbering of pure values
 - [**memoryopt**](../src/backend/pass/opt/memory_opt.h): store-to-load forwarding, redundant load elimination, loop-carried forwarding
 - [**inline**](../src/backend/pass/opt/inline.h): inlines small non-recursive callees, turns `sqrt` and `fabs` calls into nodes
-- [**strengthreduce**](../src/backend/pass/opt/strength_reduce.h): widens counted `i32` induction variables to `i64`
+- [**strengthreduce**](../src/backend/pass/opt/strength_reduce.h): widens `i8` to `i32` loop counters to `i64`
 - [**loadcanon**](../src/backend/pass/opt/load_canon.h): moves loads to the earliest memory state that holds their bytes, for slp
 - [**slp**](../src/backend/pass/opt/slp.h): scheduling-free SLP vectorization of adjacent stores and reductions (SSE4.1)
 - [**dfe**](../src/backend/pass/opt/dead_func_elim.h): removes unreferenced `static` functions

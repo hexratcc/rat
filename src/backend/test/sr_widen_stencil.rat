@@ -1,0 +1,79 @@
+@name strengthreduce: a stencil IV with the bound n - 1 and nsw i - 1, 1 + i neighbors is widened
+@passes strengthreduce verify
+
+@input
+func f(i32, ptr, ptr) -> void {
+	v0 = start : (ctrl, mem, i32, ptr, ptr)
+	v1 = stop : ctrl v40
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = proj : ptr  #4 "arg2" of v0
+	v7 = const : i32  1
+	v8 = sub : i32  nsw v4, v7
+	v9 = region : ctrl  loop v2, v13
+	v10 = phi : i32 v9, v7, v30
+	v11 = slt : i1 v10, v8
+	v12 = if : (ctrl, ctrl) v9, v11
+	v13 = proj : ctrl  #0 "then" of v12
+	v14 = proj : ctrl  #1 "else" of v12
+	v15 = const : i64  3
+	v16 = sub : i32  nsw v10, v7
+	v17 = sext : i64 v16
+	v18 = shl : i64 v17, v15
+	v19 = add : ptr v5, v18
+	v20 = phi : mem v9, v3, v29
+	v21 = load : f64 v13, v20, v19
+	v30 = add : i32  nsw v7, v10
+	v22 = sext : i64 v30
+	v23 = shl : i64 v22, v15
+	v24 = add : ptr v5, v23
+	v25 = load : f64 v13, v20, v24
+	v26 = fadd : f64 v21, v25
+	v27 = sext : i64 v10
+	v28 = shl : i64 v27, v15
+	v31 = add : ptr v6, v28
+	v29 = store : mem v13, v20, v31, v26
+	v40 = return : ctrl v14, v20
+}
+
+@expect
+func f(i32, ptr, ptr) -> void {
+	v0 = start : (ctrl, mem, i32, ptr, ptr)
+	v1 = stop : ctrl v32
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = proj : ptr  #4 "arg2" of v0
+	v7 = const : i32  1
+	v8 = sub : i32  nsw v4, v7
+	v9 = region : ctrl  loop v2, v13
+	v12 = if : (ctrl, ctrl) v9, v38
+	v13 = proj : ctrl  #0 "then" of v12
+	v14 = proj : ctrl  #1 "else" of v12
+	v15 = const : i64  3
+	v18 = shl : i64 v40, v15
+	v19 = add : ptr v5, v18
+	v20 = phi : mem v9, v3, v31
+	v21 = load : f64 v13, v20, v19
+	v24 = shl : i64 v42, v15
+	v25 = add : ptr v5, v24
+	v26 = load : f64 v13, v20, v25
+	v27 = fadd : f64 v21, v26
+	v29 = shl : i64 v34, v15
+	v30 = add : ptr v6, v29
+	v31 = store : mem v13, v20, v30, v27
+	v32 = return : ctrl v14, v20
+	v33 = const : i64  1
+	v34 = phi : i64 v9, v33, v36
+	v35 = const : i64  1
+	v36 = add : i64 v34, v35
+	v37 = sext : i64 v8
+	v38 = slt : i1 v34, v37
+	v39 = const : i64  -1
+	v40 = add : i64 v34, v39
+	v41 = const : i64  1
+	v42 = add : i64 v34, v41
+}

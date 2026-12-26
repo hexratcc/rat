@@ -1,0 +1,46 @@
+@name strengthreduce: a u8 IV below an unsigned read of a sign extended i8 may wrap, so it is not widened
+@passes strengthreduce verify
+
+@input
+func f(i8) -> i64 {
+	v0 = start : (ctrl, mem, i8)
+	v1 = stop : ctrl v49
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v5 = proj : i8  #2 "arg0" of v0
+	v11 = region : ctrl  loop v2, v21
+	v12 = phi : i8 v11, v51, v45
+	v14 = sext : i32 v5
+	v15 = zext : i32 v12
+	v16 = ult : i1 v15, v14
+	v20 = if : (ctrl, ctrl) v11, v16
+	v21 = proj : ctrl  #0 "then" of v20
+	v22 = proj : ctrl  #1 "else" of v20
+	v24 = zext : i64 v12
+	v44 = const : i8  1
+	v45 = add : i8 v12, v44
+	v49 = return : ctrl v22, v3, v24
+	v51 = const : i8  0
+}
+
+@expect
+func f(i8) -> i64 {
+	v0 = start : (ctrl, mem, i8)
+	v1 = stop : ctrl v16
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i8  #2 "arg0" of v0
+	v5 = region : ctrl  loop v2, v11
+	v6 = phi : i8 v5, v17, v15
+	v7 = sext : i32 v4
+	v8 = zext : i32 v6
+	v9 = ult : i1 v8, v7
+	v10 = if : (ctrl, ctrl) v5, v9
+	v11 = proj : ctrl  #0 "then" of v10
+	v12 = proj : ctrl  #1 "else" of v10
+	v13 = zext : i64 v6
+	v14 = const : i8  1
+	v15 = add : i8 v6, v14
+	v16 = return : ctrl v12, v3, v13
+	v17 = const : i8  0
+}

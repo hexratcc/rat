@@ -1,0 +1,44 @@
+@name strengthreduce: a u8 IV below 256 wraps at the step and is not widened
+@passes strengthreduce verify
+
+@input
+func f() -> i64 {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v40
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v5 = const : i8  0
+	v6 = region : ctrl  loop v2, v10
+	v7 = phi : i8 v6, v5, v20
+	v21 = zext : i32 v7
+	v22 = const : i32  256
+	v8 = slt : i1 v21, v22
+	v9 = if : (ctrl, ctrl) v6, v8
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v13 = zext : i64 v7
+	v19 = const : i8  1
+	v20 = add : i8 v7, v19
+	v40 = return : ctrl v11, v3, v13
+}
+
+@expect
+func f() -> i64 {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v16
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = const : i8  0
+	v5 = region : ctrl  loop v2, v11
+	v6 = phi : i8 v5, v4, v15
+	v7 = zext : i32 v6
+	v8 = const : i32  256
+	v9 = slt : i1 v7, v8
+	v10 = if : (ctrl, ctrl) v5, v9
+	v11 = proj : ctrl  #0 "then" of v10
+	v12 = proj : ctrl  #1 "else" of v10
+	v13 = zext : i64 v6
+	v14 = const : i8  1
+	v15 = add : i8 v6, v14
+	v16 = return : ctrl v12, v3, v13
+}

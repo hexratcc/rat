@@ -63,7 +63,7 @@ namespace rat {
 				{"simplifycfg",    "control-flow simplification",                       &mk<Pass, SimplifyCFGPass>},
 				{"memoryopt",      "load/store forwarding",                             &mk<Pass, MemoryOptPass>},
 				{"inline",         "function inlining",                                 &mk<Pass, InlinePass>},
-				{"strengthreduce", "i32 induction-variable widening",                   &mk<Pass, StrengthReducePass>},
+				{"strengthreduce", "narrow induction-variable widening",                &mk<Pass, StrengthReducePass>},
 				{"loadcanon",      "move loads to their canonical memory state",        &mk<Pass, LoadCanonPass>},
 				{"slp",            "scheduling-free SLP vectorization",                 &mk<Pass, SlpPass>},
 				{"dfe",            "dead (unreferenced internal) function elimination", &mk<Pass, DeadFuncElimPass>},

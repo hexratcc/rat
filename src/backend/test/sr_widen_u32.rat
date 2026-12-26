@@ -1,0 +1,49 @@
+@name strengthreduce: a u32 IV below a parameter is widened, the range check cannot prove zext(i + 1) exact so it stays on trunc(q)
+@passes strengthreduce verify
+
+@input
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v40
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = const : i32  0
+	v6 = region : ctrl  loop v2, v10
+	v7 = phi : i32 v6, v5, v20
+	v8 = ult : i1 v7, v4
+	v9 = if : (ctrl, ctrl) v6, v8
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v13 = zext : i64 v7
+	v19 = const : i32  1
+	v20 = add : i32 v7, v19
+	v21 = zext : i64 v20
+	v22 = add : i64 v13, v21
+	v40 = return : ctrl v11, v3, v22
+}
+
+@expect
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v17
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v6 = region : ctrl  loop v2, v10
+	v9 = if : (ctrl, ctrl) v6, v23
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v13 = const : i32  1
+	v14 = add : i32 v24, v13
+	v15 = zext : i64 v14
+	v16 = add : i64 v19, v15
+	v17 = return : ctrl v11, v3, v16
+	v18 = const : i64  0
+	v19 = phi : i64 v6, v18, v21
+	v20 = const : i64  1
+	v21 = add : i64 v19, v20
+	v22 = zext : i64 v4
+	v23 = ult : i1 v19, v22
+	v24 = trunc : i32 v19
+}

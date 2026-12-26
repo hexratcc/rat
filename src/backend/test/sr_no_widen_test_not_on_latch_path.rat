@@ -1,0 +1,66 @@
+@name strengthreduce: no widening when the back edge is reachable from the header test's exit arm
+@passes strengthreduce verify
+
+@input
+var a : [1024 x i32] = ""
+
+func f(i32) -> void {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v32
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = const : i32  0
+	v6 = region : ctrl  loop v2, v22
+	v7 = phi : i32 v6, v5, v29
+	v8 = slt : i1 v7, v4
+	v9 = if : (ctrl, ctrl) v6, v8
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v12 = region : ctrl  v10, v11
+	v13 = sext : i64 v7
+	v14 = const : i64  2
+	v15 = shl : i64 v13, v14
+	v16 = global : ptr  "a"
+	v17 = add : ptr v16, v15
+	v18 = load : i32 v12, v3, v17
+	v19 = ne : i1 v18, v5
+	v20 = if : (ctrl, ctrl) v12, v19
+	v22 = proj : ctrl  #0 "then" of v20
+	v23 = proj : ctrl  #1 "else" of v20
+	v28 = const : i32  1
+	v29 = add : i32 v7, v28
+	v32 = return : ctrl v23, v3
+}
+
+@expect
+var a : [1024 x i32] = ""
+
+func f(i32) -> void {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v25
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = const : i32  0
+	v6 = region : ctrl  loop v2, v21
+	v7 = phi : i32 v6, v5, v24
+	v8 = slt : i1 v7, v4
+	v9 = if : (ctrl, ctrl) v6, v8
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v12 = region : ctrl v10, v11
+	v13 = sext : i64 v7
+	v14 = const : i64  2
+	v15 = shl : i64 v13, v14
+	v16 = global : ptr  "a"
+	v17 = add : ptr v16, v15
+	v18 = load : i32 v12, v3, v17
+	v19 = ne : i1 v18, v5
+	v20 = if : (ctrl, ctrl) v12, v19
+	v21 = proj : ctrl  #0 "then" of v20
+	v22 = proj : ctrl  #1 "else" of v20
+	v23 = const : i32  1
+	v24 = add : i32 v7, v23
+	v25 = return : ctrl v22, v3
+}

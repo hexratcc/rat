@@ -1,0 +1,58 @@
+@name strengthreduce: an outer loop IV, whose back edge is the inner loop exit, is widened
+@passes strengthreduce verify
+
+@input
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v40
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = const : i32  0
+	v6 = region : ctrl  loop v2, v21
+	v7 = phi : i32 v6, v5, v30
+	v8 = slt : i1 v7, v4
+	v9 = if : (ctrl, ctrl) v6, v8
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v12 = region : ctrl  loop v10, v19
+	v13 = phi : i32 v12, v5, v31
+	v14 = slt : i1 v13, v4
+	v15 = if : (ctrl, ctrl) v12, v14
+	v19 = proj : ctrl  #0 "then" of v15
+	v21 = proj : ctrl  #1 "else" of v15
+	v23 = sext : i64 v7
+	v32 = const : i32  1
+	v30 = add : i32  nsw v7, v32
+	v31 = add : i32  nsw v13, v32
+	v40 = return : ctrl v11, v3, v23
+}
+
+@expect
+func f(i32) -> i64 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v24
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = const : i32  0
+	v6 = region : ctrl  loop v2, v12
+	v7 = region : ctrl  loop v22, v11
+	v8 = phi : i32 v7, v5, v14
+	v9 = slt : i1 v8, v4
+	v10 = if : (ctrl, ctrl) v7, v9
+	v11 = proj : ctrl  #0 "then" of v10
+	v12 = proj : ctrl  #1 "else" of v10
+	v13 = const : i32  1
+	v14 = add : i32  nsw v8, v13
+	v15 = const : i64  0
+	v16 = phi : i64 v6, v15, v18
+	v17 = const : i64  1
+	v18 = add : i64 v16, v17
+	v19 = sext : i64 v4
+	v20 = slt : i1 v16, v19
+	v21 = if : (ctrl, ctrl) v6, v20
+	v22 = proj : ctrl  #0 "then" of v21
+	v23 = proj : ctrl  #1 "else" of v21
+	v24 = return : ctrl v23, v3, v16
+}
