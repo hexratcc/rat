@@ -2,7 +2,7 @@
 
 ### IR tests
 
-Each `.rat` file in [`src/backend/test`](../src/backend/test/) is one test. It runs [IR passes](PASSES.md) on an [IR](IR.md) input and compares the result with the expected output.
+Each `.rat` file in [`src/backend/test`](../src/backend/test/) is one test. `fold_const.rat` checks that `fold` turns 2 + 3 into 5:
 
 ```rs
 @name fold: constant arithmetic folds away
@@ -31,52 +31,67 @@ func foldc() -> i32 {
 }
 ```
 
-The directives are:
+`bin/rat-test` runs the [passes](PASSES.md) on the first [module](IR.md#text-format) and checks that the second one comes out. The new constant `v8` sits below the `return` that uses it, because nodes are printed in the order they were created.
 
-- `@name text`: a short description.
-- `@passes a b`: the IR passes to run, separated by spaces, not commas. If empty, no pass runs and `@expect` must equal the input.
-- `@input`: the module in the [text format](IR.md#text-format), up to the next directive.
-- `@expect`: the expected module.
+The ids and the spacing don't have to match, because `rat-test` parses the output and `@expect` and prints both again before it compares them. The order of the lines can matter though. Two swapped constants are enough to fail a test.
 
-The test parses and prints the pass output and `@expect` again, then compares them line by line. Node ids and spaces can differ. Lines must come in the same order, but a line can come before the nodes it uses.
+The output can match `@expect` and still not be valid IR. With `@passes fold verify` the test also fails if [`verify`](PASSES.md#tool-passes) prints something, even if it's only a [false alarm](IR.md#rules). Use a space there and not a comma, because `rat-test` reads `fold,verify` as one name.
 
-If a pass writes anything, the test fails with `pass diagnostics`. So [`verify`](PASSES.md#tool-passes) in `@passes` works as a check.
-
-#### Running
+You don't have to write the input for a new test by hand. The C compiler can print the IR of a C file, and then you run the pass on that:
 
 ```bash
-bin/rat-test                                  # all tests, from the repository root
-bin/rat-test -j8 src/backend/test/slp_*.rat   # some tests
+bin/cc -c -ftext-emitter file.c -o /dev/null 2> input.rat   # the IR before any pass
+bin/rat -passes fold input.rat                              # prints what goes below @expect
+bin/rat-test src/backend/test/fold_new_case.rat
+bin/rat-test -j8                                            # all tests, 8 at a time
 ```
 
-`-jN` runs `N` tests in parallel. `-q` hides the failure list and the final summary. The exit code is 0 when all tests pass.
-
-#### Adding a test
-
-1. Write the `@input` function. To get one from C, run `bin/cc -c -fpasses= -ftext-emitter file.c -o /dev/null`. It prints the IR to stderr before any pass runs.
-2. Save the `@input` module alone as `input.rat`. Run the passes on it: `bin/rat -passes fold input.rat`. Here commas separate the passes, as in `fold,gvn`.
-3. Check the output by hand. If correct, paste it as `@expect`. The test ignores color codes.
-4. Name the file `<area>_<what>.rat`. The areas in use are `asm`, `fold`, `gvn`, `cfg`, `mem`, `inline`, `slp`, `sr`, `verify`, `roundtrip` and `pipeline`.
+The input needs its own file, because `bin/rat` can't read the `@` lines of a test. It can't read compiler warnings either, so delete them if there are any. Read the output before you paste it, because if `fold` got it wrong, the test expects the wrong result. Then save the test in `src/backend/test`, with a name that starts with the pass or the area, like `fold_` or `mem_`.
 
 ### C tests
 
-The C suites test the C compiler `ratcc` (`bin/cc`) end to end. The correctness suite ([`src/compiler/test/correctness`](../src/compiler/test/correctness/)) compiles, links and runs each case, then checks the value that `main` returns. Directives are comments in the case:
+The correctness suite in [`src/compiler/test/correctness`](../src/compiler/test/correctness/) compiles small C files with `ratcc` (`bin/cc`), links them and runs them. This one checks that `atexit` works:
 
-- `// expect: N`: required. The value that `main` returns.
-- `// expect-linux: N`: overrides `expect` on Linux.
-- `// passes: a,b`: build at `-O0` and run these IR passes. Empty means none. No directive means `-O1`.
-- `// output:`: the expected stdout follows, on `//| ...` lines.
-- `// skip-target: linux`: do not run on Linux. `skip-x86-target` is an alias.
-- `// include-dir: dir`: an extra include directory, relative to the case.
-- `// host-side:`: also build the file with the host compiler and link it in.
+```c
+// expect: 0
+// output:
+//| main
+//| handler
+// glibc keeps atexit in libc_nonshared.a, not in libc.so.6
+#include <stdio.h>
+#include <stdlib.h>
 
-Run one case with `src/compiler/test/correctness/run.py src/compiler/test/correctness/custom/abi_int_args.c`. The C test scripts need `python3`.
+static void handler(void) { puts("handler"); }
+
+int main(void) {
+	atexit(handler);
+	puts("main");
+	return 0;
+}
+```
+
+Every case needs an `// expect:` with the value that `main` returns. Here that isn't enough, because `main` returns 0 even if `handler` never runs. So there's also an `// output:`, and the `//|` lines have to match all of stdout. Without an `// output:`, stdout isn't checked.
+
+This case has no `// passes:` line, so it's built at `-O1`. To test only `fold` and `gvn`, add `// passes: fold,gvn`, and you get `-O0` with just those two IR passes. An empty list gives you plain `-O0`.
+
+If `ratcc` puts an argument in the same wrong register in the caller and the callee, the case still passes. To catch that, the caller or the callee has to come from another compiler. With `// host-side:` the host compiler builds the file too, and both objects go into one program. In [`abi_zext_args.c`](../src/compiler/test/correctness/custom/abi_zext_args.c) the callees are in `#ifdef RAT_HOST_SIDE`, which only the host compiler sees, and the caller is in the `#else`.
+
+Put a new case into the `custom` folder and the suite finds it. A few cases are left out, mostly because they need something rat doesn't have, like 128-bit integers. They're all in [`skip`](../src/compiler/test/correctness/skip), with the reason next to each one.
+
+To run only one case, even one from `skip`, give its path from the root of the repository:
+
+```bash
+src/compiler/test/correctness/run.py src/compiler/test/correctness/custom/atexit_nonshared.c
+```
 
 ### All tests
 
+Most of the other C suites build a project like sqlite or zlib. Those are git submodules, which a normal clone leaves empty, so get them first:
+
 ```bash
-make test                      # IR tests, assembler tests and all C test suites
-make test SUITES=correctness   # one suite only
+git submodule update --init           # once, before the first run
+make test                             # IR tests, assembler tests and all C suites
+make test SUITES="correctness lz4"    # only these two, no IR or assembler tests
 ```
 
-`make test` runs [`src/compiler/test/run.py`](../src/compiler/test/run.py). With `SUITES`, it runs only the named suites.
+`SUITES` takes the names of the folders in [`src/compiler/test`](../src/compiler/test/).
