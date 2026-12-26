@@ -1,6 +1,6 @@
 ## C++ API
 
-This page builds one [IR](IR.md) function with the C++ API, runs passes on it and writes an x86-64 object file. The function has arithmetic, a loop, a branch, a load from a pointer and a load and store on a global. It matches this C code:
+If you're writing your own compiler, you can use rat as its backend. You build an [IR](IR.md) graph for each function, and rat optimizes it and writes an x86-64 object file. Here's a small C function to try it with:
 
 ```c
 int calls = 0;
@@ -17,6 +17,8 @@ int sumPositive(int* values, int n) {
 ```
 
 ### Example
+
+A `Function` is also the builder for its graph. `buildSumPositive` follows the C code from top to bottom:
 
 ```cpp
 #include "rat.h"
@@ -99,9 +101,13 @@ int main() {
 }
 ```
 
+A pointer in the IR doesn't say what it points to, so for `values[i]` you multiply the index by 4 yourself and ask `load` for an `i32`. There's no greater-than for integers, so `value > 0` becomes `0 < value`.
+
+The `{}` in `createGlobal` is the initial value of `calls`, and the bytes you leave out are zero. For `int* p = &calls` you don't know the address yet, so you add a `Reloc` from [`ir/module.h`](../src/backend/ir/module.h) and the linker fills it in.
+
 ### Build and run
 
-There is no library target. Build rat, then link `example.cpp` against the rat object files. Run this from the repository root:
+There's no library target, so you link your program with the object files that `make` leaves in `build/`. Save the example as `example.cpp` in the repository root and run this there:
 
 ```bash
 make
@@ -111,7 +117,7 @@ c++ -std=c++17 -O2 -flto=auto -iquote src/base -iquote src/asm -iquote src/backe
 ./example
 ```
 
-`./example` prints the IR graph and writes `sum.o`. Call `sumPositive` from C:
+`./example` prints the graph and writes `sum.o`. To call `sumPositive` from C, save this as `main.c`:
 
 ```c
 #include <stdio.h>
@@ -180,49 +186,74 @@ func sumPositive(ptr, i32) -> i32 {
 
 </details>
 
-The builder can leave unused [phis](IR.md#branches), like `v18`, `v29` and `v31`. The passes remove them.
-
-### Module and function
-
-- `Module` owns the types, globals and functions. It has type getters such as `getInt`, `getFloat`, `getPtr` and `getArray`.
-- `createGlobal(name, type, isConst, bytes, relocs)` adds a global. Missing bytes are zero. A `Reloc` puts the address of a symbol plus an addend at a byte offset. For aliases, linkage and alignment, see [`ir/module.h`](../src/backend/ir/module.h).
-- `createFunction(name, params, ret)` adds a function with its [`start` and `stop`](IR.md#a-first-function) nodes and an entry block. `ret` is `nullptr` for `void`.
-- `fn->param(i)` is the [projection](IR.md#tuples-and-projections) of argument `i`.
-- `fn->getAttrs()` holds the function attributes, such as `linkage`, `noInline` and `variadic`. See `FunctionAttrs` in [`ir/function.h`](../src/backend/ir/function.h).
-
 ### Blocks
 
-A block is a place to emit code. It becomes [control nodes](IR.md#edges) in the graph.
+The IR has no blocks, but a function would be hard to build without them, so the builder has its own. All that's left of them in the printed graph is `v8` and `v27`, the [regions](IR.md#branches) of `header` and `latch`, where two jumps meet.
 
-- `createBlock()`: a new block.
-- `createLoopHeader()`: a new loop header block. You can emit into it before its back edge exists.
-- `jmp(block)`: ends the current block with a jump.
-- `jumpif(cond, block)`: jumps to `block` if `cond` is 1. Otherwise it goes on in a new block, and you keep emitting there.
-- `switchJump(sel, blocks)`: jumps to `blocks[sel]`. `sel` must be in range.
-- `seal(block)`: says `block` gets no more incoming jumps. This finishes its phis.
-- `setInsertBlock(block)`: makes `block` the current block.
-- `enterBlock(block)`: `seal(block)`, then `setInsertBlock(block)`.
+`jumpif` makes a new block for the false case, and that's where the `jmp(exit)` after the first `jumpif` ends up.
 
-Seal each block after the last jump to it. For a loop header, the last jump is the back edge from the latch, the block that jumps back to the header.
+Variables that change in a loop are harder. `index` is 0 in the first iteration, and after that it's whatever `latch` has set. So in `header`, `get(index)` returns `v9`, a [phi](IR.md#branches) that picks one of the two. When you call it, `latch` doesn't have any code yet, so the builder can't know the second value and leaves the phi empty. After the jump from `latch` you call `seal(header)`. Now the builder knows all the jumps to `header` and fills in both values.
+
+`enterBlock` switches to a block and seals it. That's fine for the other blocks, which already have all their jumps when you get there. `header` is still missing the one from `latch`, so you switch to it with `setInsertBlock`, which doesn't seal.
+
+If you forget the `seal`, the phis stay empty and the x86 passes crash. Sealing `header` too early is worse, because the graph is still valid and `verify` prints nothing. With `enterBlock(header)`, the builder would only know the jump from the entry block. `index` would always be 0, and the loop would never end.
+
+`header` can't come from `createBlock`. Until you seal a block like that, the builder throws away every jump and `ret` you put in it, and the `jumpif` would be gone. A `goto` label has the same problem if a later `goto` can jump back to it, so it needs `createLoopHeader` too.
+
+After a `ret` or `jmp` you're still in the same block. A `store` you add there runs anyway, and a `call` can crash the x86 passes. So skip the code after a `return` or `break`, like the C frontend does. If there's a label in it, a `goto` can still get there, so put that code into a new block with `fn->enterBlock(fn->createBlock())`. When the function is done, call `fn->pruneUnreachable()`, because the x86 passes can crash on a block that nothing jumps to.
+
+`switchJump` picks a block by its index, which has to be an `i64`. It doesn't check the range, so with four blocks an index of 7 jumps to a wrong address. Here's the check for an `i32` called `value`:
+
+```cpp
+Node* selector = fn->zext(value, i64);
+fn->jumpif(fn->compare(Opcode::Ult, selector, fn->constInt(i64, 4)), inRange);
+fn->jmp(otherwise);
+
+fn->enterBlock(inRange);
+fn->switchJump(selector, cases);
+```
+
+The compare has to use `selector`, even though `value` would give the same result. If only the `switchJump` uses `selector`, rat might never compute it, and then the program crashes or jumps to the wrong case.
 
 ### Building code
 
-The builder works like a simple frontend. You emit code into the current block, and the builder makes the graph.
+You only give `load` a type and an address, and the builder adds the control and [memory](IR.md#memory) edges. The common operations have their own method in [`ir/function.h`](../src/backend/ir/function.h). There's none for a division, so you call `binary` with `Opcode::SDiv` from [`ir/opcodes.inc`](../src/backend/ir/opcodes.inc).
 
-- **Values.** `constInt`, `constFloat`, `add`, `mul`, `binary(op, a, b)`, `compare(op, a, b)`, `convert(op, value, type)` and the other helpers make data nodes. See [`ir/function.h`](../src/backend/ir/function.h).
-- **Locals.** `declareLocal(name, init)` makes a variable with a first value. `newVar(name, type)` makes one without a value. `set` writes a variable and `get` reads it. The builder places all phis.
-- **Memory.** `load` and `store` take an optional `isVolatile`. `alloc(type, align)` makes a stack slot. `global(name)` gives the address of a global. `stackAlloc`, `stackSave` and `stackRestore` are for stack memory with a size known only at run time. The builder keeps the current [memory state](IR.md#memory), so each load and store gets the right memory input.
-- **Calls.** `call(callee, retType, args, varArgs, abi, target)` gives the return value, or `nullptr` for `void`. `varArgs` defaults to `true`. Give `false` for a fixed argument list. For an indirect call, give an empty `callee` and the function pointer as `target`. `abi` describes struct arguments and returns (`CallAbi` in [`ir/node.h`](../src/backend/ir/node.h)). `inlineAsm(text, args)` adds an [`asm`](IR.md#calls) node. It makes no code.
-- **Special callees.** The x86 lowering makes inline code for some callees, such as `sqrt` and `__builtin_va_start`. See [`x86_lower_call.cpp`](../src/backend/pass/emit/x86/x86_lower_call.cpp).
-- **Return.** `ret(value)`, with `nullptr` for `void`.
-- **Debug info.** `Module::setDebugInfo` and `fn->setDebug` add debug info. See [`ir/debug_info.h`](../src/backend/ir/debug_info.h) and its use in the C frontend `ratcc` in [`emit_debug.cpp`](../src/compiler/emit/emit_debug.cpp).
+`total` is only a value in the graph and has no address. For `&total` or an array you need a stack slot from `alloc`. You can ask for 32-byte alignment, but you get 16 and no warning, and a C function that uses AVX can crash on that.
+
+You can `call` a function without declaring it, even if it's in another object file. rat doesn't know if it's variadic, so `varArgs` is `true` by default. That always works and costs one `mov`. With `false`, the call doesn't set [`al`](BACKENDS.md#calling-convention), and `printf` can print 0.000000 for a 2.5.
+
+If you pass an `unsigned char` of 200 as an `i8`, it arrives as 4294967240 in a function that takes an `unsigned`. That's because a call sign-extends an `i8` or `i16` to 32 bits. For an unsigned one you have to set `zeroExt` in the call's `abi`.
+
+The IR has no structs, so a call passes a pointer to one like any other pointer. A C function that expects the whole struct on the stack then reads whatever else is there. To pass it on the stack, or to get one back in two registers, you have to fill in the call's `abi`, like [`emit_call.cpp`](../src/compiler/emit/emit_call.cpp) does. A function of your own that takes or returns a struct like that needs the same in `getAttrs().abi`.
+
+If you write your own `sqrt`, rat might not call it. It has [inline code](../src/backend/pass/emit/x86/x86_lower_call.cpp) for a few names like `sqrt` and `__builtin_va_start`.
+
+`inlineAsm` doesn't assemble its text. rat just won't move loads and stores across it.
+
+For debug info you fill in the structs in [`ir/debug_info.h`](../src/backend/ir/debug_info.h), like [`emit_debug.cpp`](../src/compiler/emit/emit_debug.cpp) does for C. Call `setLoc` whenever the source line changes, with the index that `addLoc` returns and not the line number. `bindVar` shows a variable in the debugger, but it can miss the first value that `declareLocal` sets, so pass that one to `bindDebug`.
 
 ### Running passes
 
-- `PassManager pm(target)` runs the passes you add. See [how passes run](PASSES.md#how-passes-run) for the order. The target is a `TargetInfo`, which gives the registers. Use `Generic64` for IR passes only, and `X86Target` when you also run the x86 passes.
-- `createPass(name, out)` and `createMachinePass(name, out)` make a pass from its name. They return `nullptr` for an unknown name, so check the result before `add`. Passes that print, such as `text-emitter`, write to `out`. `x86-encode` writes the ELF object to `out`.
-- `defaultOptPipeline()` is the `-O1` IR pass list. [Pipeline](PASSES.md#pipeline) gives the `-O0` and `-O1` pass lists.
-- At `-O0`, `ratcc` calls `setLocal(true)` on the `RegAllocPass` (see [local mode](BACKENDS.md#local-mode)).
-- `parseText(text, mod, errors)` in `ir/text_parser.h` reads a module in the [text format](IR.md#text-format).
+The [machine passes](PASSES.md#machine-passes) always run after the IR passes, even if you add them first. They need the `X86Target` and crash with `Generic64`, which has no registers.
 
-See [passes](PASSES.md) for all pass names, and [writing a pass](PASSES.md#writing-a-pass) to make your own.
+If you misspell the [name](PASSES.md) of a pass, `createPass` and `createMachinePass` return `nullptr`. `add` doesn't complain about that, and the program only crashes in `run`.
+
+While you work on a frontend, add `verify` before the other passes. If you leave out the `seal(header)`, it prints this:
+
+```text
+sumPositive: v9: Phi has 0 values but its region v8 has 2 predecessors
+sumPositive: v18: Phi has 0 values but its region v8 has 2 predecessors
+sumPositive: v25: Phi has 0 values but its region v8 has 2 predecessors
+```
+
+`verify` only prints the messages. The passes after it run anyway, and a few of the messages are [false alarms](IR.md#rules).
+
+The example uses the passes that the C compiler, `ratcc` (`bin/cc`), runs at `-O1`. At `-O0` it only runs `x86-lower`, `regalloc` and `x86-encode`, with `regalloc` in [local mode](BACKENDS.md#local-mode):
+
+```cpp
+MachinePass* regalloc = compile.add(createMachinePass("regalloc", object));
+static_cast<RegAllocPass*>(regalloc)->setLocal(true);
+```
+
+You can also read a printed graph back in, with `parseText` from [`ir/text_parser.h`](../src/backend/ir/text_parser.h). The text [doesn't hold everything](IR.md#module) though, so a `Reloc` or an `abi` is gone without a message.
