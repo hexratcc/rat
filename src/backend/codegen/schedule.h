@@ -11,6 +11,9 @@
 #include "core.h"
 
 #include "ir/node.h"
+#include "pass/opt/load_canon.h"
+
+#include <map>
 
 namespace rat {
 	struct AliasAnalysis;
@@ -104,6 +107,18 @@ namespace rat {
 		B32 loadsGlobal(const Node* n) const;
 		B32 isGuarded(const Node* n) const;
 
+		struct LaterStores {
+			void add(U32 store, const Addr& addr, U32 size);
+			U32 firstClobber(const Addr& addr, U32 size) const;
+		private:
+			LoadCanonPass::LastOutside all;
+			LoadCanonPass::LastOutside unrestricted; // stores that may alias a plain parameter
+			U32 firstWild = 0;											 // the first store without an object
+			Map<U32, LoadCanonPass::LastOutside> objects;
+			// (group, 16-byte block) -> the first store to each byte
+			std::map<Pair<U32, I64>, std::array<U32, LoadCanonPass::kVecBytes>> blocks;
+		};
+
 		struct TopoScratch {
 			List<I32> localOf; // node id -> local index in the current block (-1)
 			List<I32> inDeg;	 // per local index
@@ -118,8 +133,7 @@ namespace rat {
 			B32 backward = false; // some edge runs against local order
 			List<I32> chain;			// writer local indices in memory order, each chain ends in -1
 			List<I32> rank;				// per local index: position of the writer in chain (-1)
-			List<I32> nextWild;
-			List<Pair<U32, I32>> byObject; // (object id, chain position) of stores to objects, sorted
+			List<Pair<I32, I32>> farLoads; // (first writer after the load's state, load), local indices
 			I32 entry = -1;								 // the first writer that reads a state from another block
 			List<I32> callPos;
 			List<I32> calls; // memory order
@@ -135,11 +149,7 @@ namespace rat {
 		void topoOrder(Node** nodes, U32 k, const AliasAnalysis& aa, TopoScratch& scratch) const;
 		static void addAntiDeps(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s);
 		static void rankWriters(NodeSpan nodes, TopoScratch& s);
-		static void indexObjects(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s);
-		static I32 walkClobber(
-				NodeSpan nodes, LoadNode* ld, I32 start, const AliasAnalysis& aa, const TopoScratch& s);
-		static I32
-		firstClobber(NodeSpan nodes, LoadNode* ld, I32 start, const AliasAnalysis& aa, TopoScratch& s);
+		static void addFarAntiDeps(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s);
 		static void addOrderEdges(NodeSpan nodes, TopoScratch& s);
 		static void addStackEdges(NodeSpan nodes, TopoScratch& s);
 		static B32 mayNotReturn(const Node* n);

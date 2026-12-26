@@ -593,14 +593,20 @@ namespace rat {
 	// a load runs before the first writer on its state's chain that may clobber it
 	void Schedule::addAntiDeps(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s) {
 		s.chain.clear();
-		for(Node* n : nodes) {
-			LoadNode* ld = dyn_cast<LoadNode>(n);
+		s.farLoads.clear();
+		for(U32 i = 0; i < nodes.size(); ++i) {
+			LoadNode* ld = dyn_cast<LoadNode>(nodes[i]);
 			if(!ld || !ld->getMemory()) continue;
 			I32 start = s.stHead[ld->getMemory()->getId()];
 			if(start < 0 && !s.writtenHere(ld->getMemory())) start = s.entry;
 			if(start < 0) continue;
-			if(I32 w = firstClobber(nodes, ld, start, aa, s); w >= 0) s.addEdge(ld, nodes[w]);
+			StoreNode* st = dyn_cast<StoreNode>(nodes[start]);
+			if(!st || detail::storeMayAliasLoad(aa, st, ld))
+				s.addEdge(ld, nodes[start]);
+			else
+				s.farLoads.push_back({start, (I32)i});
 		}
+		if(!s.farLoads.empty()) addFarAntiDeps(nodes, aa, s);
 	}
 
 	B32 Schedule::mayNotReturn(const Node* n) {
@@ -685,54 +691,60 @@ namespace rat {
 		}
 	}
 
-	void Schedule::indexObjects(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s) {
-		s.nextWild.resize(s.chain.size());
-		s.byObject.clear();
-		for(U32 p = (U32)s.chain.size(); p-- > 0;) {
-			I32 w = s.chain[p];
-			U32 obj = 0;
-			if(w >= 0)
-				if(StoreNode* st = dyn_cast<StoreNode>(nodes[w])) obj = aa.addr(st->getPointer()).object;
-			if(obj) {
-				s.nextWild[p] = s.nextWild[p + 1];
-				s.byObject.push_back({obj, (I32)p});
-			} else {
-				s.nextWild[p] = (I32)p;
+	void Schedule::LaterStores::add(U32 store, const Addr& addr, U32 size) {
+		all.add(store, addr.group);
+		if(!addr.object || !addr.param) unrestricted.add(store, addr.group);
+		if(addr.object)
+			objects[addr.object].add(store, addr.group);
+		else
+			firstWild = store;
+		I64 end = addr.offset + size;
+		for(I64 from = addr.offset; from < end; from = LoadCanonPass::blockEnd(from, end)) {
+			std::array<U32, LoadCanonPass::kVecBytes>& writers = blocks[{addr.group, from >> 4}];
+			std::fill_n(&writers[from & 15], LoadCanonPass::blockEnd(from, end) - from, store);
+		}
+	}
+
+	U32 Schedule::LaterStores::firstClobber(const Addr& addr, U32 size) const {
+		U32 first = 0;
+		if(!addr.object)
+			first = (addr.param ? unrestricted : all).outside(addr.group);
+		else if(auto it = objects.find(addr.object); it != objects.end())
+			first = std::max(firstWild, it->second.outside(addr.group));
+		else
+			first = firstWild;
+		I64 end = addr.offset + size;
+		for(I64 from = addr.offset; from < end; from = LoadCanonPass::blockEnd(from, end)) {
+			auto it = blocks.find({addr.group, from >> 4});
+			if(it == blocks.end()) continue;
+			for(I64 byte = from; byte < LoadCanonPass::blockEnd(from, end); ++byte)
+				first = std::max(first, it->second[byte & 15]);
+		}
+		return first;
+	}
+
+	void Schedule::addFarAntiDeps(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s) {
+		rankWriters(nodes, s);
+		for(auto& [writer, load] : s.farLoads) writer = s.rank[writer];
+		std::sort(s.farLoads.begin(), s.farLoads.end());
+		assert(s.farLoads[0].first >= 0 && "writer outside every chain");
+		LaterStores later;
+		U32 count = (U32)s.chain.size();
+		U32 chainEnd = 0; // the next writer that is no store, or the end of the chain
+		for(U32 number = 1; !s.farLoads.empty(); ++number) {
+			I32 position = (I32)(count - number);
+			I32 w = s.chain[position];
+			if(StoreNode* st = w < 0 ? nullptr : dyn_cast<StoreNode>(nodes[w]))
+				later.add(number, aa.addr(st->getPointer()), aa.getAccessSize(st));
+			else
+				chainEnd = number;
+			for(; !s.farLoads.empty() && s.farLoads.back().first == position; s.farLoads.pop_back()) {
+				LoadNode* ld = cast<LoadNode>(nodes[s.farLoads.back().second]);
+				U32 first = later.firstClobber(aa.addr(ld->getPointer()), aa.getAccessSize(ld));
+				I32 clobber = s.chain[count - std::max(first, chainEnd)];
+				if(clobber >= 0) s.addEdge(ld, nodes[clobber]);
 			}
 		}
-		std::sort(s.byObject.begin(), s.byObject.end());
-	}
-
-	// first writer from start on that is not a store or may alias ld, or -1
-	I32 Schedule::walkClobber(
-			NodeSpan nodes, LoadNode* ld, I32 start, const AliasAnalysis& aa, const TopoScratch& s) {
-		I32 w = start;
-		while(w >= 0) {
-			StoreNode* st = dyn_cast<StoreNode>(nodes[w]);
-			if(!st || detail::storeMayAliasLoad(aa, st, ld)) break;
-			w = s.stHead[st->getId()];
-		}
-		return w;
-	}
-
-	I32 Schedule::firstClobber(
-			NodeSpan nodes, LoadNode* ld, I32 start, const AliasAnalysis& aa, TopoScratch& s) {
-		U32 obj = aa.addr(ld->getPointer()).object;
-		if(!obj) return walkClobber(nodes, ld, start, aa, s); // a store to another base may alias
-		if(s.chain.empty()) {
-			rankWriters(nodes, s);
-			indexObjects(nodes, aa, s);
-		}
-		I32 r = s.rank[start];
-		assert(r >= 0 && "writer outside every chain");
-		I32 bound = s.nextWild[r];
-		Pair<U32, I32> key{obj, r};
-		auto it = std::lower_bound(s.byObject.begin(), s.byObject.end(), key);
-		for(; it != s.byObject.end() && it->first == key.first && it->second < bound; ++it) {
-			I32 w = s.chain[it->second];
-			if(detail::storeMayAliasLoad(aa, cast<StoreNode>(nodes[w]), ld)) return w;
-		}
-		return s.chain[bound];
 	}
 
 	void Schedule::addOrderEdges(NodeSpan nodes, TopoScratch& s) {
