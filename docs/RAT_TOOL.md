@@ -1,6 +1,6 @@
 ## The rat tool
 
-`make` builds `bin/rat`. It reads a module in the [text format](IR.md#text-format), runs passes and prints the result.
+`bin/rat` shows you what a [pass](PASSES.md) does to the IR. After `make` you can give it some passes and a module in the [text format](IR.md#text-format), from a file or stdin, and it prints what comes out:
 
 ```bash
 bin/rat -passes fold,gvn file.rat              # run two passes, print text
@@ -8,13 +8,8 @@ bin/rat -passes simplifycfg -emit dot file.rat | dot -Tsvg > file.svg
 bin/rat -list-passes
 ```
 
-- `-passes a,b,...`: passes to run, in order.
-- `-emit text|dot`: print text with the [text emitter](PASSES.md#tool-passes) (default) or a [Graphviz graph](PASSES.md#tool-passes).
-- `-o file`: write to `file` instead of stdout.
-- `-verify`: run [verify](PASSES.md#tool-passes) after the passes. Errors go to stderr. The exit status stays 0.
-- `-stats`: print whether each pass changed the IR, then the pass statistics, to stderr.
-- `-list-passes`: list the IR passes.
-- `-h`, `-help`: print the options.
-- `-version`: print the version.
+`bin/rat -help` prints the other options.
 
-Options with a value also accept `-name=value`, for example `-passes=a,b`. With no input file, `rat` reads stdin.
+If you open a saved output in an editor, you'll see color codes. `rat` and [`rat-test`](TESTING.md#ir-tests) ignore them, so you don't have to remove them before you run `rat` on the file again or paste it into a test.
+
+Normally `rat` doesn't tell you when a pass breaks the IR. With `-verify` it checks the IR after the last pass and prints any mistakes to stderr, but it still exits with 0. To find out which pass broke it, put [`verify`](PASSES.md#tool-passes) between the passes, as in `-passes fold,verify,gvn`. Those messages end up in the output, above the IR. If you save that to a file, delete them before you run `rat` on it again.
