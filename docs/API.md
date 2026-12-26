@@ -1,6 +1,6 @@
 ## C++ API
 
-If you're writing your own compiler, you can use rat as its backend. You build an [IR](IR.md) graph for each function, and rat optimizes it and writes an x86-64 object file. Here's a small C function to try it with:
+The C++ API lets other compilers use rat as a backend. A frontend builds an [IR](IR.md) graph for each function, and rat optimizes the graphs and writes an x86-64 object file. The following C code is used as an example:
 
 ```c
 int calls = 0;
@@ -18,7 +18,7 @@ int sumPositive(int* values, int n) {
 
 ### Example
 
-A `Function` is also the builder for its graph. `buildSumPositive` follows the C code from top to bottom:
+A `Function` holds the graph of a function and is also its builder. `buildSumPositive` follows the order of the C code:
 
 ```cpp
 #include "rat.h"
@@ -101,13 +101,13 @@ int main() {
 }
 ```
 
-A pointer in the IR doesn't say what it points to, so for `values[i]` you multiply the index by 4 yourself and ask `load` for an `i32`. There's no greater-than for integers, so `value > 0` becomes `0 < value`.
+Pointers in the IR do not specify what they point to, so for `values[i]` the index must be multiplied by 4 and `load` must be given the type `i32`. Integers have no greater-than comparison, so `value > 0` is built as `0 < value`.
 
-The `{}` in `createGlobal` is the initial value of `calls`, and the bytes you leave out are zero. For `int* p = &calls` you don't know the address yet, so you add a `Reloc` from [`ir/module.h`](../src/backend/ir/module.h) and the linker fills it in.
+The `{}` argument of `createGlobal` is the initial value of `calls`, and missing bytes are zero. Initial values that contain an address, such as `int* p = &calls`, need a `Reloc` from [`ir/module.h`](../src/backend/ir/module.h), which the linker resolves.
 
 ### Build and run
 
-There's no library target, so you link your program with the object files that `make` leaves in `build/`. Save the example as `example.cpp` in the repository root and run this there:
+There is no library target, so programs are linked with the object files that `make` writes to `build/`. Save the example as `example.cpp` in the repository root and run these commands there:
 
 ```bash
 make
@@ -117,7 +117,7 @@ c++ -std=c++17 -O2 -flto=auto -iquote src/base -iquote src/asm -iquote src/backe
 ./example
 ```
 
-`./example` prints the graph and writes `sum.o`. To call `sumPositive` from C, save this as `main.c`:
+`./example` prints the graph and writes `sum.o`. The following `main.c` calls `sumPositive` from C:
 
 ```c
 #include <stdio.h>
@@ -188,21 +188,21 @@ func sumPositive(ptr, i32) -> i32 {
 
 ### Blocks
 
-The IR has no blocks, but a function would be hard to build without them, so the builder has its own. All that's left of them in the printed graph is `v8` and `v27`, the [regions](IR.md#branches) of `header` and `latch`, where two jumps meet.
+The builder emits code into blocks, which do not exist in the IR. In the printed graph, only the [regions](IR.md#branches) of `header` and `latch` remain (`v8` and `v27`), because two jumps meet there.
 
-`jumpif` makes a new block for the false case, and that's where the `jmp(exit)` after the first `jumpif` ends up.
+`jumpif` creates a block for the false case and switches to it. This block contains the `jmp(exit)` of the example.
 
-Variables that change in a loop are harder. `index` is 0 in the first iteration, and after that it's whatever `latch` has set. So in `header`, `get(index)` returns `v9`, a [phi](IR.md#branches) that picks one of the two. When you call it, `latch` doesn't have any code yet, so the builder can't know the second value and leaves the phi empty. After the jump from `latch` you call `seal(header)`. Now the builder knows all the jumps to `header` and fills in both values.
+A variable that changes in a loop is represented by a [phi](IR.md#branches) in the loop header. In `header`, `get(index)` returns the phi `v9`, which selects 0 in the first iteration and the value from `latch` in later ones. This phi is empty until `seal(header)` adds both values. Call `seal` after the jump from `latch`, when all jumps to `header` exist.
 
-`enterBlock` switches to a block and seals it. That's fine for the other blocks, which already have all their jumps when you get there. `header` is still missing the one from `latch`, so you switch to it with `setInsertBlock`, which doesn't seal.
+`enterBlock` switches to a block and seals it, so all jumps to the block must exist. `setInsertBlock` does not seal the block and is used for `header`, because the jump from `latch` is added later.
 
-If you forget the `seal`, the phis stay empty and the x86 passes crash. Sealing `header` too early is worse, because the graph is still valid and `verify` prints nothing. With `enterBlock(header)`, the builder would only know the jump from the entry block. `index` would always be 0, and the loop would never end.
+If `seal` is missing, the phis stay empty and the machine passes crash. With `enterBlock(header)`, `header` would be sealed too early, so the values from `latch` would be ignored and `index` would always be 0. `verify` does not report this, because the graph is valid.
 
-`header` can't come from `createBlock`. Until you seal a block like that, the builder throws away every jump and `ret` you put in it, and the `jumpif` would be gone. A `goto` label has the same problem if a later `goto` can jump back to it, so it needs `createLoopHeader` too.
+Create loop headers with `createLoopHeader`, because a block from `createBlock` discards every jump and `ret` that is emitted into it before it is sealed. The same applies to a `goto` label if a later `goto` can jump back to it.
 
-After a `ret` or `jmp` you're still in the same block. A `store` you add there runs anyway, and a `call` can crash the x86 passes. So skip the code after a `return` or `break`, like the C frontend does. If there's a label in it, a `goto` can still get there, so put that code into a new block with `fn->enterBlock(fn->createBlock())`. When the function is done, call `fn->pruneUnreachable()`, because the x86 passes can crash on a block that nothing jumps to.
+`ret` and `jmp` do not switch to another block. A `store` after them is still executed, and a `call` can crash the machine passes. Skip the code after a `return` or `break`, as the C frontend does. If it contains a label, place this code in a new block with `fn->enterBlock(fn->createBlock())`. When the function is complete, call `fn->pruneUnreachable()`, because the machine passes can crash on a block without predecessors.
 
-`switchJump` picks a block by its index, which has to be an `i64`. It doesn't check the range, so with four blocks an index of 7 jumps to a wrong address. Here's the check for an `i32` called `value`:
+`switchJump` jumps to the block at an `i64` index. The index is not checked, and an out-of-range index causes a jump to an arbitrary address. For an `i32` named `value` and four blocks, the range check is:
 
 ```cpp
 Node* selector = fn->zext(value, i64);
@@ -213,33 +213,33 @@ fn->enterBlock(inRange);
 fn->switchJump(selector, cases);
 ```
 
-The compare has to use `selector`, even though `value` would give the same result. If only the `switchJump` uses `selector`, rat might never compute it, and then the program crashes or jumps to the wrong case.
+Use `selector` and not `value` in the comparison. If `selector` is only used by `switchJump`, it might not be computed, and the program crashes or jumps to the wrong case.
 
 ### Building code
 
-You only give `load` a type and an address, and the builder adds the control and [memory](IR.md#memory) edges. The common operations have their own method in [`ir/function.h`](../src/backend/ir/function.h). There's none for a division, so you call `binary` with `Opcode::SDiv` from [`ir/opcodes.inc`](../src/backend/ir/opcodes.inc).
+Common operations have their own method in [`ir/function.h`](../src/backend/ir/function.h). For example, `load` takes a type and an address, and the builder adds the control and [memory](IR.md#memory) edges. A division has no method and is built with `binary` and `Opcode::SDiv` from [`ir/opcodes.inc`](../src/backend/ir/opcodes.inc).
 
-`total` is only a value in the graph and has no address. For `&total` or an array you need a stack slot from `alloc`. You can ask for 32-byte alignment, but you get 16 and no warning, and a C function that uses AVX can crash on that.
+Variables such as `total` are values in the graph and have no address. Arrays and variables whose address is taken need a stack slot from `alloc`. An alignment above 16 is reduced to 16 without a warning, which can crash a C function that uses AVX.
 
-You can `call` a function without declaring it, even if it's in another object file. rat doesn't know if it's variadic, so `varArgs` is `true` by default. That always works and costs one `mov`. With `false`, the call doesn't set [`al`](BACKENDS.md#calling-convention), and `printf` can print 0.000000 for a 2.5.
+`call` does not require a declaration of the callee. By default, the callee is treated as variadic, which is always correct and costs one `mov`. If `varArgs` is `false`, the call does not set [`al`](BACKENDS.md#calling-convention), which variadic functions such as `printf` require.
 
-If you pass an `unsigned char` of 200 as an `i8`, it arrives as 4294967240 in a function that takes an `unsigned`. That's because a call sign-extends an `i8` or `i16` to 32 bits. For an unsigned one you have to set `zeroExt` in the call's `abi`.
+A call sign-extends `i8` and `i16` arguments to 32 bits. For unsigned arguments, set `zeroExt` in the `abi` of the call.
 
-The IR has no structs, so a call passes a pointer to one like any other pointer. A C function that expects the whole struct on the stack then reads whatever else is there. To pass it on the stack, or to get one back in two registers, you have to fill in the call's `abi`, like [`emit_call.cpp`](../src/compiler/emit/emit_call.cpp) does. A function of your own that takes or returns a struct like that needs the same in `getAttrs().abi`.
+The IR has no struct types, and a pointer to a struct is passed like any other pointer. To pass a struct on the stack or to return one in two registers, set the `abi` of the call as in [`emit_call.cpp`](../src/compiler/emit/emit_call.cpp). Functions that take or return such a struct need the same in `getAttrs().abi`.
 
-If you write your own `sqrt`, rat might not call it. It has [inline code](../src/backend/pass/emit/x86/x86_lower_call.cpp) for a few names like `sqrt` and `__builtin_va_start`.
+Calls to a few functions, such as `sqrt` and `__builtin_va_start`, are replaced with [inline code](../src/backend/pass/emit/x86/x86_lower_call.cpp), so a user-defined `sqrt` might not be called.
 
-`inlineAsm` doesn't assemble its text. rat just won't move loads and stores across it.
+`inlineAsm` does not assemble its text and is only a barrier for loads and stores.
 
-For debug info you fill in the structs in [`ir/debug_info.h`](../src/backend/ir/debug_info.h), like [`emit_debug.cpp`](../src/compiler/emit/emit_debug.cpp) does for C. Call `setLoc` whenever the source line changes, with the index that `addLoc` returns and not the line number. `bindVar` shows a variable in the debugger, but it can miss the first value that `declareLocal` sets, so pass that one to `bindDebug`.
+Debug info is described by the structs in [`ir/debug_info.h`](../src/backend/ir/debug_info.h), which [`emit_debug.cpp`](../src/compiler/emit/emit_debug.cpp) fills in for C. Call `setLoc` for each new source line with the index returned by `addLoc`. `bindVar` makes a variable visible in the debugger, but it can miss the initial value given to `declareLocal`. This value must be passed to `bindDebug`.
 
 ### Running passes
 
-The [machine passes](PASSES.md#machine-passes) always run after the IR passes, even if you add them first. They need the `X86Target` and crash with `Generic64`, which has no registers.
+The [machine passes](PASSES.md#machine-passes) always run after the IR passes, even if they are added first. They require the `X86Target` and crash with `Generic64`, which has no registers.
 
-If you misspell the [name](PASSES.md) of a pass, `createPass` and `createMachinePass` return `nullptr`. `add` doesn't complain about that, and the program only crashes in `run`.
+`createPass` and `createMachinePass` return `nullptr` if there is no pass with the given [name](PASSES.md). `add` does not check for this, and `run` crashes on a null pass.
 
-While you work on a frontend, add `verify` before the other passes. If you leave out the `seal(header)`, it prints this:
+During the development of a frontend, `verify` should be added before the other passes. If `seal(header)` is missing, it prints the following:
 
 ```text
 sumPositive: v9: Phi has 0 values but its region v8 has 2 predecessors
@@ -247,13 +247,13 @@ sumPositive: v18: Phi has 0 values but its region v8 has 2 predecessors
 sumPositive: v25: Phi has 0 values but its region v8 has 2 predecessors
 ```
 
-`verify` only prints the messages. The passes after it run anyway, and a few of the messages are [false alarms](IR.md#rules).
+`verify` only prints messages and does not stop the following passes. Some of the messages are [false positives](IR.md#rules).
 
-The example uses the passes that the C compiler, `ratcc` (`bin/cc`), runs at `-O1`. At `-O0` it only runs `x86-lower`, `regalloc` and `x86-encode`, with `regalloc` in [local mode](BACKENDS.md#local-mode):
+The example uses the same passes as the C compiler, `ratcc` (`bin/cc`), at `-O1`. At `-O0`, `ratcc` only runs `x86-lower`, `regalloc` and `x86-encode`, with `regalloc` in [local mode](BACKENDS.md#local-mode):
 
 ```cpp
 MachinePass* regalloc = compile.add(createMachinePass("regalloc", object));
 static_cast<RegAllocPass*>(regalloc)->setLocal(true);
 ```
 
-You can also read a printed graph back in, with `parseText` from [`ir/text_parser.h`](../src/backend/ir/text_parser.h). The text [doesn't hold everything](IR.md#module) though, so a `Reloc` or an `abi` is gone without a message.
+`parseText` from [`ir/text_parser.h`](../src/backend/ir/text_parser.h) reads a printed graph back into a module. The text [does not contain everything](IR.md#module), and a `Reloc` or an `abi` is lost without a message.
