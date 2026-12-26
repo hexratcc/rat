@@ -119,16 +119,22 @@ namespace rat {
 			std::map<Pair<U32, I64>, std::array<U32, LoadCanonPass::kVecBytes>> blocks;
 		};
 
+		enum class Visit : U8 {
+			None,
+			Entered, // what it waits for is on the stack
+			Listed,
+		};
+
 		struct TopoScratch {
 			List<I32> localOf; // node id -> local index in the current block (-1)
-			List<I32> inDeg;	 // per local index
 			List<I32> stHead;	 // memory-state node id -> local index of the store/call consuming it (-1)
 			List<I32> stackTail;	// memory-state node id -> local index of its last save or alloc (-1)
 			List<I32> touchedSt;	// state node ids to reset after the block
-			List<I32> succHead;		// per local index: head of the extra-edge chain (-1)
-			List<I32> succNext;		// edge -> next edge in the chain
-			List<I32> succTo;			// edge -> target local index
-			List<I32> ready;			// binary heap of ready local indices, local order is list order
+			List<I32> waitHead;		// per local index, the last extra edge into it (-1)
+			List<I32> waitNext;		// edge -> next edge in the chain
+			List<I32> waitFor;		// edge -> local index of its source
+			List<Visit> visits;		// per local index
+			List<I32> pending;		// stack of listInOrder
 			List<Node*> out;			// topological order when some edge runs backward
 			B32 backward = false; // some edge runs against local order
 			List<I32> chain;			// writer local indices in memory order, each chain ends in -1
@@ -143,10 +149,11 @@ namespace rat {
 			I32 local(const Node* n) const { return n ? localOf[n->getId()] : -1; }
 			B32 writtenHere(const Node* m) const;
 			void addEdge(Node* before, Node* after);
-			void push(I32 i);
-			I32 pop();
+			void pushUnlisted(I32 i);
+			void pushWaits(NodeSpan nodes, I32 i);
 		};
 		void topoOrder(Node** nodes, U32 k, const AliasAnalysis& aa, TopoScratch& scratch) const;
+		static void listInOrder(NodeSpan nodes, TopoScratch& s);
 		static void addAntiDeps(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s);
 		static void rankWriters(NodeSpan nodes, TopoScratch& s);
 		static void addFarAntiDeps(NodeSpan nodes, const AliasAnalysis& aa, TopoScratch& s);

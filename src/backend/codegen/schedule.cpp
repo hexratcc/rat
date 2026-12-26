@@ -534,32 +534,50 @@ namespace rat {
 		I32 bi = local(before), ai = local(after);
 		if(bi < 0 || ai < 0) return;
 		backward |= bi > ai;
-		succTo.push_back(ai);
-		succNext.push_back(succHead[bi]);
-		succHead[bi] = (I32)succTo.size() - 1;
-		++inDeg[ai];
+		waitFor.push_back(bi);
+		waitNext.push_back(waitHead[ai]);
+		waitHead[ai] = (I32)waitFor.size() - 1;
 	}
 
-	void Schedule::TopoScratch::push(I32 i) {
-		ready.push_back(i);
-		std::push_heap(ready.begin(), ready.end(), std::greater<I32>());
+	void Schedule::TopoScratch::pushUnlisted(I32 i) {
+		if(i < 0 || visits[i] == Visit::Listed) return;
+		assert(visits[i] == Visit::None && "cycle in intra-block schedule");
+		pending.push_back(i);
 	}
 
-	I32 Schedule::TopoScratch::pop() {
-		std::pop_heap(ready.begin(), ready.end(), std::greater<I32>());
-		I32 i = ready.back();
-		ready.pop_back();
-		return i;
+	// all that nodes[i] waits for, the last one pushed is listed first
+	void Schedule::TopoScratch::pushWaits(NodeSpan nodes, I32 i) {
+		for(U32 j = nodes[i]->getInputCount(); j-- > 0;) pushUnlisted(local(nodes[i]->getInput(j)));
+		for(I32 e = waitHead[i]; e >= 0; e = waitNext[e]) pushUnlisted(waitFor[e]);
+	}
+
+	void Schedule::listInOrder(NodeSpan nodes, TopoScratch& s) {
+		s.out.clear();
+		s.visits.assign(nodes.size(), Visit::None);
+		for(U32 root = 0; root < nodes.size(); ++root) {
+			s.pushUnlisted((I32)root);
+			while(!s.pending.empty()) {
+				I32 i = s.pending.back();
+				if(s.visits[i] == Visit::None) {
+					s.visits[i] = Visit::Entered;
+					s.pushWaits(nodes, i);
+					continue;
+				}
+				s.pending.pop_back();
+				if(s.visits[i] == Visit::Listed) continue;
+				s.visits[i] = Visit::Listed;
+				s.out.push_back(nodes[i]);
+			}
+		}
 	}
 
 	// reorders nodes[0, k) in place
 	void Schedule::topoOrder(Node** nodes, U32 k, const AliasAnalysis& aa, TopoScratch& s) const {
 		if(k < 2) return;
 		for(U32 i = 0; i < k; ++i) s.localOf[nodes[i]->getId()] = (I32)i;
-		s.inDeg.assign(k, 0);
-		s.succHead.assign(k, -1);
-		s.succNext.clear();
-		s.succTo.clear();
+		s.waitHead.assign(k, -1);
+		s.waitNext.clear();
+		s.waitFor.clear();
 		s.entry = -1;
 		s.backward = false;
 		addOrderEdges(NodeSpan{nodes, k}, s);
@@ -567,26 +585,12 @@ namespace rat {
 		addAntiDeps(NodeSpan{nodes, k}, aa, s);
 		addTrapEdges(NodeSpan{nodes, k}, s);
 
-		s.out.clear();
-		s.ready.clear();
-		for(U32 i = 0; i < k && s.backward; ++i)
-			if(s.inDeg[i] == 0) s.push((I32)i);
-		while(!s.ready.empty()) {
-			I32 i = s.pop();
-			s.out.push_back(nodes[i]);
-			for(Node* u : nodes[i]->getUsers()) {
-				I32 ui = s.local(u);
-				if(ui >= 0 && --s.inDeg[ui] == 0) s.push(ui);
-			}
-			for(I32 e = s.succHead[i]; e >= 0; e = s.succNext[e])
-				if(--s.inDeg[s.succTo[e]] == 0) s.push(s.succTo[e]);
-		}
+		if(s.backward) listInOrder(NodeSpan{nodes, k}, s);
 
 		for(U32 i = 0; i < k; ++i) s.localOf[nodes[i]->getId()] = -1;
 		for(I32 sid : s.touchedSt) s.stHead[sid] = s.stackTail[sid] = -1;
 		s.touchedSt.clear();
 
-		assert((!s.backward || s.out.size() == k) && "cycle in intra-block schedule");
 		if(s.backward) std::copy(s.out.begin(), s.out.end(), nodes);
 	}
 
@@ -761,10 +765,7 @@ namespace rat {
 			}
 			for(U32 j = 0, e = n->getInputCount(); j < e; ++j) {
 				Node* in = n->getInput(j);
-				if(s.local(in) >= 0) {
-					++s.inDeg[i];
-					s.backward |= s.local(in) > (I32)i;
-				}
+				s.backward |= s.local(in) > (I32)i;
 				if(ProjNode* p = dyn_cast<ProjNode>(in)) s.addEdge(p->getProducer(), n);
 			}
 		}
