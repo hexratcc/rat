@@ -1,6 +1,6 @@
 ## IR
 
-Most compilers keep a function as blocks with a list of instructions in each. rat keeps it as one graph, which the C frontend builds and the [passes](PASSES.md) change. The nodes are the operations and the edges say what each of them needs, but there's no fixed order until the [backend](BACKENDS.md) turns the graph into machine code. That's called a [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_nodes).
+rat uses [Sea of Nodes](https://en.wikipedia.org/wiki/Sea_of_nodes) for it's IR, if you don't have experience with it I'd recommend checking out [Simple](https://github.com/seaofnodes/simple) before.
 
 ### A first function
 
