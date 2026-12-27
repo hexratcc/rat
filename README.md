@@ -39,5 +39,5 @@ $ make bench
 <tr><td><a href="https://github.com/wren-lang/wren">wren</a></td><td align="right">0.18</td><td align="right">0.15</td><td align="right">0.16</td><td align="right">2.18</td><td align="right">73</td><td align="right">5.4</td></tr>
 <tr><td><a href="https://github.com/madler/zlib">zlib</a></td><td align="right">1.38</td><td align="right">1.29</td><td align="right">0.11</td><td align="right">1.46</td><td align="right">88</td><td align="right">6.7</td></tr>
 <tr><td><a href="https://github.com/facebook/zstd">zstd</a></td><td align="right">1.47</td><td align="right">0.86</td><td align="right">0.69</td><td align="right">9.84</td><td align="right">64</td><td align="right">4.5</td></tr>
-<tr><td><b>all</b></td><td align="right">0.91</td><td align="right">0.66</td><td align="right">6.30</td><td align="right">78.49</td><td align="right">110</td><td align="right">8.8</td></tr>
+<tr><td><b>all</b></td><td align="right">28.64</td><td align="right">20.41</td><td align="right">6.30</td><td align="right">78.49</td><td align="right">110</td><td align="right">8.8</td></tr>
 </table>
