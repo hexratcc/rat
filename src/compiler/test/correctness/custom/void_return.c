@@ -1,6 +1,6 @@
 // expect: 5
 
-// a void-returning function called purely for its side effect.
+// a void-returning function called for its side effect.
 int g;
 void setg(int v) { g = v; }
 

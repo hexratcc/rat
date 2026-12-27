@@ -11,7 +11,7 @@ double dsum(int n, ...) {
 	return t;
 }
 
-// eight vector arguments: AL must say 8, and the ninth spills to the stack
+// eight vector arguments, AL must be 8 and the ninth goes on the stack
 double dmany(int n, double a, double b, double c, double d, ...) {
 	__builtin_va_list ap;
 	__builtin_va_start(ap, d);
@@ -59,7 +59,7 @@ int main(void) {
 	if(mixed(2, 1, 10.0, 2, 20.0) != 33L)
 		return 4;
 
-	// argument 0 comes out of a call of its own
+	// argument 0 is the result of a call
 	if(dsum(argCount(), 1.0, 2.0, 4.0) != 7.0)
 		return 5;
 

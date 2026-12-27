@@ -1,5 +1,5 @@
 // expect: 15
-// A global mutated inside a loop via a helper accumulates correctly.
+// A loop updates a global through a helper.
 int acc = 0;
 
 void bump(int n) {

@@ -25,7 +25,7 @@ int cfg(int op, ...) {
 int main(void) {
 	if(wrap(7) != 7)
 		return 1;
-	if(setdef() != 4) // rdi held 0, not 4, before the fix
+	if(setdef() != 4) // rdi must hold 4 at the cfg call
 		return 2;
 	if(seenCell != 3)
 		return 3;

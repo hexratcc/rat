@@ -1,6 +1,7 @@
 // function inlining: replace a call to a small, non-recursive function with a
 // clone of the callee's body, splicing the callee's control and memory edges
 // into the caller and merging its returns at the call's continuation
+// constant arguments that kill callee nodes, and an internal callee's one call, raise the budget
 // a call of sqrt or fabs that the module does not define becomes an fsqrt or fabs node
 //
 // references:
@@ -20,6 +21,10 @@ namespace rat {
 
 	struct InlinePass : FunctionPass {
 		static constexpr U32 kInlineNodeBudget = 96;			 // max callee size to inline
+		static constexpr U32 kDiscountedBudget = 125;			 // max callee size less its dead nodes
+		static constexpr U32 kSingleCallSiteBudget = 200;	 // max size of a callee called only here
+		static constexpr U32 kMaxDiscountRatio = 3;				 // larger callees skip the dead node estimate
+		static constexpr U32 kRecursiveFrameBytes = 256;	 // max callee frame in a recursive caller
 		static constexpr U32 kMaxInlinesPerFunction = 256; // per-caller fuel
 		static constexpr U32 kCallerGrowthBudget = 768;		 // max nodes a caller may gain
 
@@ -33,10 +38,32 @@ namespace rat {
 			Node* val;
 		};
 
+		struct NodeEstimate {
+			I64 value = 0;			 // when known
+			U32 droppedUses = 0; // users found dead
+			B32 known = false;
+			B32 dead = false;
+		};
+
 		static B32 isStartProj(const Function& callee, Node* n);
 		static B32 isBodyNode(const Function& callee, Node* n);
 		static Node* incomingForStartProj(CallNode* call, U32 startProjIdx);
 		B32 shouldInline(const Function& caller, CallNode* call, Function* callee);
+		U32 frameBytes(const Function& callee) const;
+		B32 fitsBudget(CallNode* call, B32 cloned, const Function& callee);
+		U32 deadNodeEstimate(CallNode* call, const Function& callee);
+		void setKnown(Node* n, I64 value);
+		B32 knownConstant(Node* n, I64& value) const;
+		B32 evalConstant(Node* n, I64& value) const;
+		void propagateConstants();
+		void markDead(Node* n);
+		B32 isDead(Node* n) const;
+		B32 regionDies(Node* region) const;
+		void killUntakenArms();
+		void dropUse(Node* n);
+		void dropPhiInputs(Node* pred);
+		B32 isDroppedPhiInput(Node* n, U32 k) const;
+		void killUnusedValues();
 		Node* mapped(Node* key) const;
 		Node* resolve(Node* n) const;
 		B32 cloneBody(Function& caller, CallNode* call, Function& callee);
@@ -51,10 +78,15 @@ namespace rat {
 		B32 inlineMathCall(Function& caller, CallNode* call);
 	private:
 		const CallGraph* graph = nullptr; // of the current module run
+		U32 ptrBytes = 8;
 
 		// scratch reused across call sites
 		List<Node*> cloneMap; // callee node id -> caller node
 		List<CallNode*> worklist;
 		List<Node*> ctrls, mems, vals;
+
+		// dead node estimate scratch
+		List<NodeEstimate> estimates; // per callee node id
+		List<Node*> known, dead;			// in discovery order
 	};
 } // namespace rat

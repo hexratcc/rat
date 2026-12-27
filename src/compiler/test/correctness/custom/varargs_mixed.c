@@ -1,7 +1,6 @@
 // expect: 100
 
-// fetch a mix of types from the variadic list, including a wider 'long' and a
-// pointer, and combine them into the result.
+// a variadic list of mixed types, with a wider 'long' and a pointer
 long accumulate(int count, ...) {
 	va_list ap;
 	__builtin_va_start(ap, count);

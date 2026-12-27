@@ -1,9 +1,7 @@
-// dead function elimination: drop internal ('static') functions that nothing
-// in the module refers to. A function with external linkage is visible to
-// other translation units and is always kept, an internal function is removed
-// once it has no direct callers and its address is not taken anywhere. Removals
-// are iterated to a fixpoint so a chain of internal helpers that only call one
-// another falls away together.
+// dead function elimination, drops internal ('static') functions that are not
+// called directly and whose address is not taken. Functions with external linkage
+// are always kept. Removals iterate to a fixpoint, so a function used only by
+// removed functions is removed too.
 
 #pragma once
 

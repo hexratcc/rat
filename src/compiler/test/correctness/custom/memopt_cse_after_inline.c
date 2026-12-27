@@ -1,9 +1,8 @@
 // expect: 0
 // passes: gvn memoryopt inline
 
-// inlining clones the body of get() into main with fresh, higher node ids, so
-// the clone's load of G sits earlier in the memory chain than main's own load
-// of G but carries the larger id
+// inlining clones the load of G in get() into main. The clone comes first in the memory chain
+// but has a higher node id than main's own load of G
 struct R {
 	long a, b;
 };

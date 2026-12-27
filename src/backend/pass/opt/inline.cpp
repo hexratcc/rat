@@ -4,6 +4,8 @@
 #include "ir/function.h"
 #include "ir/node.h"
 #include "ir/type.h"
+#include "pass/opt/fold.h"
+#include "target/target.h"
 
 namespace rat {
 	B32 InlinePass::isStartProj(const Function& callee, Node* n) {
@@ -107,8 +109,8 @@ namespace rat {
 		caller.removeNode(call);
 	}
 
-	// the callee debug state moves under a new inlined scope of the caller, callee scope k lands at
-	// scopeBase + k, loc l at locBase + l and var inst i at instBase + i
+	// the callee debug state moves under a new inlined scope of the caller, callee scope k maps to
+	// scopeBase + k, loc l to locBase + l and var inst i to instBase + i
 	void InlinePass::inlineDebug(Function& caller, CallNode* call, const Function& callee) {
 		DebugBody& to = *caller.getDebug();
 		const DebugBody& from = *callee.getDebug();
@@ -190,7 +192,8 @@ namespace rat {
 
 	B32 InlinePass::shouldInline(const Function& caller, CallNode* call, Function* callee) {
 		if(!callee || callee == &caller) return false; // missing or directly recursive
-		if(callee->size() > kInlineNodeBudget) return false;
+		// va_start needs its own register save area
+		if(callee->getAttrs().variadic) return false;
 		if(callee->getAttrs().noInline) return false; // opted out via __attribute__((noinline))
 		if(graph->isCyclic(callee)) return false;			// participates in a recursive cycle
 		if(!callee->hasReturn()) return false;
@@ -202,7 +205,147 @@ namespace rat {
 		if(call->getArgCount() != callee->getParamCount()) return false;
 		for(U32 i = 0, e = call->getArgCount(); i < e; ++i)
 			if(call->getArg(i)->getType() != callee->getParamType(i)) return false;
+		if(graph->isCyclic(&caller) && frameBytes(*callee) > kRecursiveFrameBytes)
+			return false; // each recursion level would carry the callee frame, see gcc large-stack-frame
 		return true;
+	}
+
+	U32 InlinePass::frameBytes(const Function& callee) const {
+		U32 bytes = 0;
+		for(Node* n : callee)
+			if(AllocNode* alloc = dyn_cast<AllocNode>(n))
+				bytes += alloc->getAllocType()->byteSize(ptrBytes);
+		return bytes;
+	}
+
+	B32 InlinePass::fitsBudget(CallNode* call, B32 cloned, const Function& callee) {
+		U32 budget = kInlineNodeBudget;
+		// a clone is a second copy of the callee body
+		if(!cloned && graph->hasSingleCallSite(&callee)) budget = kSingleCallSiteBudget;
+		U32 size = callee.size();
+		if(size <= budget) return true;
+		budget = std::max(budget, kDiscountedBudget);
+		if(size > budget * kMaxDiscountRatio) return false;
+		U32 deadNodes = deadNodeEstimate(call, callee);
+		return deadNodes && size - deadNodes <= budget;
+	}
+
+	// callee nodes that die once the constant arguments fold
+	U32 InlinePass::deadNodeEstimate(CallNode* call, const Function& callee) {
+		estimates.assign(callee.idBound(), {});
+		known.clear();
+		dead.clear();
+		for(ProjNode* p : usersOfType<ProjNode>(callee.getStart()))
+			if(ConstantNode* c = dyn_cast<ConstantNode>(incomingForStartProj(call, p->getIndex())))
+				setKnown(p, c->getValue());
+		propagateConstants();
+		killUntakenArms();
+		killUnusedValues();
+		return (U32)dead.size();
+	}
+
+	void InlinePass::setKnown(Node* n, I64 value) {
+		estimates[n->getId()].known = true;
+		estimates[n->getId()].value = value;
+		known.push_back(n);
+	}
+
+	B32 InlinePass::knownConstant(Node* n, I64& value) const {
+		if(ConstantNode* c = dyn_cast<ConstantNode>(n)) {
+			value = c->getValue();
+			return true;
+		}
+		value = estimates[n->getId()].value;
+		return estimates[n->getId()].known;
+	}
+
+	// compares, binaries and conversions as fold evaluates them, pointers only by equality
+	B32 InlinePass::evalConstant(Node* n, I64& value) const {
+		Opcode op = n->getOpcode();
+		if(!isCompareOpcode(op) && !isBinaryOpcode(op) && !isConvertOpcode(op)) return false;
+		Node* lhs = n->getInput(0);
+		Node* rhs = isConvertOpcode(op) ? nullptr : n->getInput(1);
+		I64 a, b = 0;
+		if(!knownConstant(lhs, a) || (rhs && !knownConstant(rhs, b))) return false;
+		if(lhs->getType()->isPtr()) {
+			if(op != Opcode::Eq && op != Opcode::Ne) return false;
+			value = (a == b) == (op == Opcode::Eq);
+			return true;
+		}
+		if(!n->getType()->isInt() || !lhs->getType()->isInt()) return false;
+		if(rhs && !rhs->getType()->isInt()) return false;
+		return evalConst(op, lhs->getType(), n->getType(), a, b, value);
+	}
+
+	void InlinePass::propagateConstants() {
+		for(U32 i = 0; i < known.size(); ++i)
+			for(Node* user : known[i]->getUsers()) {
+				I64 value;
+				if(!estimates[user->getId()].known && evalConstant(user, value)) setKnown(user, value);
+			}
+	}
+
+	void InlinePass::markDead(Node* n) {
+		if(estimates[n->getId()].dead) return;
+		estimates[n->getId()].dead = true;
+		dead.push_back(n);
+	}
+
+	B32 InlinePass::isDead(Node* n) const { return estimates[n->getId()].dead; }
+
+	// a loop header is reached only through its entry, a merge through any predecessor
+	B32 InlinePass::regionDies(Node* region) const {
+		if(cast<RegionNode>(region)->isLoopHeader()) return isDead(region->getInput(0));
+		for(U32 k = 0, e = region->getInputCount(); k < e; ++k)
+			if(!isDead(region->getInput(k))) return false;
+		return true;
+	}
+
+	// the untaken arm of an if on a known predicate dies with the nodes it controls
+	void InlinePass::killUntakenArms() {
+		for(Node* n : known) {
+			U32 untaken = estimates[n->getId()].value != 0;
+			for(IfNode* branch : usersOfType<IfNode>(n))
+				if(Node* arm = branch->projection(untaken)) markDead(arm);
+		}
+		for(U32 i = 0; i < dead.size(); ++i)
+			for(Node* user : dead[i]->getUsers()) {
+				B32 controlled = user->getControlInput() == dead[i] || isa<ProjNode>(user);
+				if(controlled || (isa<RegionNode>(user) && regionDies(user))) markDead(user);
+			}
+	}
+
+	// like isDeadNode, a side effect or a control node stays without users
+	void InlinePass::dropUse(Node* n) {
+		if(!n || isDead(n)) return;
+		if(++estimates[n->getId()].droppedUses < n->getUsers().size()) return;
+		if(!n->isCFG() && !n->hasSideEffects()) markDead(n);
+	}
+
+	// a phi input on a dead predecessor of a live merge is no use
+	void InlinePass::dropPhiInputs(Node* pred) {
+		NodeSpan users = pred->getUsers();
+		for(U32 u = 0; u < users.size(); ++u) {
+			if(!isa<RegionNode>(users[u]) || isDead(users[u])) continue;
+			U32 slot = pred->getUserSlot(u) + 1; // phi input 0 is the region
+			for(PhiNode* phi : usersOfType<PhiNode>(users[u])) dropUse(phi->getInput(slot));
+		}
+	}
+
+	// on a dead predecessor of a live merge, dropPhiInputs drops it
+	B32 InlinePass::isDroppedPhiInput(Node* n, U32 k) const {
+		if(!isa<PhiNode>(n) || k == 0) return false;
+		Node* region = n->getInput(0);
+		return !isDead(region) && isDead(region->getInput(k - 1));
+	}
+
+	// a value whose every user died dies too
+	void InlinePass::killUnusedValues() {
+		for(U32 i = 0; i < dead.size(); ++i) {
+			for(U32 k = 0, e = dead[i]->getInputCount(); k < e; ++k)
+				if(!isDroppedPhiInput(dead[i], k)) dropUse(dead[i]->getInput(k));
+			dropPhiInputs(dead[i]);
+		}
 	}
 
 	// the calls emitMathIntrinsic lowers to one instruction, see x86_lower_call.cpp
@@ -232,19 +375,22 @@ namespace rat {
 		return true;
 	}
 
-	U32 InlinePass::runOnFunction(Function& caller, const TargetInfo&) {
+	U32 InlinePass::runOnFunction(Function& caller, const TargetInfo& target) {
+		ptrBytes = target.getPointerSizeInBytes();
 		U32 limit = caller.size() + kCallerGrowthBudget;
 		worklist.clear();
 		for(Node* n : caller)
 			if(CallNode* c = dyn_cast<CallNode>(n)) worklist.push_back(c);
 
 		// clones of inlined calls append to the worklist, so one scan inlines transitively
+		U32 originalCalls = (U32)worklist.size();
 		U32 count = 0;
 		for(U32 i = 0; i < worklist.size() && count < kMaxInlinesPerFunction; ++i) {
 			if(caller.size() > limit) break;
 			CallNode* c = worklist[i];
 			Function* callee = graph->lookup(c->getCallee());
-			if(shouldInline(caller, c, callee) && inlineCallSite(caller, c, *callee)) ++count;
+			if(!shouldInline(caller, c, callee) || !fitsBudget(c, i >= originalCalls, *callee)) continue;
+			if(inlineCallSite(caller, c, *callee)) ++count;
 		}
 		// a copy of the nodes, as a math call drops its nodes
 		for(Node* n : List<Node*>(caller.begin(), caller.end()))

@@ -1,5 +1,5 @@
 // expect: 120
-// Recursion: 5! = 120 (also exercises a forward self-reference).
+// Recursion, 5! = 120.
 int fact(int n) {
 	if (n <= 1)
 		return 1;

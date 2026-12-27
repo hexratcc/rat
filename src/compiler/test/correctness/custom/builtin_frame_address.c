@@ -8,7 +8,7 @@ NOINLINE void* deep(void) { return __builtin_return_address(1); }
 NOINLINE void* callerA(void) { return leaf(); }
 NOINLINE void* callerB(void) { return leaf(); }
 
-// the return address has to land inside the calling function's own code
+// the return address must point into the code of the calling function
 static int inside(const void* ret, const void* fn) {
 	unsigned long r = (unsigned long)ret, f = (unsigned long)fn;
 	return r > f && r - f < 4096ul;
@@ -33,7 +33,7 @@ NOINLINE int outer(void) {
 }
 
 int main(void) {
-	// the same call site answers the same address every time
+	// a call site gives the same address each time
 	if(callerA() != callerA())
 		return 1;
 	// two different call sites do not
@@ -44,7 +44,7 @@ int main(void) {
 		return 3;
 	if(!inside(callerB(), (const void*)callerB))
 		return 4;
-	// deeper levels are unknowable here
+	// levels above 0 give 0
 	if(deep() != 0)
 		return 5;
 	if(__builtin_frame_address(1) != 0)

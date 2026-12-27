@@ -14,11 +14,25 @@ namespace rat {
 			funcs.push_back(fn);
 		}
 		callees.assign(funcs.size(), {});
+		references.clear();
 		for(U32 i = 0; i < funcs.size(); ++i)
-			for(Node* n : *funcs[i])
-				if(CallNode* c = dyn_cast<CallNode>(n))
-					if(Function* callee = lookup(c->getCallee())) callees[i].push_back(slot[callee]);
+			for(Node* n : *funcs[i]) {
+				if(GlobalNode* g = dyn_cast<GlobalNode>(n)) ++references[g->getSymbol()];
+				CallNode* c = dyn_cast<CallNode>(n);
+				if(!c) continue;
+				++references[c->getCallee()];
+				if(Function* callee = lookup(c->getCallee())) callees[i].push_back(slot[callee]);
+			}
+		for(const Global* g : m.globals()) {
+			for(const Reloc& r : g->getRelocs()) ++references[r.symbol];
+			if(g->isAlias()) ++references[g->getAliasTarget()];
+		}
 		findComponents();
+	}
+
+	B32 CallGraph::hasSingleCallSite(const Function* fn) const {
+		auto it = references.find(fn->getName());
+		return fn->getAttrs().isInternal() && it != references.end() && it->second == 1;
 	}
 
 	Function* CallGraph::lookup(const String& name) const {
