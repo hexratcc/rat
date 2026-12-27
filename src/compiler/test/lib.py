@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -12,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[3]
 BASE = ["-D_DEFAULT_SOURCE"]
 BENCH_NAME_W = 40
 BENCH_VAL_W = 10
+BENCH_CCS = ("rat", "gcc", "clang")
+COMPILE_REPS = 3
 # counted per bench run with `bench perf`, user space only
 PERF_EVENTS = ("instructions:u", "cycles:u", "branch-misses:u")
 TIMEOUT = 600
@@ -69,14 +72,35 @@ def tool(env, default):
 
 
 def bench_header():
-    print(" " * 6 + "seconds".ljust(BENCH_NAME_W) + "".join(f"{cc:>{BENCH_VAL_W}}" for cc in ("rat", "gcc", "clang")), flush=True)
+    print(" " * 6 + "seconds".ljust(BENCH_NAME_W) + "".join(f"{cc:>{BENCH_VAL_W}}" for cc in BENCH_CCS), flush=True)
 
 
-def bench_total(totals):
-    row = " " * 6 + "total".ljust(BENCH_NAME_W)
-    for cc in ("rat", "gcc", "clang"):
-        row += f"{round(totals[cc], 3):>{BENCH_VAL_W}g}" if cc in totals else f"{'-':>{BENCH_VAL_W}}"
+def bench_row(tag, label, values):
+    row = f"{tag:<6}" + label.ljust(BENCH_NAME_W)
+    for cc in BENCH_CCS:
+        row += f"{round(values[cc], 3):>{BENCH_VAL_W}g}" if cc in values else f"{'-':>{BENCH_VAL_W}}"
     print(row, flush=True)
+
+
+class BenchTotals:
+    def __init__(self):
+        self.seconds = {}  # cc -> seconds of every row
+        self.klines = {}  # cc -> 1000 source lines it compiled
+        self.compile_seconds = {}
+
+    def add_seconds(self, cc, seconds):
+        self.seconds.setdefault(cc, []).append(seconds)
+
+    def add_compile(self, cc, klines, seconds):
+        self.klines[cc] = self.klines.get(cc, 0) + klines
+        self.compile_seconds[cc] = self.compile_seconds.get(cc, 0) + seconds
+
+    def show(self, tag, prefix):
+        bench_row(tag, f"{prefix}total", {cc: sum(rows) for cc, rows in self.seconds.items()})
+        bench_row(tag, f"{prefix}geomean", {cc: statistics.geometric_mean(rows) for cc, rows in self.seconds.items()})
+        bench_row(tag, f"{prefix}klines", self.klines)
+        bench_row(tag, f"{prefix}compile seconds", self.compile_seconds)
+        bench_row(tag, f"{prefix}compile klines/s", {cc: self.klines[cc] / seconds for cc, seconds in self.compile_seconds.items()})
 
 
 class Suite:
@@ -96,7 +120,7 @@ class Suite:
         self.hostcc = os.environ.get("HOSTCC", "cc")
         self.passed = 0
         self.benches = 0
-        self.totals = {}
+        self.totals = BenchTotals()
         self.failures = []
         self.level = ""
         self.cc = "rat"
@@ -213,24 +237,20 @@ class Suite:
 
     def compare(self, results):
         for test, vals in results.items():
-            row = "BENCH " + f"{self.name}/{self.level}/{test}".ljust(BENCH_NAME_W)
-            for cc in ("rat", "gcc", "clang"):
-                row += f"{vals[cc]:>{BENCH_VAL_W}g}" if cc in vals else f"{'-':>{BENCH_VAL_W}}"
-                if cc in vals:
-                    self.totals[cc] = self.totals.get(cc, 0) + vals[cc]
-            print(row, flush=True)
+            bench_row("BENCH", f"{self.name}/{self.level}/{test}", vals)
+            for cc, seconds in vals.items():
+                self.totals.add_seconds(cc, seconds)
             self.benches += 1
             self.compare_perf(test)
+        if results:
+            self.totals.show("SUITE", f"{self.name}/{self.level}/")
 
     def compare_perf(self, test):
         by_cc = {cc: perf_metrics(counts) for cc, counts in self.perf_rows.get(test, {}).items()}
         if not by_cc:
             return
         for label in next(iter(by_cc.values())):
-            row = "PERF  " + f"  {label}".ljust(BENCH_NAME_W)
-            for cc in ("rat", "gcc", "clang"):
-                row += f"{round(by_cc[cc][label], 3):>{BENCH_VAL_W}g}" if cc in by_cc else f"{'-':>{BENCH_VAL_W}}"
-            print(row, flush=True)
+            bench_row("PERF", f"  {label}", {cc: metrics[label] for cc, metrics in by_cc.items()})
 
     def log(self, text):
         if text:
@@ -241,21 +261,37 @@ class Suite:
     def compile(self, sub, srcs):
         out = self.dir / sub
         out.mkdir(parents=True, exist_ok=True)
+        srcs = sorted(srcs)
 
-        def one(src):
+        def command(src):
             obj = out / (src.stem + ".o")
             if self.cc == "rat":
-                cmd = [self.ratcc, "-c", f"-{self.level}", *BASE, *self.flags, "-o", obj, src]
-            else:  # a host compiler for the bench comparison, warnings are its problem
-                cmd = [self.cc, f"-{self.level}", "-w", "-c", *BASE, *self.flags, "-o", obj, src]
-            return self.call(cmd, capture_output=True, text=True)
+                return [self.ratcc, "-c", f"-{self.level}", *BASE, *self.flags, "-o", obj, src]
+            # a host compiler for the bench comparison, warnings are its problem
+            return [self.cc, f"-{self.level}", "-w", "-c", *BASE, *self.flags, "-o", obj, src]
+
+        def one(src):
+            return self.call(command(src), capture_output=True, text=True)
 
         with ThreadPoolExecutor(self.jobs) as pool:
-            results = list(pool.map(one, sorted(srcs)))
+            results = list(pool.map(one, srcs))
         for result in results:
             self.log(result.stdout + result.stderr)
         if any(result.returncode != 0 for result in results):
             raise BuildError
+        if self.bench_mode:
+            for src in srcs:
+                self.time_compile(src, command(src))
+
+    # one file at a time and without timeout(1), which takes longer than rat on a small file
+    def time_compile(self, src, cmd):
+        times = []
+        for _ in range(COMPILE_REPS):
+            start = time.perf_counter()
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            times.append(time.perf_counter() - start)
+        klines = src.read_bytes().count(b"\n") / 1000
+        self.totals.add_compile(self.cc, klines, min(times))
 
     def host_build(self, cmd):
         result = self.call(cmd, capture_output=True, text=True)
@@ -305,8 +341,6 @@ class Suite:
                 for failure in self.failures:
                     print(f"FAIL  {failure}")
             if self.bench_mode:
-                if self.benches:
-                    bench_total(self.totals)
                 print(f"\n{self.benches} benchmarks, {len(self.failures)} failed")
             else:
                 print(f"\n{self.passed} passed, {len(self.failures)} failed")

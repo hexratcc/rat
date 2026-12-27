@@ -21,7 +21,18 @@ if not names:
     names = sorted(child.name for child in TEST.iterdir() if (child / "run.py").is_file())
 
 counts = {"PASS": 0, "FAIL": 0, "SKIP": 0, "BENCH": 0}
-totals = {}
+totals = lib.BenchTotals()
+
+
+def add_row(word, line):
+    values = {cc: float(value) for cc, value in zip(lib.BENCH_CCS, line.split()[-3:]) if value != "-"}
+    for cc, value in values.items():
+        if word == "BENCH":
+            totals.add_seconds(cc, value)
+        elif "/klines " in line:
+            totals.add_compile(cc, value, 0)
+        elif "/compile seconds " in line:
+            totals.add_compile(cc, 0, value)
 
 
 def report(cmd, cwd=None):
@@ -33,10 +44,8 @@ def report(cmd, cwd=None):
             word = line.split(" ", 1)[0]
             if word in counts:
                 counts[word] += 1
-            if word == "BENCH":  # the three value columns end every row
-                for cc, value in zip(("rat", "gcc", "clang"), line.split()[-3:]):
-                    if value != "-":
-                        totals[cc] = totals.get(cc, 0) + float(value)
+            if word in ("BENCH", "SUITE"):
+                add_row(word, line)
     return child.wait() == 0
 
 
@@ -56,7 +65,7 @@ for name in names:
 
 if bench:
     if counts["BENCH"]:
-        lib.bench_total(totals)
+        totals.show("", "")
     print(f"\n{counts['BENCH']} benchmarks, {counts['FAIL']} failed")
 else:
     print(f"\n{counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIP']} skipped")
