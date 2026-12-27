@@ -74,7 +74,7 @@ namespace rat {
 			Node* ctrl = nullptr;		 // control anchor once active
 			B32 sealed = false;
 			B32 finished = false; // ended in a terminator
-			// read before any pred came in, a dead loop needs its trivial phis
+			// entered before any pred came in, a dead loop needs its trivial phis
 			B32 entryless = false;
 			List<Pair<Var, Node*>> defs;
 			List<Pair<Var, PhiNode*>> incompletePhis;
@@ -142,7 +142,10 @@ namespace rat {
 		// activate immediately so the body can be emitted before the back edge exists, and are sealed
 		// after the latch is wired up
 		Block* createLoopHeader(String name = "");
-		void setInsertBlock(Block* block) { cur = block; }
+		void setInsertBlock(Block* block) {
+			cur = block;
+			if(block->region && block->preds.empty()) block->entryless = true;
+		}
 		B32 blockFinished() const { return cur && cur->finished; }
 
 		// sealing activates the block, zero preds leaves it inactive (unreachable), one pred forwards

@@ -79,7 +79,6 @@ namespace rat {
 			mems.push_back(resolve(r->getMemory()));
 			if(r->hasValue()) vals.push_back(resolve(r->getValue()));
 		}
-		if(ctrls.empty()) return {nullptr, nullptr, nullptr};
 		if(ctrls.size() == 1) return {ctrls[0], mems[0], vals.empty() ? nullptr : vals[0]};
 		Node* reg = caller.make(Opcode::Region, caller.ctrlTy(), ctrls);
 		mems.insert(mems.begin(), reg);
@@ -176,10 +175,6 @@ namespace rat {
 		if(caller.getDebug() && callee.getDebug()) inlineDebug(caller, call, callee);
 		wireClones(callee);
 		Merged m = mergeReturns(caller, callee);
-		if(!m.ctrl) {
-			if(save) caller.removeNode(save);
-			return false; // callee never returns
-		}
 		// what came after the call comes after the callee effects
 		if(DebugBody* dbg = caller.getDebug()) dbg->retarget(call, lastEffect(m.mem));
 		if(save) {

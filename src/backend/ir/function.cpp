@@ -260,7 +260,7 @@ namespace rat {
 
 	Node* Function::readRecursive(Var var, Block* block) {
 		Node* val = nullptr;
-		if(block->sealed && block->preds.size() == 1) {
+		if(block->sealed && block->preds.size() == 1 && !block->entryless) {
 			val = read(var, block->predBlocks[0]);
 		} else if(block->preds.empty() && block->ctrl && !block->region) {
 			// no def reached the entry, ie. a goto skipped it (only the entry has control but no region)
@@ -270,7 +270,6 @@ namespace rat {
 			noteBinding(var, p, block->ctrl, nullptr);
 			if(!block->sealed) {
 				// an incomplete phi in an unsealed loop header, seal() completes it
-				if(block->preds.empty()) block->entryless = true;
 				block->incompletePhis.push_back({var, p});
 				val = p;
 			} else {
@@ -344,11 +343,7 @@ namespace rat {
 		cleanAt.push_back({pass, version});
 	}
 
-	B32 Function::hasReturn() const {
-		for(Node* n : *this)
-			if(isa<ReturnNode>(n)) return true;
-		return false;
-	}
+	B32 Function::hasReturn() const { return stop->getInputCount() != 0; }
 
 	B32 Function::isDeadNode(Node* n, B32 includeControl) const {
 		B32 unused = !n->hasUsers() && !n->hasSideEffects() && (includeControl || !n->isCFG());

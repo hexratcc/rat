@@ -1,0 +1,44 @@
+@name inline: a callee whose return is unreachable is not inlined
+@passes inline
+
+@input
+func spin() -> i32 {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = region : ctrl  loop v2, v3
+	v4 = return : ctrl
+}
+
+func run() -> i32 {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v8
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = call : (ctrl, mem, i32) "spin" v2, v3
+	v5 = proj : ctrl  #0 "ctrl" of v4
+	v6 = proj : mem  #1 "mem" of v4
+	v7 = proj : i32  #2 "ret" of v4
+	v8 = return : ctrl v5, v6, v7
+}
+
+@expect
+func spin() -> i32 {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = region : ctrl  loop v2, v3
+	v4 = return : ctrl
+}
+
+func run() -> i32 {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v8
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = call : (ctrl, mem, i32) "spin" v2, v3
+	v5 = proj : ctrl  #0 "ctrl" of v4
+	v6 = proj : mem  #1 "mem" of v4
+	v7 = proj : i32  #2 "ret" of v4
+	v8 = return : ctrl v5, v6, v7
+}
