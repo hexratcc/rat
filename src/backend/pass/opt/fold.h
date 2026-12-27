@@ -1,5 +1,5 @@
 // peephole constant folding and algebraic simplification, applied as local
-// graph rewrites in the spirit of parse-time pessimistic peepholes
+// graph rewrites
 //
 // references:
 // - C. Click and M. Paleczny, "A Simple Graph-Based Intermediate
@@ -117,11 +117,10 @@ namespace rat {
 		U32 runOnFunction(Function& fn, const TargetInfo& target) override;
 	private:
 		void push(Node* n);
-		void pushFresh(Node* root);
+		void pushFresh(const Function& fn);
 	private:
 		List<Node*> work;
 		List<C8> queued;
-		List<Node*> stack;
-		U32 fresh = 0;
+		U32 fresh = 0; // nodes from this index on were made since the last push
 	};
 } // namespace rat

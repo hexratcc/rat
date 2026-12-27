@@ -527,7 +527,7 @@ namespace rat {
 		Node* foldBinary(Function& fn, Opcode op, Node* lhs, Node* rhs, B32 nsw) {
 			Type* ty = lhs->getType();
 			if(ty->isPtr()) {
-				// ptr arithmetic never reaches the int rules, peel the zero-offset identity
+				// the int rules do not apply to ptr arithmetic, only fold a zero offset
 				if((op == Opcode::Add || op == Opcode::Sub) && isZeroConst(rhs)) return lhs;
 				return nullptr;
 			}
@@ -541,8 +541,7 @@ namespace rat {
 				return constant(fn, ty, res);
 			}
 
-			// normalize a lone constant to the RHS for commutative ops, so every rule
-			// below only has to look on one side
+			// move a lone constant of a commutative op to the RHS, the rules below only check there
 			if(cl && !cr && getOpcodeInfo(op).isCommutative) {
 				std::swap(lhs, rhs);
 				std::swap(cl, cr);
@@ -600,8 +599,7 @@ namespace rat {
 			return fn.constBool(op == Opcode::Ne);
 		}
 
-		// collapse boolean re-tests, comparing an i1 (possibly zero-extended)
-		// against 0/1 yields the i1 itself or its complement
+		// an i1 (possibly zero-extended) compared with 0 or 1 is the i1 itself or its complement
 		Node* foldBoolRetest(Function& fn, Opcode op, Node* lhs, ConstantNode* cr) {
 			if((op != Opcode::Eq && op != Opcode::Ne) || !cr) return nullptr;
 			if(cr->getValue() != 0 && cr->getValue() != 1) return nullptr;
@@ -778,26 +776,13 @@ namespace rat {
 		work.push_back(n);
 	}
 
-	void FoldPass::pushFresh(Node* root) {
-		stack.clear();
-		if(root->getId() >= fresh) stack.push_back(root);
-		U32 top = fresh;
-		while(!stack.empty()) {
-			Node* c = stack.back();
-			stack.pop_back();
-			if(c->getId() >= top) top = c->getId() + 1;
-			push(c);
-			for(U32 i = 0, e = c->getInputCount(); i < e; ++i) {
-				Node* in = c->getInput(i);
-				if(in && in->getId() >= fresh) stack.push_back(in);
-			}
-		}
-		fresh = top;
+	void FoldPass::pushFresh(const Function& fn) {
+		for(; fresh < fn.size(); ++fresh) push(fn.begin()[fresh]);
 	}
 
 	U32 FoldPass::runOnFunction(Function& fn, const TargetInfo&) {
 		U32 changed = 0;
-		fresh = fn.idBound();
+		fresh = fn.size();
 		work.clear();
 		work.reserve(fn.size());
 		queued.assign(fn.idBound(), 0);
@@ -813,7 +798,7 @@ namespace rat {
 			++changed;
 			push(s);
 			for(Node* u : s->getUsers()) push(u);
-			pushFresh(s);
+			pushFresh(fn);
 		}
 
 		if(changed) fn.eliminateDeadNodes();

@@ -1,4 +1,4 @@
-@name fold: a narrow loop phi fed by zero-high truncs becomes a wide phi, one fed by a set high bit stays, a climbing phi keeps a mask
+@name fold: a narrow loop phi fed by zero-high truncs becomes a wide phi, one fed by a set high bit stays, a climbing phi keeps a mask, a phi that is its own input ends
 @passes fold verify
 
 @input
@@ -61,6 +61,25 @@ func climb(i8, i1) -> i32 {
 	v30 = return : ctrl v13, v3, v18
 }
 
+func self(i32, i1) -> i32 {
+	v0 = start : (ctrl, mem, i32, i1)
+	v1 = stop : ctrl v30
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v7 = const : i32  24
+	v8 = region : ctrl  loop v2, v12
+	v11 = if : (ctrl, ctrl) v8, v5
+	v12 = proj : ctrl  #0 "then" of v11
+	v13 = proj : ctrl  #1 "else" of v11
+	v14 = lshr : i32 v4, v7
+	v15 = trunc : i8 v14
+	v16 = phi : i8 v8, v15, v16
+	v17 = zext : i32 v16
+	v30 = return : ctrl v13, v3, v17
+}
+
 @expect
 func shift(i8, i1) -> i8 {
 	v0 = start : (ctrl, mem, i8, i1)
@@ -119,4 +138,21 @@ func climb(i8, i1) -> i32 {
 	v16 = return : ctrl v10, v3, v18
 	v17 = const : i32  255
 	v18 = and : i32 v12, v17
+}
+
+func self(i32, i1) -> i32 {
+	v0 = start : (ctrl, mem, i32, i1)
+	v1 = stop : ctrl v15
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v6 = const : i32  24
+	v7 = region : ctrl  loop v2, v9
+	v8 = if : (ctrl, ctrl) v7, v5
+	v9 = proj : ctrl  #0 "then" of v8
+	v10 = proj : ctrl  #1 "else" of v8
+	v11 = lshr : i32 v4, v6
+	v15 = return : ctrl v10, v3, v17
+	v17 = phi : i32 v7, v11, v17
 }

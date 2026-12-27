@@ -1,7 +1,7 @@
 // expect: 152
-// division and remainder by non-power-of-two constants must survive the
-// magic-number strength reduction; inputs derive from argc so they are
-// unknown until runtime. Expected value cross-checked against gcc -O2.
+// 32-bit division and remainder by constants use a magic-number multiply unless the divisor
+// is a power of two. The inputs derive from argc, so they are unknown until runtime.
+// gcc -O2 gives the same value
 int main(int argc, char** argv) {
 	(void)argv;
 	int a = argc * 100003;						 // 100003, unknown until runtime
