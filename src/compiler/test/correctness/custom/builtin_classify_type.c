@@ -71,7 +71,7 @@ int main(void) {
 	printf("union %d\n", __builtin_classify_type(un));
 	printf("bitfield %d\n", __builtin_classify_type(st.k));
 
-	// the operand is a type query, never evaluated
+	// the operand is not evaluated
 	if(__builtin_classify_type(bump()) != 1)
 		return 1;
 	if(calls != 0)

@@ -1,5 +1,5 @@
 // expect: 1065
-// A file-scope struct with mixed field widths respects offsets/padding.
+// A file-scope struct with mixed field widths and padding.
 struct P { char c; int n; };
 struct P g = {65, 1000};
 int main(void) {

@@ -1,20 +1,16 @@
 // expect: 0
 #include "test.h"
 
-// C99 6.7.8p22: an unsized array's bound is inferred from its initializer,
-// honoring designators. A file-scope compound literal of unsized array type
-// must deduce its size the same way a declared unsized array does, so the
-// largest designated index (here 5) sets the element count to 6, even though
-// only one initializer is present.
+// C99 6.7.8p22, the largest initialized index sets the size of an unsized array.
+// This also holds for a compound literal at file scope, so [5] gives 6 elements.
 
 int *p = (int[]){ [5] = 42 };
 
-// designators interleaved with positional elements: index 0 is set, then a
-// jump to index 4 sets the high water mark, so the array has 5 elements.
+// a positional element, then a designator, index 4 gives 5 elements
 int *q = (int[]){ 7, [4] = 9 };
 
 int main() {
-	// file-scope declared array, same designator, infers size 6 for comparison
+	// a declared array with the same designator also gets 6 elements
 	int a[] = { [5] = 42 };
 	ASSERT(6, (int)(sizeof a / sizeof a[0]));
 

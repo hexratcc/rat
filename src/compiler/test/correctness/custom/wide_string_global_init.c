@@ -1,6 +1,5 @@
 // expect: 0
-// a wide string initializer works at file scope, not only inside a function.
-// file scope used to demand an 8-bit element type and reject u"..." outright.
+// a wide string initializer works at file scope and inside a function
 unsigned short g[] = u"hi";
 unsigned int gl[] = U"hi";
 char gc[] = "hi";

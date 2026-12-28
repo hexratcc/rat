@@ -1,8 +1,8 @@
 // expect: 0
 #include "test.h"
 
-// C99 6.10.6 standard pragmas: recognised and ignored (we do not model the
-// floating-point control they request). They must not affect compilation.
+// C99 6.10.6 standard pragmas are recognised and ignored, we do not model the
+// floating-point control they request.
 #pragma STDC FP_CONTRACT ON
 #pragma STDC FENV_ACCESS OFF
 #pragma STDC CX_LIMITED_RANGE DEFAULT

@@ -1,4 +1,4 @@
-/* struct timespec is spelled in terms of time_t, so pull it in first */
+/* struct timespec uses time_t */
 #if defined(__NEED_struct_timespec) && !defined(__NEED_time_t)
 #define __NEED_time_t
 #endif

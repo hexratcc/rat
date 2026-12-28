@@ -1,8 +1,6 @@
 // expect: 42
-// file-scope statics have internal linkage: they must still behave as ordinary
-// module globals within the TU (initialized, addressable, mutable), while the
-// backends give them local/static visibility so identically named statics in
-// other TUs cannot collide at link time.
+// file-scope statics are initialized, addressable and mutable like other globals. They have
+// internal linkage, so the same name in another TU does not collide at link time.
 static int counter = 40;
 static const int step = 2;
 static int table[3] = {1, 2, 3};

@@ -1,8 +1,5 @@
 // expect: 42
-// C99 6.5.5/6.5.6: complex arithmetic. (1+2i)*(3+4i) = (3-8) + (4+6)i
-// = -5 + 10i; real part -5, imaginary 10. Encode |(-5)|*4 + 10*2 = 40+... no:
-// return a small integer derived from the parts: (re + 25) + imag*... keep it
-// simple and exact with integral results.
+// Complex multiplication (C99 6.5.5), (1+2i)*(3+4i) = -5 + 10i.
 int main(void) {
 	double _Complex a, b;
 	__real__ a = 1.0;

@@ -13,14 +13,9 @@ long strlen(char* s);
 void* memcpy(void* dest, void* src, long n);
 void* memset(void* s, int c, long n);
 
-/* ---- chibicc test/common, inlined ----
-   The upstream suite compiles test/common as a separate translation
-   unit and links it with each test. This single-file harness instead
-   inlines it here via test.h. The system <stdio.h>/<stdlib.h> includes
-   are dropped so the minimal prototypes above are used (they are
-   intentionally incompatible with the real headers, exactly as in
-   upstream where common and the tests never share a translation unit).
-   <stdarg.h> is kept because add_all() needs va_list. ---- */
+/* chibicc test/common, inlined so that each test is a single translation unit.
+   The system <stdio.h>/<stdlib.h> includes are dropped because they conflict
+   with the prototypes above. <stdarg.h> is kept for va_list in add_all(). */
 #include <stdarg.h>
 
 void assert(int expected, int actual, char* code) {

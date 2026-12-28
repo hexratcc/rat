@@ -291,8 +291,7 @@ namespace rat::cc {
 		if(isArrayType(t)) return t.array->count * typeSize(t.array->elem, pointerBytes);
 		if(t.strukt) return t.strukt->size;
 		if(t.isVoid()) return 1;
-		// C99 6.2.5p13: a complex type has the same representation as an array of
-		// two of its corresponding real type (real part first).
+		// C99 6.2.5p13, laid out as an array of the real and the imaginary part
 		if(t.isComplex()) return 2 * ((t.bits + 7) / 8);
 		return (t.bits + 7) / 8;
 	}

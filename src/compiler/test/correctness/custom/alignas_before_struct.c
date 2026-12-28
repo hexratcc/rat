@@ -7,7 +7,7 @@ _Alignas(64) struct { char c; } g1;
 char pad1;
 _Alignas(64) struct Tagged { char c; } g2;
 
-// the alignment of a member does not leak to what follows the struct
+// the alignment of a member does not affect what follows the struct
 struct Outer {
 	struct Inner {
 		_Alignas(64) char c;

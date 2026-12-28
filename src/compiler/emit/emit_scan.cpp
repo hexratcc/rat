@@ -22,8 +22,7 @@ namespace rat::cc {
 			}
 		}
 
-		// args holds the call arguments and the initializer-list elements. It is
-		// empty for every other kind, so it is walked last for all of them.
+		// args holds call arguments or initializer-list elements, empty for other kinds
 		B32 walkExpr(AstWalk& w, const Expr* e) {
 			if(!e) return true;
 			if(!w.onExpr(e)) return false;

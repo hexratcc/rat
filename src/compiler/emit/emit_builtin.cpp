@@ -258,7 +258,7 @@ namespace rat::cc {
 			out = {fn.or_(hi, lo), ctInt()};
 			return true;
 		}
-		// finite means strictly inside the infinities, which a NaN never is
+		// finite is strictly between the infinities, false for a NaN
 		Node* hi = fromBool(fn, fn.compare(Opcode::FLt, x, pos));
 		Node* lo = fromBool(fn, fn.compare(Opcode::FGt, x, neg));
 		out = {fn.and_(hi, lo), ctInt()};

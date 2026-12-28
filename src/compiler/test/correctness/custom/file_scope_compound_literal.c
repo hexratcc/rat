@@ -1,8 +1,7 @@
 // expect: 15
-// A compound literal at file scope has static storage duration and constant
-// initializers (C99 6.5.2.5p5). An array compound literal decays to the address
-// of its (statically allocated) first element (6.3.2.1p3), so it can initialize
-// a file-scope pointer.
+// A compound literal at file scope has static storage duration and constant initializers
+// (C99 6.5.2.5p3, p6). An array literal decays to the address of its first element (6.3.2.1p3),
+// so it can initialize a file-scope pointer.
 int *p = (int[]){ 2, 4, 6, 8 };
 int *q = (int[]){ 1, 2, 3 } + 1;	// pointer arithmetic on the decayed address
 

@@ -2,7 +2,7 @@
 // Valid integer/float suffixes (C99 6.4.4.1/6.4.4.2) in all accepted forms.
 int main(void) {
 	unsigned long a = 1UL;
-	unsigned long b = 2ull; // long long collapses to long in this model
+	unsigned long b = 2ull; // ull converts to unsigned long
 	long c = 3LL;
 	double d = 1.0f + 2.0L + 0.0; // f and L float suffixes
 	(void)b;

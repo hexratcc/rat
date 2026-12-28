@@ -10,7 +10,7 @@
 #define __NEED_struct_timespec
 #include <bits/alltypes.h>
 
-/* glibc x86-64 struct stat; the padding and field order are load bearing */
+/* glibc x86-64 struct stat, the padding and field order must match */
 struct stat {
 	dev_t st_dev;
 	ino_t st_ino;

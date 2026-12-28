@@ -1,6 +1,5 @@
 // expect: 6
-// A static local has static storage duration: it persists across calls and is
-// initialized only once.
+// A static local keeps its value across calls and is initialized once.
 int next(void) {
 	static int counter = 0;
 	counter = counter + 1;

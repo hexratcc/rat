@@ -1,6 +1,6 @@
 // expect: -3
 // expect-windows: 1
-// A long global initialized past its range round-trips correctly.
+// A long global with an initializer above INT_MAX.
 long big = 5000000004;
 int neg = -7;
 

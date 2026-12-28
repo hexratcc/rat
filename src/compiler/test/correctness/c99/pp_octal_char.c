@@ -1,12 +1,9 @@
 // expect: 0
 #include "test.h"
 
-// C99 6.4.4.4: in a preprocessor #if controlling expression, an octal escape in
-// a character constant is the backslash followed by one, two, or three octal
-// digits. A leading-zero octal escape ('\01', '\012') must use its full value
-// (not be short-circuited to 0), and a fourth octal digit ('\1234') is a
-// separate character, so '\1234' equals '\123'. The #if branches below set
-// each flag only when the preprocessor evaluates the constant correctly.
+// C99 6.4.4.4, an octal escape in an #if character constant has one to three digits.
+// A leading zero is part of the escape ('\01', '\012'). A fourth digit is a separate
+// character and #if uses only the first one, so '\1234' equals '\123'.
 
 #if '\01' == 1
 #define OCT_LEADING_ZERO_ONE 1

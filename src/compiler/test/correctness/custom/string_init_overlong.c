@@ -1,14 +1,13 @@
 // expect: 0
-// C99 6.7.8p14: a string literal initializing a sized char array copies only
-// the characters that fit. A trailing NUL that would not fit is dropped, and an
-// over-long literal has its excess characters ignored.
+// A string literal fills a sized char array with the characters that fit. The NUL is dropped when
+// it does not fit (C99 6.7.8p14), excess characters are ignored.
 void abort(void);
 
 // global: exactly enough room for the chars but not the NUL
 char g3[3] = "abc";
 // global: literal longer than the array -> first 2 chars only
 char g2[2] = "wxyz";
-// global 2-D: an element's literal is over-long (the classic PR86714 shape)
+// global 2-D, one literal is over-long (as in PR86714)
 const char gm[2][3] = { "1234", "xy" };
 
 int main(void) {

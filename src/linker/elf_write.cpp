@@ -348,7 +348,7 @@ namespace rat {
 
 		cursor = alignUp(cursor, std::max<U64>(bucketAlign[BBss], 16));
 		vaddr[OBss] = detail::kImageBase + cursor;
-		// tls bss is loader-managed, park after bss
+		// tls bss is loader-managed, goes after bss
 		vaddr[OTbss] = detail::kImageBase + alignUp(cursor + size[OBss], 16);
 	}
 

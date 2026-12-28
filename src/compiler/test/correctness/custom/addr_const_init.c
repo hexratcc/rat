@@ -1,8 +1,7 @@
 // expect: 166
 
-// Static initializers containing address constants: a table of function
-// pointers, a pointer to a string literal, and a pointer to another global.
-// These cannot be encoded as raw bytes; they become relocations.
+// Addresses of functions, a string literal and a global in static initializers become
+// relocations.
 int add(int a, int b) { return a + b; }
 int sub(int a, int b) { return a - b; }
 

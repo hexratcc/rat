@@ -12,7 +12,7 @@ namespace rat::cc {
 		String predefs; // #defines run before -D and -U
 	};
 
-	// parser tokens straight from the pp, no serialize-then-relex:
+	// parser tokens built directly from the pp tokens.
 	// Token.offset indexes the stream, text() gives the interned spelling
 	struct TokenStream {
 		List<Token> toks;							// always ends with Eof

@@ -526,9 +526,8 @@ namespace rat::cc {
 		if(!fn->blockFinished()) emitReturn(*fn, nullptr);
 		keepAllocas(*fn);
 		fn->setLoc(0); // nodes later passes create carry no line
-		// statements emitted into unreachable blocks leave anchored nodes with a
-		// null control input behind. Drop them so every backend sees a graph
-		// where the anchor invariant holds even without any opt passes
+		// statements emitted into unreachable blocks leave anchored nodes with a null control input.
+		// Drop them so the anchor invariant holds for every backend, also without opt passes
 		fn->pruneUnreachable();
 		return true;
 	}

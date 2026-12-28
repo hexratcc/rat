@@ -1,9 +1,7 @@
 // expect: 12
-// Imaginary floating constants (C99 6.4.4.2 / Annex G): a constant with an
-// 'i'/'I'/'j'/'J' suffix is a complex value whose real part is zero and whose
-// imaginary part is the written value. A size suffix may be combined with it.
-// Parts are read with the __real__/__imag__ operators (C99 6.2.5p13) so the
-// test needs no <complex.h> library calls.
+// Imaginary floating constants (C99 6.4.4.2 / Annex G) have an i, I, j or J suffix
+// and a zero real part. A size suffix can be added, as in 2.0fi.
+// __real__/__imag__ read the parts (C99 6.2.5p13), so <complex.h> is not needed.
 
 int main(void) {
 	double _Complex a = 3.0i;	// 0 + 3i

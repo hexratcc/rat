@@ -1,6 +1,5 @@
 // expect: 26
-// A static local array keeps its contents (and its initializer is applied just
-// once) across successive calls.
+// A static local array keeps its contents across calls and is initialized once.
 int acc(int x) {
 	static int arr[3] = {1, 2, 3};
 	static int idx = 0;

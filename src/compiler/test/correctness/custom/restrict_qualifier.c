@@ -1,8 +1,7 @@
 // expect: 66
 
-// 'restrict' is accepted as a type qualifier on declarations and at the
-// pointer level; array-parameter qualifiers (static/const/restrict) decay
-// the parameter to a pointer.
+// 'restrict' is accepted on declarations and at the pointer level. An array parameter with
+// qualifiers (static/const/restrict) decays to a pointer.
 int sum(const int *restrict a, int b[static 3], int n) {
 	int total = 0;
 	for (int i = 0; i < n; ++i)

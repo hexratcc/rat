@@ -1,10 +1,9 @@
 // expect: 0
 #include "test.h"
 
-// C99 6.8.6.1: a goto may jump to a label nested inside an otherwise
-// unreachable statement. The code between the goto and the label is dead,
-// but the label and everything after it remain reachable through the jump.
-// Emitting that dead control flow must not corrupt the IR.
+// C99 6.8.6.1, a goto may jump to a label nested in an otherwise unreachable statement.
+// The code between the goto and the label is dead, the code after the label is not.
+// Emitting the dead code must keep the IR valid.
 
 int into_if0() {
   int n = 0;

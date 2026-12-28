@@ -1,7 +1,6 @@
 // expect: 22
-// A compound literal at block scope designates an unnamed object with automatic
-// storage duration and is a modifiable lvalue (C99 6.5.2.5p3). It can therefore
-// be assigned to, have its address taken, and be the operand of ++/--.
+// A compound literal at block scope is a modifiable lvalue with automatic
+// storage duration (C99 6.5.2.5p5, p6).
 int main(void) {
 	int r = ((int){3} = 5); // assign to a scalar compound literal -> 5
 	int *p = &(int){9};     // take the address of a scalar compound literal

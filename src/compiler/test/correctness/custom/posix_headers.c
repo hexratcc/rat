@@ -34,7 +34,7 @@ int main(void) {
 	if (close(fd) != 0)
 		return 10;
 
-	// readdir writes through a 280-byte glibc dirent; d_name must land at 19
+	// readdir uses a 280-byte glibc dirent, d_name must be at offset 19
 	DIR* d = opendir("/");
 	if (!d)
 		return 11;
@@ -49,7 +49,7 @@ int main(void) {
 	if (sysconf(_SC_PAGESIZE) < 4096)
 		return 13;
 
-	// the kernel fills 144 bytes here; a short struct would corrupt the stack
+	// the kernel fills 144 bytes here, a short struct would corrupt the stack
 	struct rusage ru;
 	if (getrusage(RUSAGE_SELF, &ru) != 0 || ru.ru_maxrss <= 0)
 		return 14;
