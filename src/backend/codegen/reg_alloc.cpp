@@ -430,8 +430,8 @@ namespace rat {
 		return in.defs.size() == 1 && in.uses.size() == 1 && hooks.isCopy(in);
 	}
 
-	// a copy inside a bundle vanishes, one between a register and a spilled bundle is its reload or
-	// its spill
+	// a copy inside a bundle is dropped, one between a register and a spilled bundle is its reload
+	// or its spill
 	B32 RegAllocPass::rewriteCopy(List<MachineInstr>& out, const MachineInstr& in, U32 i) {
 		const MachineOperand& d = in.defs[0];
 		const MachineOperand& s = in.uses[0];

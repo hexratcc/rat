@@ -19,6 +19,11 @@ namespace rat {
 		}
 	}
 
+	U32 Type::scalarBits(U32 ptrBytes) const {
+		if(isPtr()) return 8 * ptrBytes;
+		return (isInt() || isFloat()) ? bits : 0;
+	}
+
 	void Type::print(std::ostream& os) const {
 		switch(kind) {
 		case Control: os << "ctrl"; return;
@@ -89,5 +94,10 @@ namespace rat {
 
 	Type* TypeContext::getVec(Type* element, U32 lanes) {
 		return internElem(vecs, Type::Vec, element, lanes);
+	}
+
+	B32 bitcastable(const Type* from, const Type* to, U32 ptrBytes) {
+		U32 bits = from->scalarBits(ptrBytes);
+		return bits == to->scalarBits(ptrBytes) && (bits == 32 || bits == 64);
 	}
 } // namespace rat

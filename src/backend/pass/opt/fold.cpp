@@ -618,6 +618,7 @@ namespace rat {
 
 		Node* foldConvert(Function& fn, Opcode op, Node* operand, Type* destType) {
 			if(operand->getType() == destType) return operand;
+			if(op == Opcode::Bitcast) return foldBitcast(fn, operand, destType);
 			if(ConvertNode* inner = dyn_cast<ConvertNode>(operand))
 				return foldConvertChain(fn, op, inner, destType);
 			ConstantNode* c = dyn_cast<ConstantNode>(operand);
@@ -742,6 +743,19 @@ namespace rat {
 				if(v->getType() != wide) v = fn.zext(v, wide); // a constant zext folds next round
 			PhiNode* widePhi = fn.phi(wide, phi->getRegion(), values);
 			return fn.convert(Opcode::Trunc, widePhi, phi->getType());
+		}
+
+		// bitcast(bitcast x) == bitcast x, a constant keeps its bits
+		Node* foldBitcast(Function& fn, Node* operand, Type* destType) {
+			if(Node* x = operandOf(operand, Opcode::Bitcast)) // the same type folds next round
+				return fn.convert(Opcode::Bitcast, x, destType);
+			ConstantNode* c = dyn_cast<ConstantNode>(operand);
+			if(!c) return nullptr;
+			I64 bits = c->getValue();
+			if(destType->isInt()) return constant(fn, destType, bits);
+			// f32 bits are zero-extended, a ptr keeps the raw bits
+			if(destType->isFloat()) bits = (I64)maskW(bits, destType->getFloatWidth());
+			return fn.constInt(destType, bits);
 		}
 
 		Node* simplify(Function& fn, Node* n) {

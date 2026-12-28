@@ -145,7 +145,7 @@ namespace rat {
 	} // namespace detail
 
 	// backward fixpoint of the live slots at block entry.
-	// any visit order reaches it, the last blocks first is just faster
+	// any visit order reaches it, last blocks first is faster
 	void X86PeepholePass::solve(const MachineFunc& mf, List<U64>& liveIn, List<U64>& cur) const {
 		List<U32> work;
 		List<B32> queued(mf.blocks.size(), false);

@@ -1,14 +1,12 @@
-// a function body is a single graph of nodes, control flow, memory state, and data values are all
-// just typed edges between nodes:
-// - data:    ordinary values (int/float/ptr), free to float anywhere the schedule allows, order is
-//            implied purely by dependencies
-// - control: a token that threads through Start -> if/region/... -> return, nodes that must execute
-//            at a particular point (load, store, call, terminators) take it as an input
-// - memory:  the heap as an SSA value, store consumes one memory state and produces the next, load
-//            consumes, so independent memory chains can reorder freely while dependent ones can't
-// nodes that produce several results at once (start, if, call) have a tuple type, consumers reach
-// individual elements through projection nodes. ie. an if yields two control projections
-// (then/else), a call yields control, memory, and optionally a value.
+// a function body is a single graph of nodes, the edges carry data, control or memory
+// - data     ordinary values (int/float/ptr), ordered only by their dependencies
+// - control  a token from Start through if/region/... to return, an input of nodes that must
+//            execute at a particular point (load, store, call, terminators)
+// - memory   the heap as an SSA value, a store consumes one memory state and produces the next, a
+//            load only consumes, so independent memory chains can reorder and dependent ones cannot
+// nodes with several results (start, if, call) have a tuple type, consumers read the elements
+// through projection nodes. ie. an if yields two control projections (then/else), a call yields
+// control, memory, and optionally a value
 // every node is a plain Node, the subclasses below are data-less typed views over it
 
 #pragma once
@@ -118,8 +116,7 @@ namespace rat {
 		void removeInput(U32 index);
 		void clearInputs();
 
-		// rewrite every user's matching operand to point at value instead, this node keeps its own
-		// inputs and typically becomes dead afterwards
+		// point every use of this node at value, this node keeps its inputs and is usually dead after
 		void replaceAllUsesWith(Node* value);
 
 		B32 isCFG() const { return getOpcodeInfo(op).isCFG; }

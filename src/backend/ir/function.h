@@ -1,11 +1,10 @@
-// a function owns its nodes and exposes two layers of API:
-// - graph layer:    make() for raw node construction, iteration over all nodes, and
-//                   maintenance helpers (ie. for passes)
-// - builder layer:  blocks, jumps, and named variables, so a frontend can emit straight-line code
-//                   statement by statement and get a valid graph with phis already placed
-// emission always happens into the current insertion block (setInsertBlock). a block collects its
-// predecessor control edges as other blocks jump to it and must be sealed once no further
-// predecessors can appear.
+// a function owns its nodes and has two layers of API
+// - graph layer    make() for raw nodes, iteration over all nodes, and maintenance helpers
+//                  (ie. for passes)
+// - builder layer  blocks, jumps, and named variables, a frontend emits straight-line code
+//                  statement by statement and the builder places the phis
+// the builder emits into the current insertion block (setInsertBlock). a block collects its
+// predecessor control edges as other blocks jump to it and must be sealed once it has all of them
 #pragma once
 
 #include "core.h"
@@ -157,7 +156,7 @@ namespace rat {
 		void switchJump(Node* selector, const List<Block*>& targets);
 
 		// locals are declared with newVar (define later) or declareLocal (with an initializer),
-		// then get and set them, SSA phi placement is handled for you
+		// then get and set them, the builder places the SSA phis
 		Var newVar(String name, Type* type);
 		Var declareLocal(String name, Node* init);
 		Node* get(Var var) { return read(var, cur); }

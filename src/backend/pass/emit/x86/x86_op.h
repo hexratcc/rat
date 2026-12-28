@@ -54,7 +54,7 @@ namespace rat {
 		StackSave,		// dst = rsp
 		StackRestore, // rsp = use[0]
 		// non-local goto, use[0] points at [frame pointer, resume address, stack pointer]
-		SetJmp,	 // fills the buffer, def = 0 falling through, 1 when a LongJmp lands
+		SetJmp,	 // fills the buffer, def = 0 falling through, 1 after a LongJmp
 		LongJmp, // restores rbp/rsp from the buffer and jumps to the resume address
 		// integer memory, use[0] = address reg or an 8-byte frame slot, imm = displacement
 		// imm2 = (scaleLog2 << 2) | (indexed << 1) | sign, see sibBits
@@ -91,7 +91,7 @@ namespace rat {
 		X87StoreMem, // [use0 addr] = fstp use1(slot), imm -1 pops st0 to def(slot), imm -2 drops it
 		X87LoadImmD, // def(slot) = fld double-bits in use0.imm (via scratch slot)
 		X87FromInt,	 // def(slot) = fild use0 (gp), through scratch slot
-		X87ToInt,		 // def(gp)   = fistp use0(slot), through scratch slot + cw juggle
+		X87ToInt,		 // def(gp)   = fistp use0(slot), through scratch slot + cw swap
 		X87FromSse,	 // def(slot) = (long double)use0 (xmm), imm = src width, imm 80 copies slot use0
 		X87ToSse,		 // def(xmm)  = (float)use0(slot),   imm = dst width
 		// def(slot) = use0(slot) OP use1(slot)

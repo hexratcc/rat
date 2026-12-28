@@ -950,6 +950,7 @@ namespace rat {
 		case Opcode::UIToFP: return emitIntToFP(n);
 		case Opcode::FPToSI:
 		case Opcode::FPToUI: return emitFPToInt(n);
+		case Opcode::Bitcast: return emitBitcast(n);
 		case Opcode::FPExt:			// f32 -> f64 by cvtss2sd
 		case Opcode::FPTrunc: { // f64 -> f32 by cvtsd2ss
 			U32 sw = opWidth(src->getType());
@@ -1052,6 +1053,20 @@ namespace rat {
 		}
 		B32 wide = isUnsigned || bits > 32;
 		instr(scalarMn(Mn::Cvttss2si, w), vr(vregFor(n)), {vr(s, w)}, -1, wide);
+	}
+
+	// a movd or movq between the register files, else a copy
+	void X86LowerPass::emitBitcast(ConvertNode* n) {
+		Node* src = n->getOperand();
+		U32 w = opWidth(n->getType());
+		U32 dstClass = classOf(n->getType());
+		U32 srcClass = classOf(src->getType());
+		VReg d = vregFor(n);
+		VReg s = classValue(src, srcClass);
+		if(dstClass == srcClass) return moveValue(d, s, dstClass, w);
+		U32 dstWidth = dstClass == kFp ? w : 8;
+		U32 srcWidth = srcClass == kFp ? w : 8;
+		instr(w == 8 ? Mn::Movq : Mn::Movd, vr(d, dstWidth), {vr(s, srcWidth)}, -1, w == 8);
 	}
 
 	Pair<VReg, VReg> X86LowerPass::splitHalves(VReg s) {

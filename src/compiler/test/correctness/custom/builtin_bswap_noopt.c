@@ -12,7 +12,7 @@ int main(void) {
 		return 2;
 	if(__builtin_bswap64(v64) != 0xefcdab8967452301ull)
 		return 3;
-	// the 16-bit form must ignore whatever sits above the low halfword
+	// the 16-bit form ignores the bits above the low halfword
 	if(__builtin_bswap16((unsigned short)v32) != 0x7856u)
 		return 4;
 	return 0;

@@ -29,7 +29,7 @@ namespace rat {
 	constexpr B32 isIntOrderOpcode(Opcode op) { return op >= Opcode::Slt && op <= Opcode::Ule; }
 	// the float compares a minss or maxss implements
 	constexpr B32 isFloatOrderOpcode(Opcode op) { return op == Opcode::FLt || op == Opcode::FGt; }
-	constexpr B32 isConvertOpcode(Opcode op) { return op >= Opcode::Trunc && op <= Opcode::FPTrunc; }
+	constexpr B32 isConvertOpcode(Opcode op) { return op >= Opcode::Trunc && op <= Opcode::Bitcast; }
 	constexpr B32 isArithmeticOpcode(Opcode op) {
 		return isBinaryOpcode(op) || isUnaryOpcode(op) || isCompareOpcode(op) || isConvertOpcode(op);
 	}

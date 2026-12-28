@@ -408,6 +408,11 @@ namespace rat {
 		Opcode op = n->getOpcode();
 		const Type* t = n->getType();
 		const Type* src = c->getOperand()->getType();
+		if(op == Opcode::Bitcast) {
+			U32 ptrBytes = TargetInfo::kPointerSizeInBits / 8;
+			require(bitcastable(src, t, ptrBytes), n, "bitcast needs two 32 or 64-bit scalars");
+			return;
+		}
 		if(t->isVec() || src->isVec()) {
 			B32 sameLanes = t->isVec() && src->isVec() && t->getVecLanes() == src->getVecLanes();
 			if(!require(sameLanes, n, "vector conversion changes the lane count")) return;

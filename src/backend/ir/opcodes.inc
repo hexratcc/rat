@@ -73,6 +73,8 @@ OP(FPToSI,       "fptosi",       0,  0,   0,   -1,   1,   1,  "")
 OP(FPToUI,       "fptoui",       0,  0,   0,   -1,   1,   1,  "")
 OP(FPExt,        "fpext",        0,  0,   0,   -1,   1,   1,  "")
 OP(FPTrunc,      "fptrunc",      0,  0,   0,   -1,   1,   1,  "")
+// the same bits as another scalar type of the same width
+OP(Bitcast,      "bitcast",      0,  0,   0,   -1,   1,   1,  "")
 
 // memory
 OP(Load,         "load",         0,  0,   0,    0,   3,   3,  "ctrl mem addr")

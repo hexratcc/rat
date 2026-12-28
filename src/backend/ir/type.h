@@ -39,6 +39,7 @@ namespace rat {
 		U32 getVecLanes() const { return bits; }
 
 		U32 byteSize(U32 ptrBytes) const;
+		U32 scalarBits(U32 ptrBytes) const; // of an int, float or ptr, else 0
 
 		void print(std::ostream& os) const;
 		String str() const;
@@ -81,4 +82,7 @@ namespace rat {
 		Map<U32, Type*> ints;
 		Map<U32, Type*> floats;
 	};
+
+	// a bitcast between from and to keeps all bits, both are 32 or 64-bit int, float or ptr
+	B32 bitcastable(const Type* from, const Type* to, U32 ptrBytes);
 } // namespace rat

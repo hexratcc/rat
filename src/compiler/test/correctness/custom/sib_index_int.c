@@ -1,6 +1,5 @@
 // expect: 140
-// variable-index int array store then load. The store lowers to lea+mov and
-// the load to a single indexed movsxd (SIB base+index*4)
+// variable-index int array, the store and the load are each one indexed mov (SIB base+index*4)
 int main(void) {
 	int a[8];
 	long i = 0;

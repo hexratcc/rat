@@ -81,6 +81,7 @@ namespace rat {
 		Node* foldSelectOfTruncs(Function& fn, Node* cond, Node* t, Node* f);
 		Node* widenPhi(Function& fn, PhiNode* phi);
 		Node* widenPhiTo(Function& fn, PhiNode* phi, Type* wide);
+		Node* foldBitcast(Function& fn, Node* operand, Type* destType);
 		Node* foldBinaryIdentity(Function& fn, Opcode op, Type* ty, U32 w, Node* lhs, Node* rhs);
 		Node* foldSExtMask(Function& fn, Type* ty, Node* lhs, Node* rhs);
 		Node* foldRotate(Function& fn, U32 w, Node* lhs, Node* rhs);

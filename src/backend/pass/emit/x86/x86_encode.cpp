@@ -65,7 +65,7 @@ namespace rat {
 		store({R10, 16}, R11, 8);
 	}
 
-	// small aggregates go through the xmm scratch, large ones by rep movsq with rsi rdi rcx parked
+	// small aggregates go through the xmm scratch, large ones by rep movsq with rsi rdi rcx saved
 	void X86EncodePass::copyByval(const MachineOperand& src, U32 bytes, I32 off) {
 		if(bytes <= kByvalInlineBytes) {
 			U32 chunk = conv->sseVolatileCount - 1;
@@ -153,7 +153,7 @@ namespace rat {
 			a->emit(Mn::Add, r64(RSP), imm(total));
 	}
 
-	// rsp aligned for the args, the old rsp waits above them for the restore
+	// rsp aligned for the args, the old rsp is saved above them
 	void X86EncodePass::realignArgs(U32 total, U32 align) {
 		a->emit(Mn::Mov, r64(R10), r64(RSP));
 		a->emit(Mn::Sub, r64(RSP), imm(total + 8));

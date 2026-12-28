@@ -1,6 +1,5 @@
 // expect: 55
-// variable-index double array: float load becomes an indexed movsd (SIB
-// base+index*8); the float store lowers to lea then movsd
+// variable-index double array, the store and the load are each one indexed movsd (SIB base+index*8)
 int main(void) {
 	double a[10];
 	long i = 0;

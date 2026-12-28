@@ -1,13 +1,13 @@
-// post-RA peephole: local cleanups lowering and the allocator leave behind.
+// post-RA peephole, local cleanups after lowering and the allocator.
 // Registers and frame slots are value-numbered inside a block, so a copy or a
-// spill-slot access whose value is already in place folds away:
+// spill-slot access whose value is already in place is folded.
 //
 //   mov [rbp-8],rax        mov [rbp-8],rax
 //   mov rcx,[rbp-8]   ->   mov rcx,rax      (slot value still sits in a reg)
 //   mov rax,rcx            <deleted>        (both sides already equal)
 //
 // A second phase runs a backward liveness dataflow over the spill slots and
-// deletes the stores no reload, call argument, or overwrite ever observes.
+// deletes the stores that no reload or call argument reads.
 
 #pragma once
 

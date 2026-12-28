@@ -198,6 +198,7 @@ namespace rat {
 		void emitIntResize(ConvertNode* n);
 		void emitIntToFP(ConvertNode* n);
 		void emitFPToInt(ConvertNode* n);
+		void emitBitcast(ConvertNode* n);
 		Pair<VReg, VReg> splitHalves(VReg s);
 		void emitU64ToFP(ConvertNode* n, VReg s, U32 w);
 		void emitFPToU64(ConvertNode* n, MachineOperand x, MachineOperand k);
