@@ -1,0 +1,10 @@
+in work (a=
+promoted.c:9
+$1 = 10
+in work (a=
+promoted.c:11
+$2 = 21
+in stored (a=
+$3 = 14
+in branchy (a=
+$4 = 10

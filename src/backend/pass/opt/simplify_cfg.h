@@ -23,8 +23,7 @@ namespace rat {
 	struct SimplifyCFGPass : FunctionPass {
 		U32 runOnFunction(Function& fn, const TargetInfo& target) override;
 	private:
-		// speculating too much undoes the branch it replaces, so a diamond only
-		// converts while the work moved onto both paths stays under this budget
+		// max ops moved onto both paths per diamond, past that the branch is cheaper
 		static constexpr I32 kSpeculationBudget = 4;
 		static constexpr U32 kSpeculationDepth = 4;
 

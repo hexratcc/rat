@@ -382,8 +382,8 @@ namespace rat {
 			endChildren(false, children);
 		}
 
-		// lexical blocks without code hand their vars and children to the parent, an inlined call
-		// without code shows nothing
+		// a lexical block without code emits its vars and children in the parent, an inlined call
+		// without code emits nothing
 		void DieWriter::scopeChildren(const ScopeTree& tree, U32 scope) {
 			for(U32 inst : tree.vars[scope]) instDie(tree, inst);
 			for(U32 kid : tree.kids[scope]) {

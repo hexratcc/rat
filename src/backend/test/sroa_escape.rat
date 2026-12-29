@@ -1,0 +1,114 @@
+@name sroa: a slot whose address is a call argument, is stored as a value, has a variable offset or a volatile store stays in memory
+@passes sroa verify
+
+@input
+func call_f(i32) -> i32 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v11
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = alloc : ptr  [4 x i8]
+	v6 = store : mem v2, v3, v5, v4
+	v7 = call : (ctrl, mem) "call_g" v2, v6, v5
+	v8 = proj : ctrl  #0 "ctrl" of v7
+	v9 = proj : mem  #1 "mem" of v7
+	v10 = load : i32 v8, v9, v5
+	v11 = return : ctrl v8, v9, v10
+}
+
+func stored_f(i64, ptr) -> i64 {
+	v0 = start : (ctrl, mem, i64, ptr)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v6, v4
+	v8 = store : mem v2, v7, v5, v6
+	v9 = load : i64 v2, v8, v6
+	v10 = return : ctrl v2, v8, v9
+}
+
+func varoff_f(i32, i64) -> i32 {
+	v0 = start : (ctrl, mem, i32, i64)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : i64  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v6, v4
+	v8 = add : ptr v6, v5
+	v9 = load : i32 v2, v7, v8
+	v10 = return : ctrl v2, v7, v9
+}
+
+func volatile_f(i32) -> i32 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v8
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = alloc : ptr  [4 x i8]
+	v6 = store : mem  volatile v2, v3, v5, v4
+	v7 = load : i32 v2, v6, v5
+	v8 = return : ctrl v2, v6, v7
+}
+
+@expect
+func call_f(i32) -> i32 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v11
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = alloc : ptr  [4 x i8]
+	v6 = store : mem v2, v3, v5, v4
+	v7 = call : (ctrl, mem)  "call_g" v2, v6, v5
+	v8 = proj : ctrl  #0 "ctrl" of v7
+	v9 = proj : mem  #1 "mem" of v7
+	v10 = load : i32 v8, v9, v5
+	v11 = return : ctrl v8, v9, v10
+}
+
+func stored_f(i64, ptr) -> i64 {
+	v0 = start : (ctrl, mem, i64, ptr)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v6, v4
+	v8 = store : mem v2, v7, v5, v6
+	v9 = load : i64 v2, v8, v6
+	v10 = return : ctrl v2, v8, v9
+}
+
+func varoff_f(i32, i64) -> i32 {
+	v0 = start : (ctrl, mem, i32, i64)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : i64  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v6, v4
+	v8 = add : ptr v6, v5
+	v9 = load : i32 v2, v7, v8
+	v10 = return : ctrl v2, v7, v9
+}
+
+func volatile_f(i32) -> i32 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v8
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = alloc : ptr  [4 x i8]
+	v6 = store : mem  volatile v2, v3, v5, v4
+	v7 = load : i32 v2, v6, v5
+	v8 = return : ctrl v2, v6, v7
+}

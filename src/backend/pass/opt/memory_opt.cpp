@@ -138,9 +138,8 @@ namespace rat {
 		return true;
 	}
 
-	// a load whose def is a loop memory phi reads either the value stored on
-	// the previous iteration or the last store before the loop, forward both
-	// through a data phi and the load (not the store) becomes dead
+	// a load whose def is a loop memory phi reads the store of the previous iteration
+	// or the last store before the loop, a data phi of both values replaces the load
 	U32 MemoryOptPass::forwardLoopCarried(Function& fn, const AliasAnalysis& aa) {
 		U32 removed = 0;
 		for(LoadNode* l : loads) {

@@ -1,0 +1,153 @@
+@name sroa: merges of different stores read data phis, a merge or loop that reads one value needs none, a load before any store reads zero
+@passes sroa verify
+
+@input
+func uninit_g() -> ptr {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v6
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = alloc : ptr  ptr
+	v5 = load : ptr v2, v3, v4
+	v6 = return : ctrl v2, v3, v5
+}
+
+func diamond_f(i32, i32) -> i32 {
+	v0 = start : (ctrl, mem, i32, i32)
+	v1 = stop : ctrl v19
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : i32  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = const : i64  4
+	v8 = add : ptr v6, v7
+	v9 = store : mem v2, v3, v8, v5
+	v10 = const : i32  0
+	v11 = slt : i1 v10, v4
+	v12 = if : (ctrl, ctrl) v2, v11
+	v13 = proj : ctrl  #0 "then" of v12
+	v14 = proj : ctrl  #1 "else" of v12
+	v15 = store : mem v13, v9, v6, v4
+	v16 = store : mem v14, v9, v6, v5
+	v17 = region : ctrl v13, v14
+	v18 = phi : mem v17, v15, v16
+	v20 = load : i32 v17, v18, v6
+	v21 = load : i32 v17, v18, v8
+	v22 = mul : i32 v20, v21
+	v19 = return : ctrl v17, v18, v22
+}
+
+func loop_f(i32) -> i32 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v24
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = alloc : ptr  [8 x i8]
+	v6 = const : i64  4
+	v7 = add : ptr v5, v6
+	v8 = const : i32  0
+	v9 = store : mem v2, v3, v5, v8
+	v10 = store : mem v2, v9, v7, v4
+	v11 = region : ctrl  loop v2, v16
+	v12 = phi : mem v11, v10, v21
+	v13 = load : i32 v11, v12, v5
+	v14 = slt : i1 v13, v4
+	v15 = if : (ctrl, ctrl) v11, v14
+	v16 = proj : ctrl  #0 "then" of v15
+	v17 = proj : ctrl  #1 "else" of v15
+	v19 = const : i32  1
+	v20 = add : i32 v13, v19
+	v21 = store : mem v16, v12, v5, v20
+	v22 = load : i32 v17, v12, v7
+	v23 = add : i32 v13, v22
+	v24 = return : ctrl v17, v12, v23
+}
+
+func same_f(i64, i1) -> f64 {
+	v0 = start : (ctrl, mem, i64, i1)
+	v1 = stop : ctrl v17
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v6, v4
+	v8 = if : (ctrl, ctrl) v2, v5
+	v9 = proj : ctrl  #0 "then" of v8
+	v10 = proj : ctrl  #1 "else" of v8
+	v11 = call : (ctrl, mem) "same_g" v9, v7
+	v12 = proj : ctrl  #0 "ctrl" of v11
+	v13 = proj : mem  #1 "mem" of v11
+	v14 = region : ctrl v12, v10
+	v15 = phi : mem v14, v13, v7
+	v16 = load : f64 v14, v15, v6
+	v17 = return : ctrl v14, v15, v16
+}
+
+@expect
+func uninit_g() -> ptr {
+	v0 = start : (ctrl, mem)
+	v1 = stop : ctrl v6
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v6 = return : ctrl v2, v3, v7
+	v7 = const : ptr  0
+}
+
+func diamond_f(i32, i32) -> i32 {
+	v0 = start : (ctrl, mem, i32, i32)
+	v1 = stop : ctrl v22
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v5 = proj : i32  #3 "arg1" of v0
+	v10 = const : i32  0
+	v11 = slt : i1 v10, v4
+	v12 = if : (ctrl, ctrl) v2, v11
+	v13 = proj : ctrl  #0 "then" of v12
+	v14 = proj : ctrl  #1 "else" of v12
+	v17 = region : ctrl v13, v14
+	v21 = mul : i32 v23, v5
+	v22 = return : ctrl v17, v3, v21
+	v23 = phi : i32 v17, v4, v5
+}
+
+func loop_f(i32) -> i32 {
+	v0 = start : (ctrl, mem, i32)
+	v1 = stop : ctrl v23
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i32  #2 "arg0" of v0
+	v8 = const : i32  0
+	v11 = region : ctrl  loop v2, v16
+	v14 = slt : i1 v25, v4
+	v15 = if : (ctrl, ctrl) v11, v14
+	v16 = proj : ctrl  #0 "then" of v15
+	v17 = proj : ctrl  #1 "else" of v15
+	v18 = const : i32  1
+	v19 = add : i32 v25, v18
+	v22 = add : i32 v25, v4
+	v23 = return : ctrl v17, v3, v22
+	v25 = phi : i32 v11, v8, v19
+}
+
+func same_f(i64, i1) -> f64 {
+	v0 = start : (ctrl, mem, i64, i1)
+	v1 = stop : ctrl v17
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : i1  #3 "arg1" of v0
+	v8 = if : (ctrl, ctrl) v2, v5
+	v9 = proj : ctrl  #0 "then" of v8
+	v10 = proj : ctrl  #1 "else" of v8
+	v11 = call : (ctrl, mem)  "same_g" v9, v3
+	v12 = proj : ctrl  #0 "ctrl" of v11
+	v13 = proj : mem  #1 "mem" of v11
+	v14 = region : ctrl v12, v10
+	v15 = phi : mem v14, v13, v3
+	v17 = return : ctrl v14, v15, v18
+	v18 = bitcast : f64 v4
+}

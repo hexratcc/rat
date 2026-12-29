@@ -24,6 +24,7 @@
 #include "pass/opt/memory_opt.h"
 #include "pass/opt/simplify_cfg.h"
 #include "pass/opt/slp.h"
+#include "pass/opt/sroa.h"
 #include "pass/opt/strength_reduce.h"
 
 namespace rat {
@@ -63,6 +64,7 @@ namespace rat {
 				{"simplifycfg",    "control-flow simplification",                       &mk<Pass, SimplifyCFGPass>},
 				{"memoryopt",      "load/store forwarding",                             &mk<Pass, MemoryOptPass>},
 				{"inline",         "function inlining",                                 &mk<Pass, InlinePass>},
+				{"sroa",           "scalar replacement of non-escaping frame slots",    &mk<Pass, SroaPass>},
 				{"strengthreduce", "narrow induction-variable widening",                &mk<Pass, StrengthReducePass>},
 				{"loadcanon",      "move loads to their canonical memory state",        &mk<Pass, LoadCanonPass>},
 				{"slp",            "scheduling-free SLP vectorization",                 &mk<Pass, SlpPass>},
@@ -85,7 +87,7 @@ namespace rat {
 
 		// the -O1 pipeline, run function by function, callees first, a repeat skips functions
 		// unchanged since its last run
-		static const C8* kDefaultOpt = "fold simplifycfg gvn memoryopt inline fold gvn simplifycfg"
+		static const C8* kDefaultOpt = "fold simplifycfg gvn memoryopt inline sroa fold gvn simplifycfg"
 																	 " memoryopt strengthreduce fold gvn loadcanon slp fold gvn dfe";
 	} // namespace detail
 

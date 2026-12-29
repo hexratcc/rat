@@ -1,5 +1,5 @@
 // expect: 82
-// A char array member plus a trailing scalar; size reflects alignment padding.
+// A char array member plus a trailing scalar, sizeof covers both.
 struct S { char name[8]; int v; };
 
 int main(void) {

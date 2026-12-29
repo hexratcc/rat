@@ -269,8 +269,8 @@ namespace rat {
 		}
 	}
 
-	// a hoist only ever moves a node to a shallower loop, so record how shallow the
-	// idom path gets: straight-line code then never has to walk it
+	// a hoist only moves a node to a shallower loop, so we record the least depth on the idom
+	// path and straight-line code skips the walk in hoistTarget
 	void Schedule::computeHoistBounds() {
 		for(I32 b : rpoOrder) {
 			Block& bl = blocks[b];
@@ -441,8 +441,7 @@ namespace rat {
 	}
 
 	I32 Schedule::lateBlock(Node* n) const {
-		// floating loads move up from where they were built but never
-		// below it, so the home block is a sound late bound
+		// a load only moves up from its home block, so that block is its late bound
 		if(isa<LoadNode>(n)) return homeBlock(n);
 		I32 late = -1;
 		for(Node* u : n->getUsers()) late = lca(late, useBlock(u, n));

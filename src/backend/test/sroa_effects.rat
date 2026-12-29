@@ -1,0 +1,72 @@
+@name sroa: a slot whose address no one sees keeps its value across a call, a store through a pointer and a stack save and restore
+@passes sroa verify
+
+@input
+func call_f(i64, ptr) -> i64 {
+	v0 = start : (ctrl, mem, i64, ptr)
+	v1 = stop : ctrl v14
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v6, v4
+	v8 = call : (ctrl, mem) "call_g" v2, v7
+	v9 = proj : ctrl  #0 "ctrl" of v8
+	v10 = proj : mem  #1 "mem" of v8
+	v11 = const : i64  0
+	v12 = store : mem v9, v10, v5, v11
+	v13 = load : i64 v9, v12, v6
+	v14 = return : ctrl v9, v12, v13
+}
+
+func stack_f(i64) -> i32 {
+	v0 = start : (ctrl, mem, i64)
+	v1 = stop : ctrl v14
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = alloc : ptr  [4 x i8]
+	v6 = const : i32  3
+	v7 = store : mem v2, v3, v5, v6
+	v8 = stacksave : ptr v2, v7
+	v9 = stackalloc : ptr v2, v7, v4
+	v10 = store : mem v2, v7, v9, v6
+	v11 = stackrestore : mem v2, v10, v8
+	v12 = load : i32 v2, v11, v5
+	v13 = load : i32 v2, v10, v9
+	v15 = add : i32 v12, v13
+	v14 = return : ctrl v2, v11, v15
+}
+
+@expect
+func call_f(i64, ptr) -> i64 {
+	v0 = start : (ctrl, mem, i64, ptr)
+	v1 = stop : ctrl v14
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v8 = call : (ctrl, mem)  "call_g" v2, v3
+	v9 = proj : ctrl  #0 "ctrl" of v8
+	v10 = proj : mem  #1 "mem" of v8
+	v11 = const : i64  0
+	v12 = store : mem v9, v10, v5, v11
+	v14 = return : ctrl v9, v12, v4
+}
+
+func stack_f(i64) -> i32 {
+	v0 = start : (ctrl, mem, i64)
+	v1 = stop : ctrl v15
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : i64  #2 "arg0" of v0
+	v6 = const : i32  3
+	v8 = stacksave : ptr v2, v3
+	v9 = stackalloc : ptr v2, v3, v4
+	v10 = store : mem v2, v3, v9, v6
+	v11 = stackrestore : mem v2, v10, v8
+	v13 = load : i32 v2, v10, v9
+	v14 = add : i32 v6, v13
+	v15 = return : ctrl v2, v11, v14
+}

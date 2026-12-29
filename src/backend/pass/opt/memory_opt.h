@@ -26,8 +26,8 @@ namespace rat {
 		U32 cseLoads(Function& fn, const AliasAnalysis& aa);
 		U32 forwardLoopCarried(Function& fn, const AliasAnalysis& aa);
 
-		// store-chain walk cap. Unbounded it is O(loads * chain) and blows up on huge by-value
-		// struct copies, hitting the cap only forgoes forwarding, still sound
+		// store-chain walk cap, bounds the O(loads * chain) cost on huge by-value struct copies.
+		// Past the cap a forward may be missed, still sound
 		static constexpr U32 kMaxStoreWalk = 512;
 
 		// skip back over stores that provably do not alias [addr, addr+size)

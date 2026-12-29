@@ -1,0 +1,30 @@
+@name sroa: an f64 copied through an i64 chunk reads as the f64 once fold cancels the bitcasts
+@passes sroa fold verify
+
+@input
+func f(f64) -> f64 {
+	v0 = start : (ctrl, mem, f64)
+	v1 = stop : ctrl v12
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : f64  #2 "arg0" of v0
+	v5 = alloc : ptr  [8 x i8]
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v5, v4
+	v8 = load : i64 v2, v7, v5
+	v9 = store : mem v2, v7, v6, v8
+	v10 = load : f64 v2, v9, v6
+	v11 = fadd : f64 v10, v10
+	v12 = return : ctrl v2, v9, v11
+}
+
+@expect
+func f(f64) -> f64 {
+	v0 = start : (ctrl, mem, f64)
+	v1 = stop : ctrl v12
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : f64  #2 "arg0" of v0
+	v11 = fadd : f64 v4, v4
+	v12 = return : ctrl v2, v3, v11
+}

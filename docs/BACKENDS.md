@@ -65,7 +65,7 @@ Bundles are not evicted, and live ranges are not split. In [measurements](https:
 
 Most machine instructions in rat only operate on registers. Each register class (general purpose and SSE) has a few scratch registers, which hold spilled operands and results and are never assigned to a bundle.
 
-Spilled values can share a stack slot if they are not needed at the same time. In a function that calls `setjmp`, slots are not shared and copies are not merged, because a value may be needed again after a `longjmp`. The frontend must set `callsSetjmp` and `noInline` in the `getAttrs()` of such a function. Without `noInline`, it could be inlined into a function without `callsSetjmp`.
+Spilled values can share a stack slot if they are not needed at the same time. In a function that calls `setjmp`, slots are not shared and copies are not merged, because a value may be needed again after a `longjmp`. `sroa` also skips such a function, because a load after a `longjmp` must read the last stored value. The frontend must set `callsSetjmp` and `noInline` in the `getAttrs()` of such a function. Without `noInline`, it could be inlined into a function without `callsSetjmp`.
 
 #### Local mode
 

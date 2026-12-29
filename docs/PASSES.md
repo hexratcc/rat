@@ -9,6 +9,7 @@ The IR passes transform the [graph](IR.md) that the C frontend builds for each f
 - [gvn](../src/backend/pass/opt/gvn.h): global value numbering of pure values
 - [memoryopt](../src/backend/pass/opt/memory_opt.h): store-to-load forwarding, redundant load elimination, loop-carried forwarding
 - [inline](../src/backend/pass/opt/inline.h): inlines small non-recursive callees, turns `sqrt` and `fabs` calls into nodes
+- [sroa](../src/backend/pass/opt/sroa.h): splits non-escaping frame slots into SSA values, their loads read the stored values
 - [strengthreduce](../src/backend/pass/opt/strength_reduce.h): widens `i8` to `i32` loop counters to `i64`
 - [loadcanon](../src/backend/pass/opt/load_canon.h): moves loads to the earliest memory state that holds their bytes, for slp
 - [slp](../src/backend/pass/opt/slp.h): scheduling-free SLP vectorization of adjacent stores and reductions (SSE4.1)
@@ -36,7 +37,7 @@ These passes do not change the code. `x86-cfg-emitter` is a machine pass, the ot
 By default, `ratcc` (`bin/cc`) compiles at `-O0` and only runs `x86-lower`, `regalloc` in [local mode](BACKENDS.md#local-mode) and `x86-encode`. `-O2`, `-O3` and `-Os` are equivalent to `-O1`, which runs the following IR passes:
 
 ```text
-fold simplifycfg gvn memoryopt inline fold gvn simplifycfg memoryopt strengthreduce fold gvn loadcanon slp fold gvn dfe
+fold simplifycfg gvn memoryopt inline sroa fold gvn simplifycfg memoryopt strengthreduce fold gvn loadcanon slp fold gvn dfe
 ```
 
 All five [machine passes](#machine-passes) then run in the order listed above. Consider the following file:

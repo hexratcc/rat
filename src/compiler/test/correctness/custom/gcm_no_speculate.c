@@ -21,7 +21,7 @@ __attribute__((noinline)) int divide(int n) {
 	int num = one, den = zero;
 	for(i = 0; i < n; i++) {
 		if(i > 1000)
-			r += num / den; // never runs, so it must never be evaluated
+			r += num / den; // not reached, must not be hoisted
 		r += i;
 	}
 	return r;

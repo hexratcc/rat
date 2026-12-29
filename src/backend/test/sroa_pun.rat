@@ -1,0 +1,148 @@
+@name sroa: an int chunk of an f64 keeps one bitcast when used as an int, a store of it stores the f64, a load of it read as f64 loads an f64, a slice stored as f64 and first read as an int stays f64, a vector slice is forwarded
+@passes sroa verify
+
+@input
+func kept_f(f64) -> i64 {
+	v0 = start : (ctrl, mem, f64)
+	v1 = stop : ctrl v11
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : f64  #2 "arg0" of v0
+	v5 = alloc : ptr  [8 x i8]
+	v6 = store : mem v2, v3, v5, v4
+	v7 = load : i64 v2, v6, v5
+	v8 = const : i64  1
+	v9 = add : i64 v7, v8
+	v11 = return : ctrl v2, v6, v9
+}
+
+func storeout_f(ptr, f64) -> void {
+	v0 = start : (ctrl, mem, ptr, f64)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : f64  #3 "arg1" of v0
+	v6 = alloc : ptr  [8 x i8]
+	v7 = store : mem v2, v3, v6, v5
+	v8 = load : i64 v2, v7, v6
+	v9 = store : mem v2, v7, v4, v8
+	v10 = return : ctrl v2, v9
+}
+
+func retype_f(ptr) -> f64 {
+	v0 = start : (ctrl, mem, ptr)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = alloc : ptr  [8 x i8]
+	v6 = load : i64 v2, v3, v4
+	v7 = store : mem v2, v3, v5, v6
+	v8 = load : f64 v2, v7, v5
+	v9 = fmul : f64 v8, v8
+	v10 = return : ctrl v2, v7, v9
+}
+
+func vector_f(ptr, ptr) -> void {
+	v0 = start : (ctrl, mem, ptr, ptr)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v6 = alloc : ptr  [16 x i8]
+	v7 = load : <2 x f64> v2, v3, v4
+	v8 = store : mem v2, v3, v6, v7
+	v9 = load : <2 x f64> v2, v8, v6
+	v11 = store : mem v2, v8, v5, v9
+	v10 = return : ctrl v2, v11
+}
+
+func prefer_f(f64, f64, i1, ptr) -> f64 {
+	v0 = start : (ctrl, mem, f64, f64, i1, ptr)
+	v1 = stop : ctrl v19
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : f64  #2 "arg0" of v0
+	v5 = proj : f64  #3 "arg1" of v0
+	v6 = proj : i1  #4 "arg2" of v0
+	v7 = proj : ptr  #5 "arg3" of v0
+	v8 = alloc : ptr  [8 x i8]
+	v9 = if : (ctrl, ctrl) v2, v6
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v12 = store : mem v10, v3, v8, v4
+	v13 = store : mem v11, v3, v8, v5
+	v14 = region : ctrl v10, v11
+	v15 = phi : mem v14, v12, v13
+	v16 = load : i64 v14, v15, v8
+	v17 = store : mem v14, v15, v7, v16
+	v18 = load : f64 v14, v17, v8
+	v19 = return : ctrl v14, v17, v18
+}
+
+@expect
+func kept_f(f64) -> i64 {
+	v0 = start : (ctrl, mem, f64)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : f64  #2 "arg0" of v0
+	v8 = const : i64  1
+	v9 = add : i64 v11, v8
+	v10 = return : ctrl v2, v3, v9
+	v11 = bitcast : i64 v4
+}
+
+func storeout_f(ptr, f64) -> void {
+	v0 = start : (ctrl, mem, ptr, f64)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : f64  #3 "arg1" of v0
+	v9 = store : mem v2, v3, v4, v5
+	v10 = return : ctrl v2, v9
+}
+
+func retype_f(ptr) -> f64 {
+	v0 = start : (ctrl, mem, ptr)
+	v1 = stop : ctrl v10
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v9 = fmul : f64 v12, v12
+	v10 = return : ctrl v2, v3, v9
+	v12 = load : f64 v2, v3, v4
+}
+
+func vector_f(ptr, ptr) -> void {
+	v0 = start : (ctrl, mem, ptr, ptr)
+	v1 = stop : ctrl v11
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : ptr  #2 "arg0" of v0
+	v5 = proj : ptr  #3 "arg1" of v0
+	v7 = load : <2 x f64> v2, v3, v4
+	v10 = store : mem v2, v3, v5, v7
+	v11 = return : ctrl v2, v10
+}
+
+func prefer_f(f64, f64, i1, ptr) -> f64 {
+	v0 = start : (ctrl, mem, f64, f64, i1, ptr)
+	v1 = stop : ctrl v19
+	v2 = proj : ctrl  #0 "ctrl" of v0
+	v3 = proj : mem  #1 "mem" of v0
+	v4 = proj : f64  #2 "arg0" of v0
+	v5 = proj : f64  #3 "arg1" of v0
+	v6 = proj : i1  #4 "arg2" of v0
+	v7 = proj : ptr  #5 "arg3" of v0
+	v9 = if : (ctrl, ctrl) v2, v6
+	v10 = proj : ctrl  #0 "then" of v9
+	v11 = proj : ctrl  #1 "else" of v9
+	v14 = region : ctrl v10, v11
+	v17 = store : mem v14, v3, v7, v20
+	v19 = return : ctrl v14, v17, v20
+	v20 = phi : f64 v14, v4, v5
+}
