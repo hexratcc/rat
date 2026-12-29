@@ -1,4 +1,4 @@
-// each round feeds on the last one, so the final bytes check the whole run
+// each round uses the last output, so the final bytes check the whole run
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -57,7 +57,7 @@ int main(void) {
 	byBlock();
 	byGoto();
 	byGotoInner();
-	// 200000 iterations, 66667 of them skipped by continue, the last one broken
+	// 200000 iterations, continue skips 66667, break ends the last one
 	if(byJump(200000) != 133332)
 		return 1;
 	return 0;

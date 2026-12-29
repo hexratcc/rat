@@ -1,8 +1,6 @@
 // expect: 44
-// C99 6.7.5.2: a multi-dimensional variable-length array `a[n][n]` is laid out
-// at run time. Both the allocation and subscripting must scale by the runtime
-// row stride (n * sizeof(int)), since a pointer to the inner VLA has a size
-// known only at run time.
+// The allocation and the subscripts of a[n][n] scale by the runtime row stride n * sizeof(int)
+// (C99 6.7.5.2).
 int main(void) {
 	int n = 4;
 	int a[n][n];

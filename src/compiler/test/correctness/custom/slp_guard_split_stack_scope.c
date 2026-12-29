@@ -20,7 +20,7 @@ __attribute__((noinline)) void k(unsigned *p, unsigned *q, int n, int sel) {
 	ext(p);
 }
 
-// the same in a loop, which SLP leaves alone
+// the same in a loop, SLP does not pack it
 __attribute__((noinline)) void ref(unsigned *p, unsigned *q, int sel) {
 	if(sel & 2)
 		((unsigned char *)q)[8] = (unsigned char)159;

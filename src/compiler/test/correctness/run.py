@@ -152,7 +152,7 @@ def run_case(case):
         return fail(f"timed out after {TIMEOUT}s")
     if ret.is_file() and ret.read_text():
         got = int(ret.read_text())
-    else:  # no report means it died early; signals read the way a shell reports them
+    else:  # no report means it died early, a signal gives 128 + its number
         got = 128 - ran.returncode if ran.returncode < 0 else ran.returncode
 
     if got != exp.value:

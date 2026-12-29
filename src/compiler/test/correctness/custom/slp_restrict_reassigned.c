@@ -12,7 +12,7 @@ __attribute__((noinline)) void k(unsigned* restrict p, unsigned* q) {
 	o[3] = p[3] + 1;
 }
 
-// the assignment may sit in a _Generic association or an array bound: every evaluated one counts
+// an evaluated assignment in a _Generic association or an array bound counts too
 __attribute__((noinline)) void g(int* restrict p, int* q) {
 	int* o = p;
 	_Generic(0, int: p = q);

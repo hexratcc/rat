@@ -1,5 +1,5 @@
 // expect: 0
-// A forward goto out of a VLA block hands its storage back.
+// A forward goto out of a VLA block frees its storage.
 
 volatile int n = 4000;
 void *volatile sink;
@@ -8,7 +8,7 @@ int main(void) {
 	unsigned long first = 0;
 	int i;
 	for(i = 0; i < 4; i++) {
-		// a block the goto path may skip, its stack save is no restore target
+		// this block may be skipped, so the goto must not use its stack save
 		if(i & 1) {
 			char a[n];
 			sink = a;

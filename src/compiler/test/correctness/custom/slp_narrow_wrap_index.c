@@ -1,6 +1,6 @@
 // expect: 0
-// int indices near INT_MIN whose folded constants would wrap: four adjacent lanes must stay
-// adjacent for the address analysis, not split into two windows half the address space apart
+// int indices near INT_MIN whose folded constants would wrap. The address analysis must keep the
+// four adjacent lanes in one window
 float F[16], G[16];
 
 __attribute__((noinline)) void k(void) {

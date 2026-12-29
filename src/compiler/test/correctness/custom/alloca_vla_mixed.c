@@ -18,7 +18,7 @@ int main(void) {
 		for (k = 0; k < 16; k = k + 1)
 			kept[i][k] = (char)(i + 100);
 	}
-	// alloca storage survives every block exit and the loop itself
+	// alloca storage stays valid after its block and the loop end
 	for (i = 0; i < 8; i = i + 1) {
 		for (k = 0; k < 16; k = k + 1)
 			if (kept[i][k] != (char)(i + 100))

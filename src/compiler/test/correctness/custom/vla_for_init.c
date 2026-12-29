@@ -1,5 +1,5 @@
 // expect: 0
-// A VLA in the first clause of a for goes away with the loop.
+// A VLA in the first clause of a for is freed with the loop.
 
 int main(void) {
 	int n = 1000;

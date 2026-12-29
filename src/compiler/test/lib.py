@@ -254,7 +254,7 @@ class Suite:
 
     def log(self, text):
         if text:
-            self.dir.mkdir(parents=True, exist_ok=True)  # survive a concurrent run's rm
+            self.dir.mkdir(parents=True, exist_ok=True)  # a concurrent run may rm it
             with open(self.dir / "build.log", "a") as f:
                 f.write(text)
 
@@ -267,7 +267,7 @@ class Suite:
             obj = out / (src.stem + ".o")
             if self.cc == "rat":
                 return [self.ratcc, "-c", f"-{self.level}", *BASE, *self.flags, "-o", obj, src]
-            # a host compiler for the bench comparison, warnings are its problem
+            # a host compiler for the bench comparison, without warnings
             return [self.cc, f"-{self.level}", "-w", "-c", *BASE, *self.flags, "-o", obj, src]
 
         def one(src):

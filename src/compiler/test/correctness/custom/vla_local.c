@@ -1,7 +1,5 @@
 // expect: 100
-// A 1-D variable-length array (C99 6.7.5.2): the bound `n` is a runtime value,
-// so the array is stack-allocated with stackalloc. Fill it, sum it, and check
-// that sizeof yields the runtime byte count (n * sizeof(int)).
+// A 1-D VLA (C99 6.7.5.2) is allocated with stackalloc, sizeof yields its runtime byte count.
 int main(void) {
 	int n = 5;
 	int a[n];
@@ -16,7 +14,6 @@ int main(void) {
 		sum = sum + a[i];
 		i = i + 1;
 	}
-	// sizeof(a) is the runtime size: n * 4 == 20 for n == 5.
 	if (sizeof(a) != (unsigned long)n * sizeof(int))
 		return 1;
 	return sum;

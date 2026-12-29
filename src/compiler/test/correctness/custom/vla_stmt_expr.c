@@ -1,5 +1,5 @@
 // expect: 0
-// A VLA of a statement expression goes away with it, its value stays.
+// A VLA in a statement expression is freed when the expression ends, the result stays valid.
 
 struct Row {
 	int cells[9];

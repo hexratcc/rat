@@ -1,6 +1,6 @@
 // expect: 0
-// memoryopt lets loads after a loop that leaves A and B alone read the state before the loop, while
-// the stores to A and B after them consume the loop's state: the new vector loads of a reduction
+// memoryopt lets loads after a loop with no store to A or B read the state before the loop, while
+// the stores to A and B after them consume the loop's state. The new vector loads of a reduction
 // (k0) and of an 8-byte store window (k2) must still run before those stores
 unsigned A[64], B[64], G[64];
 

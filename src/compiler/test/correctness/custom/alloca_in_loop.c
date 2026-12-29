@@ -12,7 +12,7 @@ int main(void) {
 			p[k] = (char)i;
 		seen[i] = p;
 	}
-	// each allocation still holds the byte the iteration that made it wrote
+	// each allocation still holds the byte its iteration wrote
 	for (i = 0; i < 16; i = i + 1)
 		for (j = 0; j < n; j = j + 1)
 			if (seen[i][j] != (char)i)

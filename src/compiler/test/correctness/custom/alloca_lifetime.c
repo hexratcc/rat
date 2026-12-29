@@ -25,7 +25,7 @@ int main(void) {
 		for (i = 0; i < n; i = i + 1)
 			b[i] = 'b';
 	}
-	// both blocks are gone, both allocations must still hold their bytes
+	// both allocations keep their bytes after their blocks end
 	if (!check(a, 'a', n))
 		return 1;
 	if (!check(b, 'b', n))

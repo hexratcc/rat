@@ -1,7 +1,7 @@
 // expect: 0
 // the stack restore closing a VLA scope after a guarded run reads the post-run state, so it must
-// sit below the guard; above it, the next scope's VLA reuses v's slot and w[0] = 7 lands before
-// v[0] is read
+// sit below the guard. Above it, the next VLA reuses v's slot and w[0] = 7 overwrites v[0] before
+// the read
 unsigned H[96];
 
 #define L(i) c[i] = a[i] + b[i];
