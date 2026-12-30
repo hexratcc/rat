@@ -1,9 +1,6 @@
 #include "linker.h"
 
 #include "cli.h"
-#include "string.h"
-
-#include <iostream>
 
 using namespace rat;
 
@@ -30,17 +27,16 @@ namespace detail {
 	List<String> expandArgs(I32 argc, C8** argv) {
 		List<String> out;
 		for(I32 i = 1; i < argc; ++i) {
-			String a = argv[i], text;
-			if(a.rfind("-Wl,", 0) == 0) text = a.substr(4);
-			B32 expand = !text.empty();
-			if(!expand && a.rfind('@', 0) == 0) {
-				std::ifstream f(a.substr(1));
-				expand = f && readAll(f, text);
+			String arg = argv[i];
+			String text;
+			B32 isLinkerList = arg.rfind("-Wl,", 0) == 0;
+			if(isLinkerList) text = arg.substr(4);
+			B32 isResponseFile = arg[0] == '@' && readFile(arg.substr(1), text);
+			if(!isLinkerList && !isResponseFile) {
+				out.push_back(arg);
+				continue;
 			}
-			if(!expand)
-				out.push_back(std::move(a));
-			else
-				for(String& t : splitTokens(text)) out.push_back(std::move(t));
+			for(const String& token : splitTokens(text)) out.push_back(token);
 		}
 		return out;
 	}

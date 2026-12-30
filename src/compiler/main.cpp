@@ -294,7 +294,7 @@ namespace detail {
 		TokenStream& ts = *new TokenStream; // never freed, as the compile state
 		if(!preprocess(opt, input, ts, nullptr)) return 1;
 		std::ofstream file;
-		if(!cli::openOutput(kTool, object, file, true)) return 1;
+		if(!cli::openOutput(kTool, object, file)) return 1;
 		I32 status = emitViaModule(opt, ts, file);
 		file.close();
 		if(status) {

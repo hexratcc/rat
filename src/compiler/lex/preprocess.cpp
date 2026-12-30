@@ -1,9 +1,8 @@
 #include <cstdlib>
 #include <ctime>
-#include <fstream>
 
+#include "file.h"
 #include "lex/preprocess_detail.h"
-#include "string.h"
 
 namespace rat::cc {
 	namespace detail {
@@ -50,11 +49,6 @@ namespace rat::cc {
 				err = m;
 			}
 			return false;
-		}
-
-		B32 Preprocessor::readFile(const String& path, String& content) {
-			std::ifstream f(path, std::ios::binary);
-			return f && readAll(f, content);
 		}
 
 		B32 Preprocessor::includeName(PpSpan toks, String& fname, B32& angled) {

@@ -2,7 +2,6 @@
 
 #include "core.h"
 
-#include <cctype>
 #include <sstream>
 
 namespace rat {
@@ -17,12 +16,15 @@ namespace rat {
 
 	inline String ltrim(const String& s) {
 		U64 first = s.find_first_not_of(kSpaces);
-		return first == String::npos ? String() : s.substr(first);
+		if(first == String::npos) return String();
+		return s.substr(first);
 	}
 
 	inline String trim(const String& s) {
-		String t = ltrim(s);
-		return t.substr(0, t.find_last_not_of(kSpaces) + 1);
+		U64 first = s.find_first_not_of(kSpaces);
+		if(first == String::npos) return String();
+		U64 last = s.find_last_not_of(kSpaces);
+		return s.substr(first, last - first + 1);
 	}
 
 	// comma/whitespace separated tokens
@@ -37,15 +39,16 @@ namespace rat {
 
 	inline String stripAnsi(const String& s) {
 		String out;
-		out.reserve(s.size());
-		for(U32 i = 0; i < s.size();) {
-			if(s[i] == '\033' && i + 1 < s.size() && s[i + 1] == '[') {
-				i += 2;
-				while(i < s.size() && s[i] != 'm') ++i;
-				if(i < s.size()) ++i;
-			} else {
-				out.push_back(s[i++]);
+		U64 i = 0;
+		while(i < s.size()) {
+			if(s.compare(i, 2, "\033[") != 0) {
+				out.push_back(s[i]);
+				++i;
+				continue;
 			}
+			U64 end = s.find('m', i);
+			if(end == String::npos) break;
+			i = end + 1;
 		}
 		return out;
 	}

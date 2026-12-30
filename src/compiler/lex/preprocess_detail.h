@@ -259,7 +259,6 @@ namespace rat::cc {
 			B32 checkMacroBody(const Macro& m);
 			void doDefine(PpSpan toks);
 			void doUndef(PpSpan rest);
-			B32 readFile(const String& path, String& content);
 			B32 includeName(PpSpan toks, String& fname, B32& angled);
 			U64 nextIncludeDir(const String& curDir);
 			void enterInclude(const List<String>& tries, const String& fname);

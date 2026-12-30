@@ -5,14 +5,11 @@
 #include <iostream>
 
 #include "core.h"
+#include "file.h"
 #include "git_hash.h"
 #include "string.h"
 
 namespace rat::cli {
-	inline void printVersion(std::ostream& os, const C8* tool) {
-		os << tool << " 0.1 (" << GIT_HASH << ", built " << __DATE__ << " " << __TIME__ << ")\n";
-	}
-
 	// "<tool>: <msg>", returns 2
 	inline I32 error(const C8* tool, const String& msg) {
 		std::cerr << tool << ": " << msg << "\n";
@@ -20,7 +17,10 @@ namespace rat::cli {
 	}
 
 	// error + exit(2)
-	[[noreturn]] inline void die(const C8* tool, const String& msg) { std::exit(error(tool, msg)); }
+	[[noreturn]] inline void die(const C8* tool, const String& msg) {
+		I32 status = error(tool, msg);
+		std::exit(status);
+	}
 
 	// -h/-help/--help and -version/--version, shared by every tool
 	inline void stdFlags(const C8* tool, const String& arg, void (*usage)(std::ostream&)) {
@@ -29,7 +29,7 @@ namespace rat::cli {
 			std::exit(0);
 		}
 		if(arg == "-version" || arg == "--version") {
-			printVersion(std::cout, tool);
+			std::cout << tool << " 0.1 (" << GIT_HASH << ", built " __DATE__ " " __TIME__ ")\n";
 			std::exit(0);
 		}
 	}
@@ -48,19 +48,36 @@ namespace rat::cli {
 		return true;
 	}
 
+	inline const String& nextArg(const C8* tool, const List<String>& args, U64& i) {
+		if(i + 1 >= args.size()) die(tool, args[i] + " expects an argument");
+		return args[++i];
+	}
+
+	inline B32
+	value(const C8* tool, const List<String>& args, U64& i, const String& name, String& out) {
+		if(args[i] == name) {
+			out = nextArg(tool, args, i);
+			return true;
+		}
+		if(args[i].rfind(name + "=", 0) != 0) return false;
+		out = args[i].substr(name.size() + 1);
+		return true;
+	}
+
 	// "" reads stdin
 	inline B32 readInput(const C8* tool, const String& path, String& source) {
-		std::ifstream file;
-		if(!path.empty()) file.open(path);
-		std::istream& in = path.empty() ? std::cin : file;
-		if(in && readAll(in, source)) return true;
-		String shownPath = path.empty() ? "<stdin>" : path;
-		error(tool, "cannot read '" + shownPath + "'");
+		if(path.empty()) {
+			if(readAll(STDIN_FILENO, source)) return true;
+			error(tool, "cannot read '<stdin>'");
+			return false;
+		}
+		if(readFile(path, source)) return true;
+		error(tool, "cannot read '" + path + "'");
 		return false;
 	}
 
-	inline B32 openOutput(const C8* tool, const String& path, std::ofstream& f, B32 binary = false) {
-		f.open(path, binary ? std::ios::binary : std::ios::out);
+	inline B32 openOutput(const C8* tool, const String& path, std::ofstream& f) {
+		f.open(path);
 		if(f) return true;
 		error(tool, "cannot write '" + path + "'");
 		return false;
