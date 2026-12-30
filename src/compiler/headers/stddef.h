@@ -6,9 +6,7 @@
 #define __NEED_wchar_t
 #include <bits/alltypes.h>
 
-#ifndef NULL
 #define NULL ((void*)0)
-#endif
 
 #define offsetof(type, member) __builtin_offsetof(type, member)
 

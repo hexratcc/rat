@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lib
 
 CORPUS = ("8cc", "c99", "c-testsuite", "csmith", "custom", "gcc-dg", "gcc-torture", "lacc", "llvm", "scc", "shecc", "slimcc", "tcc")
-HOST_OS = "linux"
 TIMEOUT = 20
 HOST_CC = "cc"
 
@@ -48,10 +47,6 @@ ratcc = lib.tool("RATCC", "bin/cc")
 ratlink = lib.tool("RATLINK", "bin/link")
 
 
-def os_matches(spec):
-    return spec == HOST_OS or spec.endswith("-" + HOST_OS)
-
-
 def to_i32(value):
     return (value + 2**31) % 2**32 - 2**31
 
@@ -66,10 +61,8 @@ class Directives:
         self.value = None
         self.passes = None  # None means -O1, "" means -O0, else -fpasses=
         self.output = None
-        self.skip = False
         self.incs = []
         self.host_side = False
-        pinned = False
         in_output = False
         for line in case.read_text(errors="replace").splitlines():
             body = line.lstrip(" \t")
@@ -85,18 +78,13 @@ class Directives:
             key, val = key.strip(), val.strip()
             if not sep:
                 continue
-            if key == "expect" and not pinned:
+            if key == "expect":
                 self.value = to_i32(int(val, 0))
-            elif key.startswith("expect-") and os_matches(key[7:]):
-                self.value = to_i32(int(val, 0))
-                pinned = True
             elif key == "passes":
                 self.passes = val
             elif key == "output":
                 self.output = ""
                 in_output = True
-            elif key in ("skip-target", "skip-x86-target") and os_matches(val):
-                self.skip = True
             elif key == "include-dir":
                 self.incs.append(val)
             elif key == "host-side":
@@ -124,9 +112,6 @@ def run_case(case):
     exp = Directives(case)
     if exp.value is None:
         return fail("missing '// expect:' directive")
-    if exp.skip:  # not for this target
-        print(f"PASS  {case}", flush=True)
-        return None
 
     try:
         compiled = subprocess.run([str(ratcc), "-c", *exp.cc_flags(case), "-o", str(work / "case.o"), str(case)], capture_output=True, text=True, timeout=TIMEOUT)

@@ -1,10 +1,6 @@
 #ifndef _RATCC_SYS_TIME_H
 #define _RATCC_SYS_TIME_H
 
-#if defined(_WIN32)
-#error "<sys/time.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
 struct timeval {

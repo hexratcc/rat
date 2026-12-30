@@ -12,7 +12,6 @@
 #define isfinite(x) (!isnan((x) - (x)))
 #define signbit(x) __builtin_signbit(x)
 
-#if !defined(_WIN32)
 /* glibc values */
 #define FP_NAN 0
 #define FP_INFINITE 1
@@ -27,7 +26,6 @@ int __fpclassifyl(long double x);
 	(sizeof(x) == sizeof(float) ? __fpclassifyf(x) \
 	 : sizeof(x) == sizeof(double) ? __fpclassify(x) : __fpclassifyl(x))
 #define isnormal(x) (fpclassify(x) == FP_NORMAL)
-#endif
 
 #define M_E 2.7182818284590452354
 #define M_LOG2E 1.4426950408889634074

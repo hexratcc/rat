@@ -1,15 +1,9 @@
 #ifndef _RATCC_UNISTD_H
 #define _RATCC_UNISTD_H
 
-#if defined(_WIN32)
-#error "<unistd.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
-#ifndef NULL
 #define NULL ((void*)0)
-#endif
 
 #define STDIN_FILENO 0
 #define STDOUT_FILENO 1

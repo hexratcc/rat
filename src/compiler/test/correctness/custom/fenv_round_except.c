@@ -1,5 +1,4 @@
 // expect: 0
-// skip-target: windows
 
 #include <fenv.h>
 #include <stddef.h>

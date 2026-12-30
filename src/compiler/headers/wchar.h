@@ -7,25 +7,14 @@
 #define __NEED_FILE
 #include <bits/alltypes.h>
 
-#ifndef NULL
 #define NULL ((void*)0)
-#endif
 
 #ifndef WCHAR_MIN
-#if defined(_WIN32)
-#define WCHAR_MIN 0
-#define WCHAR_MAX 65535
-#else
 #define WCHAR_MIN (-2147483647 - 1)
 #define WCHAR_MAX 2147483647
 #endif
-#endif
 
-#if defined(_WIN32)
-#define WEOF ((wint_t)0xffff)
-#else
 #define WEOF 0xffffffffU
-#endif
 
 size_t wcslen(const wchar_t* s);
 int wcscmp(const wchar_t* a, const wchar_t* b);

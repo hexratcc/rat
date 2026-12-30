@@ -1,10 +1,6 @@
 #ifndef _RATCC_SYS_STAT_H
 #define _RATCC_SYS_STAT_H
 
-#if defined(_WIN32)
-#error "<sys/stat.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
 #define __NEED_struct_timespec

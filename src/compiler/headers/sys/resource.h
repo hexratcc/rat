@@ -1,10 +1,6 @@
 #ifndef _RATCC_SYS_RESOURCE_H
 #define _RATCC_SYS_RESOURCE_H
 
-#if defined(_WIN32)
-#error "<sys/resource.h> is not available when targeting windows"
-#endif
-
 #include <sys/time.h>
 #include <sys/types.h>
 

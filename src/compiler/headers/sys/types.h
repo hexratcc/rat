@@ -1,10 +1,6 @@
 #ifndef _RATCC_SYS_TYPES_H
 #define _RATCC_SYS_TYPES_H
 
-#if defined(_WIN32)
-#error "<sys/types.h> is not available when targeting windows"
-#endif
-
 #define __NEED_size_t
 #define __NEED_ssize_t
 #define __NEED_off_t

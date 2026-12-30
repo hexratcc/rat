@@ -1,10 +1,6 @@
 #ifndef _RATCC_FENV_H
 #define _RATCC_FENV_H
 
-#if defined(_WIN32)
-#error "<fenv.h> is not available when targeting windows"
-#endif
-
 /* glibc values */
 #define FE_INVALID 0x01
 #define FE_DIVBYZERO 0x04

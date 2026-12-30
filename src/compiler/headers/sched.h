@@ -1,10 +1,6 @@
 #ifndef _RATCC_SCHED_H
 #define _RATCC_SCHED_H
 
-#if defined(_WIN32)
-#error "<sched.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
 /* linux scheduling policies */

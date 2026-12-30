@@ -4,9 +4,7 @@
 #define __NEED_size_t
 #include <bits/alltypes.h>
 
-#ifndef NULL
 #define NULL ((void*)0)
-#endif
 
 void* memcpy(void* dst, const void* src, size_t n);
 void* memmove(void* dst, const void* src, size_t n);

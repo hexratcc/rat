@@ -6,41 +6,24 @@
 #define __NEED_FILE
 #include <bits/alltypes.h>
 
-#ifndef NULL
 #define NULL ((void*)0)
-#endif
 
 #define EOF (-1)
 #define SEEK_SET 0
 #define SEEK_CUR 1
 #define SEEK_END 2
-#if defined(_WIN32)
-#define BUFSIZ 512
-#define FILENAME_MAX 260
-#define FOPEN_MAX 20
-#define TMP_MAX 2147483647
-#define L_tmpnam 260
-#else
 #define BUFSIZ 8192
 #define FILENAME_MAX 4096
 #define FOPEN_MAX 16
 #define TMP_MAX 238328
 #define L_tmpnam 20
-#endif
 #define _IOFBF 0
 #define _IOLBF 1
 #define _IONBF 2
 
-#if defined(_WIN32)
-FILE* __acrt_iob_func(unsigned index);
-#define stdin (__acrt_iob_func(0))
-#define stdout (__acrt_iob_func(1))
-#define stderr (__acrt_iob_func(2))
-#else
 extern FILE* stdin;
 extern FILE* stdout;
 extern FILE* stderr;
-#endif
 
 FILE* fopen(const char* path, const char* mode);
 FILE* freopen(const char* path, const char* mode, FILE* stream);

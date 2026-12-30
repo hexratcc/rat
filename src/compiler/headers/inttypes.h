@@ -3,11 +3,7 @@
 
 #include <stdint.h>
 
-#if defined(_WIN32)
-#define __RAT_PRI64 "ll"
-#else
 #define __RAT_PRI64 "l"
-#endif
 
 #define PRId8 "d"
 #define PRIi8 "i"

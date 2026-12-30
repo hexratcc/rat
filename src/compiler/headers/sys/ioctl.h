@@ -1,10 +1,6 @@
 #ifndef _RATCC_SYS_IOCTL_H
 #define _RATCC_SYS_IOCTL_H
 
-#if defined(_WIN32)
-#error "<sys/ioctl.h> is not available when targeting windows"
-#endif
-
 #define TCGETS 0x5401
 #define TCSETS 0x5402
 #define TIOCGWINSZ 0x5413

@@ -1,13 +1,7 @@
 #ifndef _RATCC_LOCALE_H
 #define _RATCC_LOCALE_H
 
-#if defined(_WIN32)
-#error "<locale.h> is not available when targeting windows"
-#endif
-
-#ifndef NULL
 #define NULL ((void*)0)
-#endif
 
 /* glibc values */
 #define LC_CTYPE 0

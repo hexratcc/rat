@@ -1,5 +1,4 @@
 // expect: 0
-// skip-target: windows
 // sub/add lanes lower to addsubps even when gvn swaps the operands of the add.
 // subps plus addps would compute inf - inf on the add lanes and raise invalid
 #include <fenv.h>

@@ -1,5 +1,4 @@
 // expect: 0
-// skip-target: windows
 
 #include <limits.h>
 #include <locale.h>

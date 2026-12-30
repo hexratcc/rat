@@ -1,10 +1,6 @@
 #ifndef _RATCC_DIRENT_H
 #define _RATCC_DIRENT_H
 
-#if defined(_WIN32)
-#error "<dirent.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
 struct dirent {

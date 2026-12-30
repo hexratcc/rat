@@ -1,5 +1,4 @@
 // expect: 3
-// skip-target: windows
 
 #include "/dev/null"
 

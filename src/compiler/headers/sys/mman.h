@@ -1,10 +1,6 @@
 #ifndef _RATCC_SYS_MMAN_H
 #define _RATCC_SYS_MMAN_H
 
-#if defined(_WIN32)
-#error "<sys/mman.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
 #define PROT_NONE 0

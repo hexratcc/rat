@@ -1,5 +1,4 @@
 // expect: 0
-// skip-target: windows
 // A 2-lane f32 divide packs into divps. Lanes 2 and 3 repeat a / b.
 // Zero upper lanes would compute 0 / 0 and raise invalid
 #include <fenv.h>

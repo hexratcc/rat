@@ -8,20 +8,6 @@ typedef unsigned short uint16_t;
 typedef int int32_t;
 typedef unsigned int uint32_t;
 
-#if defined(_WIN32)
-typedef long long int64_t;
-typedef unsigned long long uint64_t;
-typedef long long intptr_t;
-typedef unsigned long long uintptr_t;
-typedef long long intmax_t;
-typedef unsigned long long uintmax_t;
-typedef short int_fast16_t;
-typedef unsigned short uint_fast16_t;
-typedef int int_fast32_t;
-typedef unsigned int uint_fast32_t;
-typedef long long int_fast64_t;
-typedef unsigned long long uint_fast64_t;
-#else
 typedef long int64_t;
 typedef unsigned long uint64_t;
 typedef long intptr_t;
@@ -34,7 +20,6 @@ typedef long int_fast32_t;
 typedef unsigned long uint_fast32_t;
 typedef long int_fast64_t;
 typedef unsigned long uint_fast64_t;
-#endif
 
 typedef int8_t int_least8_t;
 typedef uint8_t uint_least8_t;
@@ -56,15 +41,6 @@ typedef unsigned char uint_fast8_t;
 #define INT32_MIN (-2147483647 - 1)
 #define INT32_MAX 2147483647
 #define UINT32_MAX 4294967295U
-#if defined(_WIN32)
-#define INT64_MIN (-9223372036854775807LL - 1)
-#define INT64_MAX 9223372036854775807LL
-#define UINT64_MAX 18446744073709551615ULL
-#define INT64_C(c) c##LL
-#define UINT64_C(c) c##ULL
-#define INTMAX_C(c) c##LL
-#define UINTMAX_C(c) c##ULL
-#else
 #define INT64_MIN (-9223372036854775807L - 1)
 #define INT64_MAX 9223372036854775807L
 #define UINT64_MAX 18446744073709551615UL
@@ -72,7 +48,6 @@ typedef unsigned char uint_fast8_t;
 #define UINT64_C(c) c##UL
 #define INTMAX_C(c) c##L
 #define UINTMAX_C(c) c##UL
-#endif
 #define INT8_C(c) c
 #define UINT8_C(c) c
 #define INT16_C(c) c
@@ -99,21 +74,12 @@ typedef unsigned char uint_fast8_t;
 #define INT_FAST64_MIN INT64_MIN
 #define INT_FAST64_MAX INT64_MAX
 #define UINT_FAST64_MAX UINT64_MAX
-#if defined(_WIN32)
-#define INT_FAST16_MIN INT16_MIN
-#define INT_FAST16_MAX INT16_MAX
-#define UINT_FAST16_MAX UINT16_MAX
-#define INT_FAST32_MIN INT32_MIN
-#define INT_FAST32_MAX INT32_MAX
-#define UINT_FAST32_MAX UINT32_MAX
-#else
 #define INT_FAST16_MIN INT64_MIN
 #define INT_FAST16_MAX INT64_MAX
 #define UINT_FAST16_MAX UINT64_MAX
 #define INT_FAST32_MIN INT64_MIN
 #define INT_FAST32_MAX INT64_MAX
 #define UINT_FAST32_MAX UINT64_MAX
-#endif
 
 #define INTPTR_MIN INT64_MIN
 #define INTPTR_MAX INT64_MAX
@@ -129,20 +95,10 @@ typedef unsigned char uint_fast8_t;
 #define SIG_ATOMIC_MAX INT32_MAX
 
 #ifndef WCHAR_MIN
-#if defined(_WIN32)
-#define WCHAR_MIN 0
-#define WCHAR_MAX 65535
-#else
 #define WCHAR_MIN (-2147483647 - 1)
 #define WCHAR_MAX 2147483647
 #endif
-#endif
-#if defined(_WIN32)
-#define WINT_MIN 0
-#define WINT_MAX 65535
-#else
 #define WINT_MIN 0U
 #define WINT_MAX 4294967295U
-#endif
 
 #endif

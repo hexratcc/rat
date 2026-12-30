@@ -1,10 +1,6 @@
 #ifndef _RATCC_PWD_H
 #define _RATCC_PWD_H
 
-#if defined(_WIN32)
-#error "<pwd.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
 struct passwd {

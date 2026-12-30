@@ -1,10 +1,6 @@
 #ifndef _RATCC_FCNTL_H
 #define _RATCC_FCNTL_H
 
-#if defined(_WIN32)
-#error "<fcntl.h> is not available when targeting windows"
-#endif
-
 #include <sys/types.h>
 
 #define O_RDONLY 0
