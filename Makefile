@@ -2,7 +2,10 @@ MODE ?= release
 CXX ?= c++
 
 ifeq ($(MODE),release)
-OPT := -O2 -flto=auto
+OPT := -O3 -flto=auto -fomit-frame-pointer -momit-leaf-frame-pointer
+INLINE_STEPS := unrolled_loop:256:noalign,libcall:-1:noalign
+INLINE_FLAGS := --param=inline-unit-growth=100 -mmemset-strategy=$(INLINE_STEPS) -mmemcpy-strategy=$(INLINE_STEPS)
+OPT += $(shell $(CXX) $(INLINE_FLAGS) -x c++ -fsyntax-only /dev/null 2>/dev/null && echo "$(INLINE_FLAGS)")
 else ifeq ($(MODE),debug)
 OPT := -O0 -g
 else
@@ -10,15 +13,15 @@ $(error MODE must be release or debug)
 endif
 
 export NIX_HARDENING_ENABLE :=
-FLAGS := -std=c++17 -Wall -Wextra -pthread $(OPT)
+FLAGS := -std=c++17 -Wall -Wextra -pthread -fno-pie $(OPT)
 # use mimalloc when available
 MIMALLOC := $(shell echo "int main(){}" | $(CXX) -x c++ - -o /dev/null -l:libmimalloc.a 2>/dev/null && echo -l:libmimalloc.a)
-STATIC := -static-libstdc++ -static-libgcc
+STATIC := -no-pie -static-libstdc++ -static-libgcc -Wl,--gc-sections -Wl,-z,noseparate-code
 OBJ := build/$(MODE)
 INC := -iquote src/base -iquote src/asm -iquote src/backend -iquote src/linker -iquote src/compiler -iquote $(OBJ)
 
 # source groups
-base_srcs := src/base/test_harness.cpp
+base_srcs := src/base/alloc.cpp src/base/test_harness.cpp
 asm_srcs := $(wildcard src/asm/x86/*.cpp)
 rat_srcs := $(shell find src/backend/analysis src/backend/codegen src/backend/ir \
 	src/backend/pass src/backend/target -name '*.cpp')
@@ -64,6 +67,7 @@ bin/%:
 bin/rat: $(base_o) $(asm_o) $(rat_o) $(call driver_o,backend/main)
 bin/rat-test: $(base_o) $(asm_o) $(rat_o) $(call driver_o,backend/test/runner)
 bin/link: $(base_o) $(link_o) $(call driver_o,linker/main)
+bin/cc: MIMALLOC :=
 bin/cc: $(base_o) $(asm_o) $(rat_o) $(link_o) $(cc_o) $(call driver_o,compiler/main)
 bin/asm-test: $(asm_o) $(call driver_o,asm/test/runner)
 

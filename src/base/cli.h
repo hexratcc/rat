@@ -86,6 +86,8 @@ namespace rat::cli {
 	inline I32 guardedMain(const C8* tool, I32 (*run)(I32, C8**), I32 argc, C8** argv) {
 		try {
 			return run(argc, argv);
+		} catch(const std::bad_alloc&) {
+			std::cerr << tool << ": out of memory\n";
 		} catch(const std::exception& e) {
 			std::cerr << tool << ": internal error: " << e.what() << "\n";
 		} catch(...) {

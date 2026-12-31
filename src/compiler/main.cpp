@@ -8,9 +8,6 @@
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
-#ifdef __GLIBC__
-#include <malloc.h>
-#endif
 
 #include "cli.h"
 #include "linker.h"
@@ -341,11 +338,5 @@ namespace detail {
 } // namespace detail
 
 I32 main(I32 argc, C8** argv) {
-#ifdef __GLIBC__
-	// batch process: never return memory mid-run, keep big blocks off mmap
-	mallopt(M_TRIM_THRESHOLD, 1 << 29);
-	mallopt(M_MMAP_THRESHOLD, 1 << 29);
-	mallopt(M_TOP_PAD, 1 << 26);
-#endif
 	return cli::guardedMain(::detail::kTool, ::detail::run, argc, argv);
 }
