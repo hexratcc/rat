@@ -5,7 +5,7 @@
 namespace rat {
 	struct LinkOptions {
 		List<String> inputs;
-		String output;
+		String output = "a.out";
 		List<String> libPaths; // -L dirs
 		List<String> libs;		 // -l names
 		String interp;
@@ -13,9 +13,11 @@ namespace rat {
 		String entry = "main";
 	};
 
+	namespace detail {
+		B32 skipsArg(const String& flag);
+	} // namespace detail
+
 	B32 link(const LinkOptions& opt, String& err);
 
-	// the argument after flag what, dies at the end of args
-	String nextArg(const C8* tool, const List<String>& args, U64& i, const C8* what);
 	B32 parseLinkOption(const C8* tool, const List<String>& args, U64& i, LinkOptions& opt);
 } // namespace rat

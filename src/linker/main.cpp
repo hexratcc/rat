@@ -43,27 +43,24 @@ namespace detail {
 
 	I32 run(I32 argc, C8** argv) {
 		LinkOptions opt;
-		opt.output = "a.out";
-
 		List<String> args = expandArgs(argc, argv);
 		for(U64 i = 0; i < args.size(); ++i) {
-			String arg = args[i];
+			const String& arg = args[i];
 			cli::stdFlags(kTool, arg, usage);
-			if(arg == "-o")
-				opt.output = nextArg(kTool, args, i, "-o");
-			else if(parseLinkOption(kTool, args, i, opt))
-				;
-			else if(arg.size() > 1 && arg[0] == '-')
-				continue; // ignore unknown driver flags
-			else
-				opt.inputs.push_back(arg);
+			if(arg == "-o") {
+				opt.output = cli::nextArg(kTool, args, i);
+				continue;
+			}
+			if(parseLinkOption(kTool, args, i, opt)) continue;
+			B32 isUnknownFlag = arg.size() > 1 && arg[0] == '-';
+			if(!isUnknownFlag) opt.inputs.push_back(arg);
 		}
 
 		if(opt.inputs.empty()) return cli::error(kTool, "no input files");
 
 		String err;
 		if(link(opt, err)) return 0;
-		std::cerr << kTool << ": " << err << "\n";
+		cli::error(kTool, err);
 		return 1;
 	}
 } // namespace detail

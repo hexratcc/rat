@@ -108,7 +108,7 @@ namespace detail {
 	// -X<v> and -X <v>
 	String joinedValue(const List<String>& args, U64& i, U64 nameSize) {
 		if(args[i].size() > nameSize) return args[i].substr(nameSize);
-		return nextArg(kTool, args, i, args[i].c_str());
+		return cli::nextArg(kTool, args, i);
 	}
 
 	// the gcc and clang spellings, the last one wins
@@ -138,6 +138,8 @@ namespace detail {
 	}
 
 	B32 parseOption(const List<String>& args, U64& i, Options& opt, String& linkerText) {
+		if(cli::value(kTool, args, i, "-fpasses", opt.passSpec)) return true;
+		if(cli::value(kTool, args, i, "-fmachine-passes", opt.machineSpec)) return true;
 		const String& arg = args[i];
 		if(arg == "-list-passes") {
 			listPasses(std::cout, true);
@@ -169,14 +171,6 @@ namespace detail {
 			opt.deps.skipBuiltinHeaders = arg == "-MMD";
 		} else if(arg == "-MP")
 			opt.deps.phonyHeaders = true;
-		else if(arg == "-fpasses")
-			opt.passSpec = nextArg(kTool, args, i, "-fpasses");
-		else if(arg.rfind("-fpasses=", 0) == 0)
-			opt.passSpec = arg.substr(9);
-		else if(arg == "-fmachine-passes")
-			opt.machineSpec = nextArg(kTool, args, i, "-fmachine-passes");
-		else if(arg.rfind("-fmachine-passes=", 0) == 0)
-			opt.machineSpec = arg.substr(17);
 		else if(arg.rfind("-o", 0) == 0)
 			opt.output = joinedValue(args, i, 2);
 		else if(arg.rfind("-I", 0) == 0)
