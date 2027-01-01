@@ -15,8 +15,7 @@ TEST = "coremark (s/100k iters)"
 
 def build():
     s.flags = [f"-I{coremark}", f"-I{coremark}/posix", "-DPERFORMANCE_RUN=1", "-DUSE_CLOCK=1", "-DITERATIONS=0", '-DFLAGS_STR="-O1"']
-    s.compile(".", [coremark / src for src in SRCS])
-    return s.link("coremark", sorted(s.dir.glob("*.o")))
+    return s.link("coremark", s.compile(".", [coremark / src for src in SRCS]))
 
 
 # final iteration count plus the 10, 100, ... runs that calibrated it, see core_main.c

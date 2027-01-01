@@ -7,8 +7,6 @@ import lib
 
 s = lib.Suite("cjson")
 s.require_checkout()
-if s.bench_mode:
-    sys.exit(0)  # no benchmarks here
 cjson = s.here / "cjson"
 tests = cjson / "tests"
 UNITY_TESTS = sorted(src for src in tests.glob("*.c") if src.stem != "unity_setup")

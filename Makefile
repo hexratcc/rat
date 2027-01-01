@@ -21,7 +21,7 @@ OBJ := build/$(MODE)
 INC := -iquote src/base -iquote src/asm -iquote src/backend -iquote src/linker -iquote src/compiler -iquote $(OBJ)
 
 # source groups
-base_srcs := src/base/alloc.cpp src/base/test_harness.cpp
+base_srcs := src/base/alloc.cpp
 asm_srcs := $(wildcard src/asm/x86/*.cpp)
 rat_srcs := $(shell find src/backend/analysis src/backend/codegen src/backend/ir \
 	src/backend/pass src/backend/target -name '*.cpp')

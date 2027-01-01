@@ -11,8 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lib
 
 s = lib.Suite("debug")
-if s.bench_mode:
-    sys.exit(0)  # no benchmarks here
 gdb = shutil.which("gdb")
 ratlink = lib.tool("RATLINK", "bin/link")
 
@@ -35,13 +33,8 @@ def flags_of(src):
 def build(name):
     src = s.here / f"{name}.c"
     s.flags = flags_of(src)
-    s.compile(name, [src])
-    objs = [s.dir / name / f"{name}.o"]
     exe = s.dir / name / name
-    result = subprocess.run([str(ratlink), *map(str, objs), "-o", str(exe)], capture_output=True, text=True)
-    s.log(result.stdout + result.stderr)
-    if result.returncode != 0:
-        raise lib.BuildError
+    s.host_build([ratlink, *s.compile(name, [src]), "-o", exe])
     return exe
 
 

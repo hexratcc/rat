@@ -7,8 +7,6 @@ import lib
 
 s = lib.Suite("uthash")
 s.require_checkout()
-if s.bench_mode:
-    sys.exit(0)  # no benchmarks here
 uthash = s.here / "uthash"
 tests = uthash / "tests"
 # from `make thorough`, but NO_DECLTYPE breaks strict aliasing

@@ -39,8 +39,7 @@ def build(name, scale):
     s.flags = ["-std=c99", f"-I{embench}/support", f"-DGLOBAL_SCALE_FACTOR={scale}", "-DWARMUP_HEAT=1"]
     s.ldlibs = ["-lm"]
     srcs = [*(embench / "src" / name).glob("*.c"), embench / "support/main.c", embench / "support/beebsc.c", s.here / "board.c"]
-    s.compile(f"obj-{name}", srcs)
-    return s.link(name, sorted((s.dir / f"obj-{name}").glob("*.o")))
+    return s.link(name, s.compile(f"obj-{name}", srcs))
 
 
 def suite():

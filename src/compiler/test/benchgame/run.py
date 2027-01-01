@@ -36,8 +36,7 @@ BENCH = {
 
 def build(name):
     s.ldlibs = ["-lm"]
-    s.compile(".", [programs / f"{name}.c"])
-    return s.link(name, [s.dir / f"{name}.o"])
+    return s.link(name, s.compile(".", [programs / f"{name}.c"]))
 
 
 def run(name, exe, arg, revcomp_input):

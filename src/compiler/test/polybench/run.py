@@ -44,8 +44,7 @@ def build(name, defines, reference=False):
     if reference:
         return s.build_reference(f"{name}-ref", srcs, flags)
     s.flags = flags
-    s.compile(f"obj-{name}", srcs)
-    return s.link(name, sorted((s.dir / f"obj-{name}").glob("*.o")))
+    return s.link(name, s.compile(f"obj-{name}", srcs))
 
 
 def dump(exe, out):

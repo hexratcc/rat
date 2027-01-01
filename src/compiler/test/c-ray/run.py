@@ -15,8 +15,7 @@ def build(reference=False):
     src = cray / "c-ray-f.c"
     if reference:
         return s.build_reference("cray-ref", [src])
-    s.compile(".", [src])
-    return s.link("cray", [s.dir / "c-ray-f.o"])
+    return s.link("cray", s.compile(".", [src]))
 
 
 def render(exe, size, out):

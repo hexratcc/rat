@@ -23,8 +23,7 @@ def build(reference=False):
         return s.build_reference("scimark2-ref", srcs, [f"-I{scimark}"])
     s.flags = [f"-I{scimark}"]
     s.ldlibs = ["-lm"]
-    s.compile(".", srcs)
-    return s.link("scimark2", sorted(s.dir.glob("*.o")))
+    return s.link("scimark2", s.compile(".", srcs))
 
 
 def run(exe, kernel, cycles):

@@ -18,8 +18,7 @@ def build(tests=False):
     if tests:
         s.flags.append('-DLUA_USER_H="ltests.h"')
     s.ldlibs = ["-lm"]
-    s.compile(".", [src for src in lua.glob("*.c") if src.name != "onelua.c"])
-    return s.link("lua", sorted(s.dir.glob("*.o")))
+    return s.link("lua", s.compile(".", [src for src in lua.glob("*.c") if src.name != "onelua.c"]))
 
 
 def suite():

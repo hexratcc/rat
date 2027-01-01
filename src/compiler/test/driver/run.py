@@ -7,8 +7,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import lib
 
 s = lib.Suite("driver")
-if s.bench_mode:
-    sys.exit(0)  # no benchmarks here
 here = s.here.resolve()
 check = s.check
 UNSUPPORTED = ("-fPIC", "-fpic", "-fPIE", "-shared", "-S", "-static", "-m32", "-fshort-enums")
@@ -77,7 +75,7 @@ def preprocess_output():
 
 
 def interposed_atexit():
-    subprocess.run([s.hostcc, "-shared", "-fPIC", "-fno-builtin", here / "interpose_lib.c", "-o", "libinterpose.so"], cwd=s.dir)
+    subprocess.run([lib.HOSTCC, "-shared", "-fPIC", "-fno-builtin", here / "interpose_lib.c", "-o", "libinterpose.so"], cwd=s.dir)
     built = cc(here / "interpose.c", "libinterpose.so", f"-Wl,-rpath,{s.dir.resolve()}", "-o", "interpose")
     result = ran(s.dir / "interpose") if built.returncode == 0 else None
     check("interposed-atexit", result and result.returncode == 55, "libc_nonshared.a replaced atexit of a shared library")
@@ -113,7 +111,7 @@ def rejected():
 # the host linker rejects a second external definition, bin/link does not
 def inline_definition():
     cc("-c", here / "inline_def.c", here / "inline_ext.c")
-    linked = subprocess.run([s.hostcc, "-no-pie", "inline_def.o", "inline_ext.o", "-o", "inline"], cwd=s.dir, capture_output=True, text=True)
+    linked = subprocess.run([lib.HOSTCC, "-no-pie", "inline_def.o", "inline_ext.o", "-o", "inline"], cwd=s.dir, capture_output=True, text=True)
     s.log(linked.stdout + linked.stderr)
     result = ran(s.dir / "inline") if linked.returncode == 0 else None
     check("inline-definition", result and result.returncode == 0, "inline functions do not link as C99 and gnu_inline say")

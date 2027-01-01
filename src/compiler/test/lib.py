@@ -18,6 +18,7 @@ COMPILE_REPS = 3
 # counted per bench run with `bench perf`, user space only
 PERF_EVENTS = ("instructions:u", "cycles:u", "branch-misses:u")
 TIMEOUT = 600
+HOSTCC = os.environ.get("HOSTCC", "cc")
 
 
 class BuildError(Exception):
@@ -58,6 +59,13 @@ def check_perf():
     probe = subprocess.run(["perf", "stat", "-e", "instructions:u", "true"], capture_output=True, text=True)
     if probe.returncode != 0:
         sys.exit(f"bench perf cannot count, perf says\n{probe.stderr.strip()}")
+
+
+def print_failures(failures):
+    if failures:
+        print("\n=== failures ===")
+    for failure in failures:
+        print(f"FAIL  {failure}")
 
 
 def host_compilers():
@@ -117,7 +125,6 @@ class Suite:
         self.scale = 1.0  # a sample sets it when its metric is per unit of work
         self.perf_rows = {}  # test -> cc -> counters of its fastest sample
         self.ratcc = tool("RATCC", "bin/cc")
-        self.hostcc = os.environ.get("HOSTCC", "cc")
         self.passed = 0
         self.benches = 0
         self.totals = BenchTotals()
@@ -154,13 +161,16 @@ class Suite:
         except BuildError:
             self.fail(test, f"build, see {self.dir}/build.log")
 
-    def use(self, cc):
-        self.cc = cc
-        self.dir = self.out / self.level / cc
-        shutil.rmtree(self.dir, ignore_errors=True)
-        self.dir.mkdir(parents=True)
+    def reset(self, dir):
+        self.dir = dir
+        shutil.rmtree(dir, ignore_errors=True)
+        dir.mkdir(parents=True)
         self.flags = []
         self.ldlibs = []
+
+    def use(self, cc):
+        self.cc = cc
+        self.reset(self.out / self.level / cc)
 
     # timeout(1) also kills the children, perf and the exe under it
     def call(self, cmd, **kwargs):
@@ -258,6 +268,7 @@ class Suite:
             with open(self.dir / "build.log", "a") as f:
                 f.write(text)
 
+    # returns the paths of the object files
     def compile(self, sub, srcs):
         out = self.dir / sub
         out.mkdir(parents=True, exist_ok=True)
@@ -282,6 +293,7 @@ class Suite:
         if self.bench_mode:
             for src in srcs:
                 self.time_compile(src, command(src))
+        return sorted(out / (src.stem + ".o") for src in srcs)
 
     # one file at a time and without timeout(1), which takes longer than rat on a small file
     def time_compile(self, src, cmd):
@@ -301,7 +313,7 @@ class Suite:
 
     def link(self, name, objs, into=None):
         exe = into or self.dir / name
-        self.host_build([self.hostcc, "-no-pie", "-o", exe, *objs, *self.ldlibs])
+        self.host_build([HOSTCC, "-no-pie", "-o", exe, *objs, *self.ldlibs])
         return exe
 
     def build_reference(self, name, srcs, flags=()):
@@ -322,12 +334,10 @@ class Suite:
             self.fail(test, f"see {self.dir}/{test}.log")
 
     def for_levels(self, suite, rows=None):
+        if self.bench_mode and not rows:
+            sys.exit(0)  # no benchmarks here
         for self.level in ("O1",) if self.bench_mode else ("O0", "O1"):
-            self.dir = self.out / self.level
-            shutil.rmtree(self.dir, ignore_errors=True)
-            self.dir.mkdir(parents=True)
-            self.flags = []
-            self.ldlibs = []
+            self.reset(self.out / self.level)
             try:
                 if self.bench_mode:
                     self.bench_all(rows)
@@ -336,10 +346,7 @@ class Suite:
             except BuildError:
                 self.fail("build", f"see {self.dir}/build.log")
         if not self.quiet:
-            if self.failures:
-                print("\n=== failures ===")
-                for failure in self.failures:
-                    print(f"FAIL  {failure}")
+            print_failures(self.failures)
             if self.bench_mode:
                 print(f"\n{self.benches} benchmarks, {len(self.failures)} failed")
             else:

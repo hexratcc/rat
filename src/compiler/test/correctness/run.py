@@ -12,7 +12,6 @@ import lib
 
 CORPUS = ("8cc", "c99", "c-testsuite", "csmith", "custom", "gcc-dg", "gcc-torture", "lacc", "llvm", "scc", "shecc", "slimcc", "tcc")
 TIMEOUT = 20
-HOST_CC = "cc"
 
 # the wrapper reports what main returned through a file, because an exit status only carries 8 bits 
 # bin/link -e makes libc call it instead of main
@@ -121,7 +120,7 @@ def run_case(case):
         return fail(first_line(compiled))
     objs = [str(out / "wrap.o"), str(work / "case.o")]
     if exp.host_side:  # the other side of an abi boundary, the same file built by the host cc
-        built = subprocess.run([HOST_CC, "-O2", "-w", "-c", "-fno-pie", "-DRAT_HOST_SIDE", "-o", str(work / "host.o"), str(case)], capture_output=True, text=True)
+        built = subprocess.run([lib.HOSTCC, "-O2", "-w", "-c", "-fno-pie", "-DRAT_HOST_SIDE", "-o", str(work / "host.o"), str(case)], capture_output=True, text=True)
         if built.returncode != 0:
             return fail(f"host-side compile failed: {first_line(built)}")
         objs.append(str(work / "host.o"))
@@ -176,10 +175,7 @@ if wrap.returncode != 0:
 with ThreadPoolExecutor(jobs) as pool:
     failures = sorted(failure for failure in pool.map(run_case, cases) if failure)
 if not quiet:
-    if failures:
-        print("\n=== failures ===")
-        for failure in failures:
-            print(f"FAIL  {failure}")
+    lib.print_failures(failures)
     print(f"\n{len(cases) - len(failures)} passed, {len(failures)} failed")
     print(f"{len(skips)} skipped")
 sys.exit(1 if failures else 0)

@@ -1,32 +1,30 @@
 #include "ir/text_parser.h"
 
+#include "file.h"
 #include "string.h"
-#include "test_harness.h"
-#include <fstream>
+#include <atomic>
+#include <filesystem>
+#include <iostream>
+#include <mutex>
 #include <sstream>
+#include <thread>
 
 #include "rat.h"
 
 using namespace rat;
 
 namespace detail {
+	enum class Section {
+		None,
+		Input,
+		Expect
+	};
+
 	struct RatTestFile {
 		List<String> passes;
 		String input;
 		String expect;
 	};
-
-	List<String> normalizeLines(const String& text) {
-		List<String> out;
-		std::istringstream ss(stripAnsi(text));
-		String line;
-		while(std::getline(ss, line)) {
-			String t = trim(line);
-			if(!t.empty())
-				out.push_back(t);
-		}
-		return out;
-	}
 
 	String emitToString(Module& m) {
 		std::ostringstream os;
@@ -51,27 +49,24 @@ namespace detail {
 	B32 parseRatTestFile(const String& text, RatTestFile& tf, String& err) {
 		std::istringstream ss(text);
 		String line;
-		I32 section = 0; // 0 none, 1 input, 2 expect
+		Section section = Section::None;
 		while(std::getline(ss, line)) {
 			String t = trim(line);
 			if(t.rfind("@name", 0) == 0) {
-				section = 0;
+				section = Section::None;
 			} else if(t.rfind("@passes", 0) == 0) {
-				std::istringstream ps(t.substr(7));
-				String p;
-				while(ps >> p)
-					tf.passes.push_back(p);
-				section = 0;
+				tf.passes = splitTokens(t.substr(7));
+				section = Section::None;
 			} else if(t == "@input") {
-				section = 1;
+				section = Section::Input;
 			} else if(t == "@expect") {
-				section = 2;
+				section = Section::Expect;
 			} else if(!t.empty() && t[0] == '@') {
 				err = "unknown directive: " + t;
 				return false;
-			} else if(section == 1) {
+			} else if(section == Section::Input) {
 				tf.input += line + "\n";
-			} else if(section == 2) {
+			} else if(section == Section::Expect) {
 				tf.expect += line + "\n";
 			}
 		}
@@ -86,35 +81,15 @@ namespace detail {
 		return true;
 	}
 
-	String formatRatDiff(const List<String>& expect, const List<String>& actual) {
-		String s = "--- expected ---\n";
-		for(const String& l : expect)
-			s += "    " + l + "\n";
-		s += "--- actual ---\n";
-		for(const String& l : actual)
-			s += "    " + l + "\n";
-		return s;
-	}
-
-	B32 readFile(const String& path, String& text, String& err) {
-		std::ifstream f(path);
-		if(f && readAll(f, text))
-			return true;
-		err = "cannot read file";
-		return false;
-	}
-
 	B32 runRatPasses(Module& mod, const List<String>& passes, String& err) {
 		Generic64 target;
 		PassManager pm(target);
 		std::ostringstream sink;
 		for(const String& p : passes) {
-			UniquePtr<Pass> pass = createPass(p, sink);
-			if(!pass) {
+			if(!pm.add(createPass(p, sink))) {
 				err = "unknown pass: " + p;
 				return false;
 			}
-			pm.add(std::move(pass));
 		}
 		pm.run(mod);
 		String diags = trim(sink.str());
@@ -137,20 +112,20 @@ namespace detail {
 			err = "@expect parse error\n    " + trim(cerr);
 			return false;
 		}
-		List<String> a = normalizeLines(actualCanon);
-		List<String> e = normalizeLines(expectCanon);
-		if(a != e) {
-			err = formatRatDiff(e, a);
-			return false;
-		}
-		return true;
+		if(actualCanon == expectCanon) return true;
+		err = "--- expected ---\n" + stripAnsi(expectCanon);
+		err += "--- actual ---\n" + stripAnsi(actualCanon);
+		return false;
 	}
 
 	B32 runRatCase(const String& path, String& err) {
 		String text;
 		RatTestFile tf;
-		if(!readFile(path, text, err) || !parseRatTestFile(text, tf, err))
+		if(!readFile(path, text)) {
+			err = "cannot read file";
 			return false;
+		}
+		if(!parseRatTestFile(text, tf, err)) return false;
 
 		Module mod;
 		std::ostringstream perr;
@@ -160,13 +135,84 @@ namespace detail {
 		}
 		return runRatPasses(mod, tf.passes, err) && matchesExpect(mod, tf.expect, err);
 	}
+
+	List<String> collectCases() {
+		std::error_code missing;
+		List<String> cases;
+		for(const C8* dir : {"src/backend/test", "test"})
+			for(const auto& entry : std::filesystem::directory_iterator(dir, missing))
+				if(entry.path().extension() == ".rat") cases.push_back(entry.path().string());
+		std::sort(cases.begin(), cases.end());
+		return cases;
+	}
+
+	struct SuiteRun {
+		List<String> cases;
+		std::atomic<U32> next{0};
+		std::mutex resultMutex;
+		List<String> failures;
+
+		void work();
+	};
+
+	void SuiteRun::work() {
+		while(true) {
+			U32 i = next++; // each thread takes the next open case
+			if(i >= cases.size()) return;
+			String err;
+			B32 ok = false;
+			try {
+				ok = runRatCase(cases[i], err);
+			} catch(const std::exception& e) {
+				err = String("unhandled exception: ") + e.what();
+			}
+			std::lock_guard<std::mutex> lock(resultMutex);
+			if(ok) {
+				std::cout << "PASS  " << cases[i] << "\n";
+			} else {
+				std::cout << "FAIL  " << cases[i] << ": " << err << "\n";
+				failures.push_back(cases[i]);
+			}
+		}
+	}
+
+	void printSummary(SuiteRun& run) {
+		std::sort(run.failures.begin(), run.failures.end());
+		if(!run.failures.empty()) std::cout << "\n=== failures ===\n";
+		for(const String& path : run.failures) std::cout << "FAIL  " << path << "\n";
+		U64 passed = run.cases.size() - run.failures.size();
+		std::cout << "\n" << passed << " passed, " << run.failures.size() << " failed\n";
+	}
 } // namespace detail
 
+// rat-test [-j <n>] [-q] [case.rat...], -q prints no summary
 I32 main(I32 argc, char** argv) {
-	TestSuiteSpec spec;
-	spec.tool = "rat-test";
-	spec.extension = ".rat";
-	spec.dirCandidates = {"src/backend/test", "test"};
-	spec.run = ::detail::runRatCase;
-	return runTestSuite(argc, argv, spec);
+	U64 jobs = 1;
+	B32 quiet = false;
+	::detail::SuiteRun run;
+	for(I32 i = 1; i < argc; ++i) {
+		String arg = argv[i];
+		if(arg == "-q")
+			quiet = true;
+		else if(arg == "-j" && i + 1 < argc)
+			jobs = std::strtoull(argv[++i], nullptr, 10);
+		else if(arg.rfind("-j", 0) == 0)
+			jobs = std::strtoull(arg.c_str() + 2, nullptr, 10);
+		else
+			run.cases.push_back(arg);
+	}
+	if(run.cases.empty()) run.cases = ::detail::collectCases();
+	if(run.cases.empty()) {
+		std::cerr << "rat-test: no case paths given and no case directory found\n";
+		return 2;
+	}
+
+	List<std::thread> pool;
+	for(U64 t = 1; t < std::min<U64>(jobs, run.cases.size()); ++t)
+		pool.emplace_back(&::detail::SuiteRun::work, &run);
+	run.work();
+	for(std::thread& t : pool) t.join();
+	if(!quiet) ::detail::printSummary(run);
+	if(!run.failures.empty()) return 1;
+	return 0;
 }

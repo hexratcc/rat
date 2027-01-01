@@ -5,13 +5,6 @@
 #include <sstream>
 
 namespace rat {
-	inline B32 readAll(std::istream& in, String& out) {
-		std::ostringstream ss;
-		ss << in.rdbuf();
-		out = ss.str();
-		return (B32)!in.bad();
-	}
-
 	constexpr const C8* kSpaces = " \t\n\v\f\r";
 
 	inline String ltrim(const String& s) {

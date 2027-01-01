@@ -35,7 +35,7 @@ Nodes are printed in the order in which they were created, so the new constant `
 
 Before the comparison, the output and `@expect` are parsed and printed again. This removes differences in spacing. Differences in node ids are also removed if the module has only one function. The order of the lines can matter. For example, a test fails if two constants are swapped.
 
-`rat-test` does not check that the output is valid IR. With `@passes fold verify`, the test also fails if [`verify`](PASSES.md#tool-passes) prints a message, including a [false positive](IR.md#rules). Separate the names with spaces, because `fold,verify` is read as one name.
+`rat-test` does not check that the output is valid IR. With `@passes fold verify`, the test also fails if [`verify`](PASSES.md#tool-passes) prints a message, including a [false positive](IR.md#rules).
 
 The input and the expected output of a new test can be generated from a C file:
 

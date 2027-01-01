@@ -25,8 +25,7 @@ BENCH = (
 def build(src, defines):
     s.flags = defines
     s.ldlibs = ["-lm"]
-    s.compile(src.parent.name, [src])
-    return s.link(f"{src.parent.name}/{src.stem}", [s.dir / src.parent.name / (src.stem + ".o")])
+    return s.link(f"{src.parent.name}/{src.stem}", s.compile(src.parent.name, [src]))
 
 
 # exptree reads stdin, an open one would hang it
