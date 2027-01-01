@@ -470,18 +470,15 @@ namespace rat {
 			sec = ObjectFile::Rodata;
 		obj.align(sec, std::max(g->getAlign(), 8u));
 
-		U32 off;
-		if(allZero) {
-			off = obj.appendZero(sec, size);
-		} else {
-			List<U8> img(size, 0);
-			std::copy_n(init.begin(), std::min((U32)init.size(), size), img.begin());
-			off = obj.append(sec, img.data(), size);
-		}
+		U32 off = obj.appendZero(sec, size);
+		U32 initBytes = std::min((U32)init.size(), size);
+		if(!allZero) std::copy_n(init.begin(), initBytes, obj.bytesOf(sec).begin() + off);
 		obj.defineSymbol(g->getName(), sec, off, !g->isInternal(), false);
 
-		for(const Reloc& r : relocs)
-			obj.addReloc(sec, off + r.offset, r.symbol, RelocKind::Abs64, r.addend);
+		for(const Reloc& r : relocs) {
+			U32 symbol = obj.symbolIndex(r.symbol);
+			obj.addReloc(sec, off + r.offset, symbol, RelocKind::Abs64, r.addend);
+		}
 	}
 
 	B32 X86EncodePass::run(Module&, const Function& f, MachineFunc& mf, const TargetInfo&) {
@@ -500,8 +497,9 @@ namespace rat {
 		// block alignment is relative to the function start
 		U32 align = std::max(f.getAttrs().align, 16u);
 		for(const MachineBlock& blk : mf.blocks) align = std::max(align, blk.align);
-		obj->align(ObjectFile::Text, align);
-		U32 off = obj->append(ObjectFile::Text, code.data(), (U32)code.size());
+		U32 off = obj->align(ObjectFile::Text, align);
+		List<U8>& text = obj->bytesOf(ObjectFile::Text);
+		text.insert(text.end(), code.begin(), code.end());
 		encodedFunc->textOff = off;
 		encodedFunc->size = (U32)code.size();
 		recordVars(f);
@@ -516,7 +514,8 @@ namespace rat {
 			obj->defineSymbol(f->getName(), ObjectFile::Text, off, !f->getAttrs().isInternal(), true);
 			for(; r < relocEnd; ++r) {
 				const AsmReloc& x = relocs[r];
-				obj->addReloc(ObjectFile::Text, off + x.offset, x.symbol, x.kind, x.addend);
+				U32 symbol = obj->symbolIndex(x.symbol);
+				obj->addReloc(ObjectFile::Text, off + x.offset, symbol, x.kind, x.addend);
 			}
 		}
 	}

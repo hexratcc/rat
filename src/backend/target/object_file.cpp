@@ -12,13 +12,6 @@ namespace rat {
 		return sec == Bss ? bssSize : (U32)raw[(U32)sec].size();
 	}
 
-	U32 ObjectFile::append(Section sec, const U8* bytes, U32 len) {
-		List<U8>& b = bytesOf(sec);
-		U32 off = (U32)b.size();
-		b.insert(b.end(), bytes, bytes + len);
-		return off;
-	}
-
 	U32 ObjectFile::appendZero(Section sec, U32 len) {
 		U32 off = sectionSize(sec);
 		if(sec == Bss)
@@ -57,16 +50,15 @@ namespace rat {
 		return true;
 	}
 
-	String ObjectFile::sectionSymbol(Section sec) {
+	U32 ObjectFile::sectionSymbol(Section sec) {
 		String name = detail::kElfSections[sec].name;
 		U32 idx = symbolIndex(name);
 		syms[idx] = {name, sec, 0, true, false, false, true};
-		return name;
+		return idx;
 	}
 
-	void
-	ObjectFile::addReloc(Section sec, U32 offset, const String& symbol, RelocKind kind, I64 addend) {
-		relocs.push_back({sec, offset, symbolIndex(symbol), kind, addend});
+	void ObjectFile::addReloc(Section sec, U32 offset, U32 symIndex, RelocKind kind, I64 addend) {
+		relocs.push_back({sec, offset, symIndex, kind, addend});
 	}
 
 	void ObjectFile::partitionRelocs(RelBuckets buckets) const {

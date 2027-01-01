@@ -25,14 +25,15 @@ namespace rat {
 
 		ObjectFile();
 
-		U32 append(Section sec, const U8* bytes, U32 len);
+		List<U8>& bytesOf(Section sec);
 		U32 appendZero(Section sec, U32 len);
 		U32 align(Section sec, U32 align);
 		void defineSymbol(const String& name, Section sec, U32 offset, B32 global, B32 isFunc);
 		B32 defineAlias(const String& name, const String& target, B32 global);
-		void addReloc(Section sec, U32 offset, const String& symbol, RelocKind kind, I64 addend);
-		// a local symbol at the start of sec, named like it, for section-relative relocs
-		String sectionSymbol(Section sec);
+		void addReloc(Section sec, U32 offset, U32 symIndex, RelocKind kind, I64 addend);
+		U32 symbolIndex(const String& name);
+		// Returns the index of a local symbol at the start of sec, for section-relative relocs
+		U32 sectionSymbol(Section sec);
 		U32 sectionSize(Section sec) const;
 
 		void write(std::ostream& os);
@@ -53,9 +54,6 @@ namespace rat {
 			RelocKind kind;
 			I64 addend;
 		};
-
-		U32 symbolIndex(const String& name);
-		List<U8>& bytesOf(Section sec);
 
 		using RelBuckets = List<const Rel*>[SectionCount];
 		void partitionRelocs(RelBuckets buckets) const;

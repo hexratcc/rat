@@ -67,30 +67,15 @@ namespace rat {
 	};
 
 	// .eh_frame always, the .debug_* sections when the module carries debug info
+	// These sections must be empty in obj, because offsets count from the section start
 	void writeDwarf(const Module& mod, const List<EncodedFunc>& funcs, ObjectFile& obj);
 
 	namespace detail {
-		struct Die {
-			List<U8> decl; // attr and form pairs
-			List<U8> body;
-			List<Pair<U32, const void*>> refs; // ref4 slots in body to the die of a type, func or var
-			List<const DebugType*> types;			 // referenced types, emitted later
-			List<AsmReloc> relocs;						 // offsets in body
-
-			void attr(U32 name, U32 form);
-			void string(U32 name, const String& s);
-			void udata(U32 name, U64 v);
-			// an addr, a sec_offset or an exprloc naming a static
-			void reloc(U32 name, U32 form, const String& symbol, I64 addend);
-			void exprloc(U32 name, const List<U8>& expr);
-			void ref(U32 name, const void* target);
-			void type(U32 name, const DebugType* t);
-			void srcLoc(U32 fileAttr, SrcLoc loc);
-		};
-
-		void describeVar(Die& d, const DebugVar& v);
-		void describeFunc(Die& d, const String& name, const DebugFunc& f, B32 external);
-		List<U8> locExpr(const VarLoc& loc, B32 indirect);
+		U8 baseEncoding(DebugType::Kind kind);
+		U32 typeTag(DebugType::Kind kind);
+		B32 hasByteSize(U32 tag);
+		U32 varTag(const DebugVar& v);
+		void locExpr(List<U8>& out, const VarLoc& loc, B32 indirect);
 		void offsetPair(List<U8>& out, U32 textOff, U32 start, U32 end);
 
 		struct ScopeTree {
@@ -98,7 +83,7 @@ namespace rat {
 			const DebugBody& body;
 			List<List<U32>> kids; // scope -> child scopes
 			List<List<U32>> vars; // scope -> var insts
-			List<U32> inlinedIn;	// scope -> its nearest inlined scope, 0 = none
+			List<U8> inInlined;		// scope -> it is part of an inlined call
 		};
 
 		struct DieWriter {
@@ -108,20 +93,35 @@ namespace rat {
 
 			const Module& mod;
 			ObjectFile& obj;
-			List<U8> info;
-			List<U8> abbrev;
+			List<U8>& info = obj.bytesOf(ObjectFile::DebugInfo);
+			List<U8>& abbrev = obj.bytesOf(ObjectFile::DebugAbbrev);
+			List<U8>& rnglists = obj.bytesOf(ObjectFile::DebugRnglists);
+			List<U8>& loclists = obj.bytesOf(ObjectFile::DebugLoclists);
 			Map<String, U32> abbrevCode;			 // encoded declaration -> code
 			Map<const void*, U32> dieOff;			 // type, func or var -> its die, 0 = queued
 			List<Pair<U32, const void*>> refs; // ref4 slots in info to patch
 			List<const DebugType*> pendingTypes;
 			List<const DebugFunc*> pendingFuncs; // abstract instances of inlined funcs
-			List<U8> rnglists;
-			List<U8> loclists;
+			// Tag, children flag, attr and form pairs of the open die. Empty when no die is open
+			String decl;
+			U32 dieAt = 0;
 
-			U32 emit(U32 tag, B32 children, const Die& d);
-			void pcRanges(Die& d, const List<PcRange>& r, U32 textOff);
+			void openDie();
+			void attr(U32 name, U32 form);
+			void string(U32 name, const String& s);
+			void udata(U32 name, U64 v);
+			void reloc(U32 name, U32 form, U32 symIndex, I64 addend);
+			void ref(U32 name, const void* target);
+			void type(U32 name, const DebugType* t);
+			void declLoc(SrcLoc loc);
+			void callLoc(SrcLoc loc);
+			void describeVar(const DebugVar& v);
+			void describeFunc(const DebugFunc& f);
+			U32 emit(U32 tag, B32 children = false);
+			void pcRanges(const List<PcRange>& r, U32 textOff);
 			void typeDie(const DebugType* t);
-			void endChildren(B32 variadic, B32 children);
+			void typeChildren(const DebugType& t);
+			void endChildren(B32 variadic);
 			B32 hasStorage(const DebugVar& v);
 			void globalDie(const DebugVar& v);
 			void instDie(const ScopeTree& tree, U32 inst);
@@ -135,10 +135,12 @@ namespace rat {
 		};
 
 		void unitHeader(List<U8>& out);
-		void writeLineSequence(List<U8>& out, U32 at, const EncodedFunc& func, ObjectFile& obj);
+		void writeLineSequence(List<U8>& out, const EncodedFunc& func, ObjectFile& obj);
 		void writeLineTable(const DebugInfo& di, const List<EncodedFunc>& funcs, ObjectFile& obj);
 		void cfiOp(List<U8>& out, const CfiOp& op);
 		void closeRecord(List<U8>& out, U32 start);
+		void advanceCfa(List<U8>& out, U32 delta);
+		void writeFde(List<U8>& out, const EncodedFunc& func, ObjectFile& obj);
 		void writeEhFrame(const List<EncodedFunc>& funcs, ObjectFile& obj);
 	} // namespace detail
 } // namespace rat
